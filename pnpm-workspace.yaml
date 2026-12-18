@@ -1,2 +1,7 @@
 packages:
   - "paquetes/*"
+
+# Cadena de suministro: sin dependencias transitivas de fuentes exóticas.
+# minimumReleaseAge y trustPolicy quedan pendientes: hoy rechazan dependencias
+# vigentes del proyecto (ver ESTADO.md).
+blockExoticSubdeps: true

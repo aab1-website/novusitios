@@ -1,0 +1,56 @@
+# Manifiesto del estándar DevSecOps (esquema: 02-pipelines/config/devsecops.schema.json;
+# convenciones: 00-gobernanza/00-convenciones.md; generado por bootstrap-repo.sh v2.16)
+version: 1
+proyecto: novusitios
+modo: A            # A | B | B0 (ver 00-gobernanza/03-ambientes-modos-y-aprobaciones.md)
+cobertura_minima: 70
+componentes:
+  - nombre: novusitios
+    ruta: ./
+    stack: node
+    proveedor: cloudrun
+    acceso: iam                 # CR-03; publico si la API es pública con autenticación de aplicación
+    # con dominio propio en url, declare audiencia: https://<svc>-….run.app en cada ambiente (01-seguridad/03-hardening-por-nube.md)
+    ambientes:
+      staging:
+        proyecto: novusitios-staging
+        url: https://sitios-wd6qko5vla-ue.a.run.app
+        region: us-east1
+        servicio: sitios
+        repositorio: apps
+      production:
+        proyecto: novusitios-prod
+        url: https://PENDIENTE.invalid
+        region: us-east1
+        servicio: sitios
+        repositorio: apps
+seguridad:
+  dast: true
+  zap_reglas: .github/zap-rules.tsv
+  bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
+  # id, herramienta, componente, justificacion, aprobado_por, creado, vence
+  excepciones:
+    - id: CKV_GHA_7
+      herramienta: checkov
+      justificacion: >-
+        Regla SLSA sobre workflow_dispatch con inputs, en dos grupos de
+        workflows (revisado el 2026-10-01: ningun input se interpola en un
+        script en ningun workflow del estandar). (1) release.yml declara
+        `tipo`, un choice de [auto, patch, minor, major], y `prerelease`,
+        un boolean: GitHub rechaza cualquier otro valor antes de que arranque,
+        y `tipo` llega al shell por variable de entorno (TIPO_ENTRADA), no
+        interpolado en el script. (2) Los ci-*.yml de despliegue declaran
+        `tag` y `confirmar`, de texto: `confirmar` solo se compara con
+        la cadena DESPLEGAR (en una condicion `if:` o en una expresion cuyo
+        resultado es un booleano) y su valor no llega a ningun script;
+        `tag` llega a actions/checkout (`ref:`) y a una variable
+        de entorno (TAG) que el shell usa entre comillas, y antes de desplegar
+        a produccion se exige que sea un tag existente (refs/tags/), sin
+        guion (lo que descarta los prerelease y cualquier valor que empiece
+        por -) y ancestro de main. Solo quien tiene permiso de escritura
+        lanza un workflow_dispatch, y ese permiso ya permite ejecutar el
+        workflow de su propia rama. Quitar los inputs obligaria a editar el
+        workflow en cada release o despliegue manual.
+      aprobado_por: AndresAlberdi
+      creado: "2026-12-18"
+      vence: "2027-03-18"
