@@ -1,0 +1,1400 @@
+# =============================================================================
+# ci-multicloud.yml — Pipeline dirigido por el manifiesto .devsecops.yml
+# Versión: 2.24 | Fecha: 2026-12-15
+# -----------------------------------------------------------------------------
+# Para monorepos o proyectos con varios componentes en distintas nubes
+# (p. ej. web en Firebase + api en Cloud Run + infra en OCI). Lee el manifiesto
+# `.devsecops.yml` (esquema en 00-gobernanza/05-estrategia-multicloud.md) y
+# genera matrices: cada componente pasa por calidad, seguridad-estatica y
+# construir en paralelo; después cada componente se despliega con el adaptador
+# de su proveedor (firebase | cloudrun | ecs | oci) y se verifica su URL.
+#
+# Los pasos por proveedor son versiones compactas de los workflows por stack
+# (ci-node-firebase.yml, ci-python-cloudrun.yml, ci-aws-ecs.yml,
+# ci-oci-terraform.yml): consulte esos archivos para el detalle y los
+# comentarios extensos de cada paso.
+#
+# Secretos (según proveedores usados): GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING,
+#   GCP_SA_DEPLOY_PROD, GCP_SA_DAST_STAGING y GCP_SA_DAST_PROD (solo con
+#   `acceso: iam`, CR-03), AWS_ROLE_ARN_STAGING, AWS_ROLE_ARN_PROD, OCI_* (API key)
+# Variables: MODO, APROBADORES_PROD, TAG_FIRMADO_REQUERIDO, GCP_REGION,
+#   ARTIFACT_REGISTRY_REPO, AWS_REGION, ECR_REPOSITORY, OCI_REGION,
+#   CLOUD_RUN_SA_STAGING, CLOUD_RUN_SA_PROD, CLOUD_RUN_SECRETS, GHAS_ENABLED,
+#   NODE_VERSION, PYTHON_VERSION, HEALTH_PATH, OCI_COMPARTMENT_OCID
+# Límite de monorepos con workspaces: con pnpm o npm workspaces el lockfile vive en
+#   la raíz del repositorio, así que el componente node debe declarar `ruta: ./`
+#   (el gestor y la caché se detectan por el lockfile de `ruta`).
+# Identificadores por componente/ambiente (proyecto, servicio, región, url,
+#   cluster, repositorio, compartimento, site) viven en el manifiesto, no en
+#   vars (con respaldo en vars.ARTIFACT_REGISTRY_REPO / vars.ECR_REPOSITORY).
+#   Solo cloudrun: red, subred y salida_vpc (salida directa a VPC, CR-10).
+# =============================================================================
+name: CI/CD Multicloud (.devsecops.yml)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag vX.Y.Z ya creado (debe ser ancestro de main)
+        type: string
+        required: true
+      confirmar:
+        description: Escriba DESPLEGAR para publicar en producción desde el tag
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # Un PR cancela su corrida anterior (misma ref); cualquier otra corrida (push a main,
+  # tag, workflow_dispatch) tiene su grupo único y nunca se cancela. Es `github.run_id`
+  # y NO `github.sha`: con sha, el push de un tag vX.Y.Z y un workflow_dispatch sobre
+  # ese mismo commit compartirían grupo y la segunda corrida cancelaría la corrida
+  # ENTERA de la primera, incluido un despliegue a producción en curso (la concurrency
+  # propia del job, deploy-production, no lo evita: protege al job de otros jobs, no de
+  # que cancelen su corrida). Lo señaló la sesión de novuchat-site el 2026-10-01.
+  # La condición va en `group` y NO en
+  # `cancel-in-progress`: Checkov descarta en silencio, sin error ni aviso, todo
+  # workflow cuyo `cancel-in-progress` sea una expresión (medido el 2026-10-01 con
+  # checkov 3.3.13), y el job `iac` pasaba en verde sin analizarlo.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  FIREBASE_TOOLS_VERSION: '15.28.1'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Fase 0 — preparar: lee y VALIDA .devsecops.yml (D4) y publica las matrices
+  # en JSON. Valida: version == 1, nombres únicos, proveedor soportado, url
+  # https, bloquear_en contiene CRITICAL y HIGH y excepciones vencidas (aviso).
+  # El límite del Modo B0 (fecha_modo) lo aplica _reusable-security.yml, que
+  # llaman todos los ci-*: vivía solo aquí y los demás no lo comprobaban.
+  # PyYAML está preinstalado en ubuntu-latest.
+  # ---------------------------------------------------------------------------
+  preparar:
+    name: preparar (leer .devsecops.yml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      solo_docs: ${{ steps.alcance.outputs.solo_docs }}
+      componentes: ${{ steps.m.outputs.componentes }}     # todos
+      desplegables: ${{ steps.m.outputs.desplegables }}   # proveedor != ninguno
+      hay_desplegables: ${{ steps.m.outputs.hay_desplegables }}
+      urls_staging: ${{ steps.m.outputs.urls_staging }}   # [{nombre,url}]
+      urls_production: ${{ steps.m.outputs.urls_production }}
+      hay_dast: ${{ steps.m.outputs.hay_dast }}
+      cobertura_minima: ${{ steps.m.outputs.cobertura_minima }}
+      bloquear_en: ${{ steps.m.outputs.bloquear_en }}
+      zap_reglas: ${{ steps.m.outputs.zap_reglas }}
+      ambiente: ${{ steps.m.outputs.ambiente }}           # staging | production
+      es_produccion: ${{ steps.m.outputs.es_produccion }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 2
+
+      # B2 (veredicto 2026-12-10): un PR que solo cambia documentación no corre calidad,
+      # construir ni los escáneres de código; Gitleaks y compuerta-pr corren siempre. Solo en
+      # pull_request (en push, tag y workflow_dispatch nunca se salta nada). Compara el commit de
+      # fusión del PR con su primer padre (fetch-depth: 2). .github/** siempre es código; ante
+      # cualquier duda se analiza todo. Pruebas: 02-pipelines/pruebas-workflows/solo_docs.py
+      - name: Detectar si el PR solo cambia documentación
+        id: alcance
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          solo_docs=false
+          if [[ "$EVENTO" != "pull_request" ]]; then
+            echo "Evento $EVENTO: no se salta nada."
+          else
+            padres="$(git rev-list --parents -n 1 HEAD)"
+            read -r -a commits <<< "$padres"
+            if [[ ${#commits[@]} -ne 3 ]]; then
+              echo "::warning::HEAD no es el commit de fusión del PR: se analiza todo."
+            else
+              lista="${RUNNER_TEMP:-/tmp}/cambios-del-pr"
+              git diff --name-only --no-renames -z HEAD^1 HEAD > "$lista"
+              mapfile -d '' -t archivos < "$lista"
+              if [[ ${#archivos[@]} -eq 0 ]]; then
+                echo "El PR no cambia archivos: se analiza todo."
+              else
+                solo_docs=true
+                # Un enlace simbólico (120000) o un submódulo (160000) nunca es documentación,
+                # aunque su ruta sea *.md o docs/*: el modo manda. Se captura la salida antes
+                # de grep para que `pipefail` no falle por SIGPIPE ni por falta de coincidencias.
+                crudo="$(git diff --raw --no-renames HEAD^1 HEAD)"
+                if grep -Eq '^:(120000|160000) |^:[0-7]{6} (120000|160000) ' <<< "$crudo"; then
+                  solo_docs=false
+                  echo "Cuenta como código: el PR toca un enlace simbólico o un submódulo."
+                fi
+                for f in "${archivos[@]}"; do
+                  [[ "$solo_docs" == "true" ]] || break
+                  case "$f" in
+                    .github/*) solo_docs=false ;;
+                    docs/*|*.md) continue ;;
+                    *) solo_docs=false ;;
+                  esac
+                  echo "Cuenta como código: ${f//[$'\n\r']/ }"
+                  break
+                done
+                echo "Archivos cambiados: ${#archivos[@]}; solo documentación: $solo_docs"
+              fi
+            fi
+          fi
+          echo "solo_docs=$solo_docs" >> "$GITHUB_OUTPUT"
+
+      - name: Generar y validar matrices desde el manifiesto
+        id: m
+        env:
+          # D3: producción solo con tag estable (no prerelease) fuera de B0, o
+          # con dispatch confirmado (la aprobación se verifica en el job).
+          ES_PROD: >-
+            ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+                 && !contains(github.ref_name, '-') && vars.MODO != 'B0')
+                || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR') }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, json, os, sys, yaml
+          with open(".devsecops.yml", encoding="utf-8") as f:
+              m = yaml.safe_load(f) or {}
+          errores = []
+          # --- Validaciones del manifiesto (D4) --------------------------------
+          if m.get("version") != 1:
+              errores.append(".devsecops.yml debe declarar version: 1")
+          PROVEEDORES = {"firebase", "cloudrun", "ecs", "oci", "ninguno"}
+          nombres = [c.get("nombre") for c in m.get("componentes", []) or []]
+          if len(nombres) != len(set(nombres)):
+              errores.append("componentes[].nombre debe ser único")
+          comps = []
+          for c in m.get("componentes", []) or []:
+              if c.get("proveedor", "ninguno") not in PROVEEDORES:
+                  errores.append(f"componente '{c.get('nombre')}': proveedor '{c.get('proveedor')}' no soportado ({', '.join(sorted(PROVEEDORES))})")
+              amb = c.get("ambientes", {}) or {}
+              for a, datos in amb.items():
+                  url = (datos or {}).get("url")
+                  if url and not str(url).startswith("https://"):
+                      errores.append(f"componente '{c.get('nombre')}' ({a}): la url debe ser https://")
+              comps.append({
+                  "nombre": c["nombre"],
+                  "ruta": c.get("ruta", "./"),
+                  "stack": c.get("stack", "node"),
+                  "proveedor": c.get("proveedor", "ninguno"),
+                  "acceso": c.get("acceso", "publico"),
+                  "salud_obligatoria": bool(c.get("salud_obligatoria", False)),
+                  "staging": amb.get("staging", {}) or {},
+                  "production": amb.get("production", {}) or {},
+              })
+          seg = m.get("seguridad", {}) or {}
+          bloquear = seg.get("bloquear_en", ["CRITICAL", "HIGH"]) or []
+          for req in ("CRITICAL", "HIGH"):
+              if req not in bloquear:
+                  errores.append(f"seguridad.bloquear_en debe contener {req}")
+          hoy = dt.date.today()
+          for e in seg.get("excepciones", []) or []:
+              vence = e.get("vence")
+              if not isinstance(vence, dt.date):
+                  vence = dt.date.fromisoformat(str(vence))
+              if vence < hoy:
+                  print(f"::warning::Excepción vencida descartada: {e.get('id')} ({e.get('herramienta')}, venció {vence})")
+          # El límite del Modo B0 no va aquí: ver el paso "Límite del Modo B0
+          # (fecha_modo)" de _reusable-security.yml.
+          if errores:
+              for e in errores:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          es_prod = os.environ["ES_PROD"].strip() == "true"
+          # Un proyecto con `produccion: false` poda su copia (sin workflow_dispatch, push.tags ni
+          # jobs de producción). Si esta copia SIN podar corre como producción, falla antes de
+          # que algún job despliegue (la receta de poda está en Prompts/actualizar-repo-al-estandar.md).
+          if m.get("produccion", True) is False and es_prod:
+              print("::error::El manifiesto declara produccion: false y esta ejecución es de producción (tag v* o workflow_dispatch): pode esta copia de ci-multicloud.yml o ponga produccion: true")
+              sys.exit(1)
+          ambiente = "production" if es_prod else "staging"
+          desplegables = [c for c in comps if c["proveedor"] != "ninguno"]
+          def urls(amb):
+              return [{"nombre": c["nombre"], "url": c[amb]["url"], "acceso": c["acceso"],
+                       "audiencia": c[amb].get("audiencia", ""),
+                       "salud_obligatoria": c["salud_obligatoria"]}
+                      for c in comps if c[amb].get("url")]
+          salida = {
+              "componentes": json.dumps(comps),
+              "desplegables": json.dumps(desplegables),
+              "hay_desplegables": str(bool(desplegables)).lower(),
+              "urls_staging": json.dumps(urls("staging")),
+              "urls_production": json.dumps(urls("production")),
+              "hay_dast": str(bool(seg.get("dast", True)) and bool(urls("staging"))).lower(),
+              "cobertura_minima": str(m.get("cobertura_minima", 70)),
+              "bloquear_en": ",".join(bloquear),
+              "zap_reglas": seg.get("zap_reglas", ".github/zap-rules.tsv"),
+              "ambiente": ambiente,
+              "es_produccion": str(es_prod).lower(),
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              for k, v in salida.items():
+                  out.write(f"{k}={v}\n")
+          print(json.dumps(salida, indent=2, ensure_ascii=False))
+          PY
+
+  # ---------------------------------------------------------------------------
+  # Fase 1 — calidad por componente (matriz). Pasos condicionados por stack.
+  # ---------------------------------------------------------------------------
+  calidad:
+    name: calidad (${{ matrix.componente.nombre }})
+    needs: preparar
+    if: needs.preparar.outputs.solo_docs != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        componente: ${{ fromJson(needs.preparar.outputs.componentes) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.componente.ruta }}
+    env:
+      COVERAGE_MIN: ${{ needs.preparar.outputs.cobertura_minima }}
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+
+      # ---- node --------------------------------------------------------------
+      - name: Detectar gestor (node)
+        id: pm
+        if: matrix.componente.stack == 'node'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          RUTA: ${{ matrix.componente.ruta }}
+        run: |
+          set -euo pipefail
+          if [[ -f pnpm-lock.yaml && -f package-lock.json ]]; then
+            echo "::error::Dos lockfiles en $RUTA: gestor ambiguo, la instalación y la caché no sabrían cuál usar; deje uno."
+            exit 1
+          elif [[ -f pnpm-lock.yaml ]]; then
+            pm=pnpm; lock=pnpm-lock.yaml
+          elif [[ -f package-lock.json ]]; then
+            pm=npm; lock=package-lock.json
+          else
+            echo "::error::Sin package-lock.json ni pnpm-lock.yaml en $RUTA: solo se admiten npm y pnpm."
+            exit 1
+          fi
+          { echo "pm=$pm"; echo "lock=$lock"; } >> "$GITHUB_OUTPUT"
+          echo "Gestor: $pm ($lock)"
+      - name: Habilitar corepack (pnpm)
+        if: matrix.componente.stack == 'node' && steps.pm.outputs.pm == 'pnpm'
+        run: corepack enable
+      - name: Node.js
+        if: matrix.componente.stack == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '22' }}
+          cache: ${{ steps.pm.outputs.pm }}
+          cache-dependency-path: ${{ matrix.componente.ruta }}/${{ steps.pm.outputs.lock }}
+      - name: Lint + pruebas (node)
+        if: matrix.componente.stack == 'node'
+        env:
+          PM: ${{ steps.pm.outputs.pm }}
+        run: |
+          set -euo pipefail
+          case "$PM" in pnpm) pnpm install --frozen-lockfile ;; *) npm ci ;; esac
+          npm run lint --if-present
+          npm test -- --run --coverage --coverage.reporter=text --coverage.reporter=json-summary
+          if [[ -f coverage/coverage-summary.json ]]; then
+            pct=$(jq -r '.total.lines.pct' coverage/coverage-summary.json)
+            echo "Cobertura: $pct % (mínimo $COVERAGE_MIN %)"
+            (( $(echo "$pct < $COVERAGE_MIN" | bc -l) )) && { echo "::error::Cobertura insuficiente"; exit 1; }
+          fi
+          if jq -e '.scripts["test:rules"]' package.json >/dev/null; then
+            npx --yes "firebase-tools@${FIREBASE_TOOLS_VERSION}" emulators:exec --only firestore \
+              --project demo-pruebas "npm run test:rules"
+          fi
+
+      # ---- python ------------------------------------------------------------
+      - name: Python
+        id: py
+        if: matrix.componente.stack == 'python'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ vars.PYTHON_VERSION || '3.12' }}
+          cache: pip
+      - name: Ruff + pytest + pip-audit (python)
+        if: matrix.componente.stack == 'python'
+        env:
+          PYTHON_JOB: ${{ steps.py.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          # Herramientas del estándar: con hashes, cada una en su venv, desde los .txt
+          # que copia bootstrap-repo.sh. Solo un enlace por herramienta va al PATH:
+          # el python3 de su venv taparía al del sistema.
+          instalar() {
+            local req="$GITHUB_WORKSPACE/.github/herramientas-python/$1.txt"
+            if [[ ! -f "$req" ]]; then
+              echo "::error::Falta .github/herramientas-python/$1.txt ($1 fijado con hashes). Ejecute bootstrap-repo.sh para copiarlo desde 02-pipelines/config/herramientas-python/."
+              exit 1
+            fi
+            python3 -m venv --clear "$RUNNER_TEMP/herramientas/$1"
+            "$RUNNER_TEMP/herramientas/$1/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$req"
+            mkdir -p "$RUNNER_TEMP/herramientas/bin"
+            ln -sf "$RUNNER_TEMP/herramientas/$1/bin/$2" "$RUNNER_TEMP/herramientas/bin/$2"
+          }
+          instalar ruff ruff
+          instalar pip-audit pip-audit
+          export PATH="$RUNNER_TEMP/herramientas/bin:$PATH"
+          pip install --quiet -r requirements.txt
+          [[ -f requirements-dev.txt ]] && pip install --quiet -r requirements-dev.txt
+          # pytest y pytest-cov viven en el entorno del componente (donde están sus
+          # dependencias). Si ya los trae (los pide el consumidor, PIN-01) no se tocan; si
+          # no, se instalan con hashes desde pytest.txt (exige Python >= 3.10).
+          if ! python -c 'import pytest, pytest_cov' 2>/dev/null; then
+            req="$GITHUB_WORKSPACE/.github/herramientas-python/pytest.txt"
+            if [[ ! -f "$req" ]]; then
+              echo "::error::Falta .github/herramientas-python/pytest.txt (pytest fijado con hashes). Ejecute bootstrap-repo.sh para copiarlo desde 02-pipelines/config/herramientas-python/."
+              exit 1
+            fi
+            pip install --quiet --require-hashes --only-binary :all: -r "$req"
+          fi
+          ruff check . && ruff format --check .
+          pytest --cov=. --cov-report=term --cov-fail-under="$COVERAGE_MIN" -q
+          # pip-audit vive en su venv y audita el Python del job (por su ruta, no por el PATH), donde están las dependencias.
+          PIPAPI_PYTHON_LOCATION="$PYTHON_JOB" pip-audit --strict
+
+      # ---- terraform ---------------------------------------------------------
+      - name: Terraform
+        if: matrix.componente.stack == 'terraform'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '~> 1.13' }}
+          terraform_wrapper: false
+      - name: fmt + validate (terraform)
+        if: matrix.componente.stack == 'terraform'
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false && terraform validate
+
+      # ---- docker / static ---------------------------------------------------
+      - name: Hadolint (docker)
+        if: matrix.componente.stack == 'docker'
+        run: docker run --rm -i hadolint/hadolint:v2.14.0 hadolint --failure-threshold warning - < Dockerfile
+
+  # ---------------------------------------------------------------------------
+  # Fase 2 — seguridad-estatica por componente (reusable con matriz).
+  # ---------------------------------------------------------------------------
+  seguridad-estatica:
+    name: seguridad-estatica (${{ matrix.componente.nombre }})
+    needs: preparar
+    strategy:
+      fail-fast: false
+      matrix:
+        componente: ${{ fromJson(needs.preparar.outputs.componentes) }}
+    permissions:
+      contents: read
+      # security-events: write solo lo usa el reusable cuando subir_sarif = true.
+      # Sin pull-requests: write (los escáneres no comentan en el PR).
+      # Sin pull-requests: el reusable desde 2.13 (Gitleaks como binario) no lo pide; requiere
+      # copiar este caller junto con _reusable-security.yml >= 2.13.
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/_reusable-security.yml
+    with:
+      ruta: ${{ matrix.componente.ruta }}
+      stack: ${{ matrix.componente.stack }}
+      bloquear_en: ${{ needs.preparar.outputs.bloquear_en }}
+      subir_sarif: ${{ github.event.repository.visibility == 'public' || vars.GHAS_ENABLED == 'true' }}
+      # B2: requiere _reusable-security.yml >= 2.19
+      solo_docs: ${{ needs.preparar.outputs.solo_docs == 'true' }}
+      ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+    # Mínimo privilegio: solo el secreto que el reusable usa y declara en
+    # `on.workflow_call.secrets` (opcional). `secrets: inherit`
+    # pasaba también los de despliegue, que ningún escáner necesita.
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # Fase 3 — construir por componente. El resultado se publica como artifact
+  # `build-<nombre>` (dist/ para firebase; imagen.txt con la referencia por
+  # digest para cloudrun/ecs). Terraform/oci no construye nada aquí.
+  # ---------------------------------------------------------------------------
+  construir:
+    name: construir (${{ matrix.componente.nombre }})
+    needs: [preparar, calidad, seguridad-estatica]
+    if: needs.preparar.outputs.hay_desplegables == 'true' && github.event.pull_request.head.repo.fork != true && needs.preparar.outputs.solo_docs != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        componente: ${{ fromJson(needs.preparar.outputs.desplegables) }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APP_ENV: ${{ needs.preparar.outputs.ambiente }}
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      PUBLICAR: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+
+      # ---- firebase: build de la SPA ----------------------------------------
+      - name: Detectar gestor (node)
+        id: pm
+        if: matrix.componente.proveedor == 'firebase'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          RUTA: ${{ matrix.componente.ruta }}
+        run: |
+          set -euo pipefail
+          if [[ -f pnpm-lock.yaml && -f package-lock.json ]]; then
+            echo "::error::Dos lockfiles en $RUTA: gestor ambiguo, la instalación y la caché no sabrían cuál usar; deje uno."
+            exit 1
+          elif [[ -f pnpm-lock.yaml ]]; then
+            pm=pnpm; lock=pnpm-lock.yaml
+          elif [[ -f package-lock.json ]]; then
+            pm=npm; lock=package-lock.json
+          else
+            echo "::error::Sin package-lock.json ni pnpm-lock.yaml en $RUTA: solo se admiten npm y pnpm."
+            exit 1
+          fi
+          { echo "pm=$pm"; echo "lock=$lock"; } >> "$GITHUB_OUTPUT"
+          echo "Gestor: $pm ($lock)"
+      - name: Habilitar corepack (pnpm)
+        if: matrix.componente.proveedor == 'firebase' && steps.pm.outputs.pm == 'pnpm'
+        run: corepack enable
+      - name: Node.js
+        if: matrix.componente.proveedor == 'firebase'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '22' }}
+          cache: ${{ steps.pm.outputs.pm }}
+          cache-dependency-path: ${{ matrix.componente.ruta }}/${{ steps.pm.outputs.lock }}
+      - name: Build (firebase)
+        if: matrix.componente.proveedor == 'firebase'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          PM: ${{ steps.pm.outputs.pm }}
+        run: |
+          set -euo pipefail
+          case "$PM" in pnpm) pnpm install --frozen-lockfile ;; *) npm ci ;; esac
+          npm run build -- --mode "$APP_ENV"
+          mkdir -p "$GITHUB_WORKSPACE/salida" && cp -r dist "$GITHUB_WORKSPACE/salida/dist"
+
+      # ---- contenedor (cloudrun | ecs): compilar → escanear → SBOM → publicar → firmar ----
+      # Nada llega al registro hasta que Trivy y el SBOM pasan: si el escaneo falla, no queda
+      # en el registro una imagen sin firmar ni limpia. Se compila UNA vez, con `load`, y esa
+      # misma imagen local es la que se escanea, la que se publica y la que se firma.
+      # Etiqueta única por ejecución: sha + run_id + intento. Con etiquetas inmutables (AR-02,
+      # AWS-30), el push de main y el del tag vX.Y.Z sobre el mismo commit no pueden compartir
+      # etiqueta (ambos son intento 1, pero tienen distinto run_id), y un re-run tampoco choca.
+      - name: Nombre de imagen
+        if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
+        id: nombre
+        env:
+          PROVEEDOR: ${{ matrix.componente.proveedor }}
+          NOMBRE: ${{ matrix.componente.nombre }}
+          # D4: `repositorio` del manifiesto con respaldo en vars
+          GAR: ${{ matrix.componente.staging.region || vars.GCP_REGION }}-docker.pkg.dev/${{ matrix.componente.staging.proyecto }}/${{ matrix.componente.staging.repositorio || vars.ARTIFACT_REGISTRY_REPO }}
+          ECR_REPO: ${{ matrix.componente.staging.repositorio || vars.ECR_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          etiqueta="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # `repo`: ruta sin etiqueta. En ECS el registro (cuenta de AWS) solo se conoce al
+          # iniciar sesión, que ocurre después del escaneo: la imagen local lleva solo el repositorio.
+          if [[ "$PROVEEDOR" == "cloudrun" ]]; then repo="$GAR/$NOMBRE"; else repo="$ECR_REPO"; fi
+          {
+            echo "repo=$repo"
+            echo "etiqueta=$etiqueta"
+            echo "imagen=$repo:$etiqueta"
+          } >> "$GITHUB_OUTPUT"
+      - name: Buildx
+        if: steps.nombre.outputs.imagen != ''
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Compilar la imagen (sin publicar)
+        if: steps.nombre.outputs.imagen != ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.componente.ruta }}
+          push: false
+          load: true
+          tags: ${{ steps.nombre.outputs.imagen }}
+          cache-from: type=gha,scope=${{ matrix.componente.nombre }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.componente.nombre }}
+          provenance: false
+      - name: Trivy image
+        if: steps.nombre.outputs.imagen != ''
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.nombre.outputs.imagen }}
+          severity: ${{ needs.preparar.outputs.bloquear_en }}
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+      - name: SBOM
+        if: steps.nombre.outputs.imagen != ''
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.nombre.outputs.imagen }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.componente.nombre }}.spdx.json
+          artifact-name: sbom-${{ matrix.componente.nombre }}-${{ github.sha }}.spdx.json
+          upload-artifact: true
+
+      # ---- publicar (solo si el escaneo pasó): autenticación → docker push → firma ----------
+      # ---- cloudrun: imagen → Artifact Registry -------------------------------
+      - name: Autenticar en GCP (WIF)
+        if: matrix.componente.proveedor == 'cloudrun' && env.PUBLICAR == 'true'
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DEPLOY_STAGING }}
+          token_format: access_token
+      - name: Login en Artifact Registry
+        if: matrix.componente.proveedor == 'cloudrun' && env.PUBLICAR == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ matrix.componente.staging.region || vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      # ---- ecs: imagen → ECR --------------------------------------------------
+      - name: Credenciales AWS (OIDC)
+        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Login en ECR
+        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - name: cosign (firma keyless)
+        if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Publicar, firmar y registrar referencia por digest
+        if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
+        env:
+          IMG: ${{ steps.nombre.outputs.imagen }}
+          REPO: ${{ steps.nombre.outputs.repo }}
+          ETIQUETA: ${{ steps.nombre.outputs.etiqueta }}
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          PROVEEDOR: ${{ matrix.componente.proveedor }}
+        run: |
+          set -euo pipefail
+          # En ECS la imagen local no lleva registro: se le añade ahora, tras el login.
+          if [[ "$PROVEEDOR" == "ecs" && -z "$REGISTRO" ]]; then
+            echo "::error::Sin registro de ECR: el login en ECR no devolvió el registro; no se puede publicar."
+            exit 1
+          fi
+          destino_repo="${REGISTRO:+$REGISTRO/}$REPO"
+          destino="$destino_repo:$ETIQUETA"
+          if [[ "$destino" != "$IMG" ]]; then docker tag "$IMG" "$destino"; fi
+          docker push "$destino"
+          # El digest que asigna el registro a la imagen que se escaneó y se publicó.
+          # Se elige la entrada por prefijo literal (sin regex): RepoDigests puede traer más de un repositorio.
+          lista="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$destino")"
+          ref=""
+          while IFS= read -r linea; do
+            if [[ "$linea" == "${destino_repo}@sha256:"* ]]; then ref="$linea"; break; fi
+          done <<< "$lista"
+          [[ -n "$ref" ]] || { echo "::error::No se obtuvo el digest de $destino"; exit 1; }
+          cosign sign --yes "$ref"
+          mkdir -p salida && printf '%s' "$ref" > salida/imagen.txt
+          echo "Imagen: $ref"
+
+      - name: Publicar artifact del componente
+        if: env.PUBLICAR == 'true' || matrix.componente.proveedor == 'firebase'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.componente.nombre }}
+          path: salida/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Fase 4 — desplegar-staging: matriz por componente desplegable; pasos
+  # condicionales por proveedor. Environment staging.
+  # ---------------------------------------------------------------------------
+  desplegar-staging:
+    name: desplegar-staging (${{ matrix.componente.nombre }} → ${{ matrix.componente.proveedor }})
+    needs: [preparar, construir]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.preparar.outputs.hay_desplegables == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        componente: ${{ fromJson(needs.preparar.outputs.desplegables) }}
+    environment:
+      name: staging
+      url: ${{ matrix.componente.staging.url }}
+    concurrency:
+      group: deploy-staging-${{ matrix.componente.nombre }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AMBIENTE: staging
+      PROYECTO: ${{ matrix.componente.staging.proyecto }}
+      SERVICIO: ${{ matrix.componente.staging.servicio || matrix.componente.nombre }}
+      REGION: ${{ matrix.componente.staging.region || vars.GCP_REGION }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+      - name: Descargar build del componente
+        if: matrix.componente.proveedor != 'oci'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ matrix.componente.nombre }}
+          path: salida
+
+      # ---- GCP (firebase | cloudrun) -----------------------------------------
+      - name: Autenticar en GCP (WIF)
+        if: matrix.componente.proveedor == 'firebase' || matrix.componente.proveedor == 'cloudrun'
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DEPLOY_STAGING }}
+          token_format: access_token # docker login para cosign verify
+      - name: Login en Artifact Registry (lectura para verificar la firma)
+        if: matrix.componente.proveedor == 'cloudrun'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ matrix.componente.staging.region || vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - name: Firebase Hosting + reglas (con copia previa para rollback)
+        if: matrix.componente.proveedor == 'firebase'
+        working-directory: ${{ matrix.componente.ruta }}
+        run: |
+          set -euo pipefail
+          rm -rf dist && cp -r "$GITHUB_WORKSPACE/salida/dist" dist
+          npm i -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
+          # D7: antes de CADA deploy a live se clona el contenido en vivo al
+          # canal "previa"; el rollback es clonar de vuelta previa → live.
+          firebase hosting:channel:create previa --project "$PROYECTO" --expires 30d --non-interactive >/dev/null 2>&1 || true
+          firebase hosting:clone "$SITE:live" "$SITE:previa" --project "$PROYECTO" || echo "::warning::Sin copia previa"
+          firebase deploy --only "${FIREBASE_DEPLOY_ONLY:-hosting,firestore:rules}" \
+            --project "$PROYECTO" --non-interactive --message "$AMBIENTE ${GITHUB_SHA::7}"
+        env:
+          FIREBASE_DEPLOY_ONLY: ${{ vars.FIREBASE_DEPLOY_ONLY }}
+          SITE: ${{ matrix.componente.staging.site || matrix.componente.staging.proyecto }}
+      - name: Leer referencia de imagen
+        if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
+        id: img
+        run: echo "ref=$(cat salida/imagen.txt)" >> "$GITHUB_OUTPUT"
+      - name: Instalar cosign
+        if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
+      - name: Verificar firma de la imagen (cosign verify)
+        if: matrix.componente.proveedor == 'cloudrun'
+        env:
+          REF: ${{ steps.img.outputs.ref }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
+      # Direct VPC egress (CR-10): solo si el ambiente declara red y subred en el manifiesto.
+      # Se valida aquí porque el valor entra a argv de gcloud vía `flags`.
+      - name: Salida directa a VPC (flags de red)
+        id: red_vpc
+        if: matrix.componente.proveedor == 'cloudrun'
+        env:
+          COMPONENTE: ${{ matrix.componente.nombre }}
+          RED: ${{ matrix.componente.staging.red }}
+          SUBRED: ${{ matrix.componente.staging.subred }}
+          SALIDA: ${{ matrix.componente.staging.salida_vpc }}
+        run: |
+          set -euo pipefail
+          flags=""
+          if [[ -n "${RED}${SUBRED}${SALIDA}" ]]; then
+            if [[ -z "$RED" || -z "$SUBRED" ]]; then
+              echo "::error::componente '$COMPONENTE' ($AMBIENTE): red y subred se declaran juntas (salida directa a VPC)"
+              exit 1
+            fi
+            patron='^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$'
+            for valor in "$RED" "$SUBRED"; do
+              if [[ ! "$valor" =~ $patron ]]; then
+                echo "::error::componente '$COMPONENTE' ($AMBIENTE): nombre de red o subred no válido: '${valor//[$'\n\r']/ }' (minúsculas, dígitos y guiones; solo VPC del mismo proyecto)"
+                exit 1
+              fi
+            done
+            salida="${SALIDA:-private-ranges-only}"
+            case "$salida" in
+              private-ranges-only|all-traffic) ;;
+              *) echo "::error::componente '$COMPONENTE' ($AMBIENTE): salida_vpc '${salida//[$'\n\r']/ }' no admitida (private-ranges-only | all-traffic)"; exit 1 ;;
+            esac
+            flags="--network=$RED --subnet=$SUBRED --vpc-egress=$salida"
+            echo "Salida directa a VPC: red $RED, subred $SUBRED, $salida"
+          fi
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
+      - name: Cloud Run
+        if: matrix.componente.proveedor == 'cloudrun'
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
+        with:
+          service: ${{ env.SERVICIO }}
+          region: ${{ env.REGION }}
+          project_id: ${{ env.PROYECTO }}
+          image: ${{ steps.img.outputs.ref }}
+          secrets: ${{ vars.CLOUD_RUN_SECRETS }}
+          env_vars: |
+            APP_ENV=staging
+            APP_VERSION=${{ github.sha }}
+          flags: --service-account=${{ vars.CLOUD_RUN_SA_STAGING }}${{ matrix.componente.acceso == 'iam' && ' --no-allow-unauthenticated' || '' }}${{ steps.red_vpc.outputs.flags && format(' {0}', steps.red_vpc.outputs.flags) || '' }}
+      # Staging no instalaba gcloud (producción sí, en el paso «gcloud»): el paso de CR-03 lo necesita.
+      - name: gcloud (verificación CR-03)
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      # CR-03: `--no-allow-unauthenticated` solo corrige un servicio existente si la SA tiene
+      # run.admin (setIamPolicy). Con run.developer gcloud solo avisa «Setting IAM policy
+      # failed» y el despliegue sigue en verde con el servicio público. Este paso falla cerrado.
+      - name: Verificar que el servicio no es público (CR-03)
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        run: |
+          set -euo pipefail
+          politica="$(gcloud run services get-iam-policy "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          publicos="$(printf '%s' "$politica" | jq -r '[.bindings[]? | select(any(.members[]?; . == "allUsers" or . == "allAuthenticatedUsers")) | .role] | join(", ")')"
+          if [[ -n "$publicos" ]]; then
+            echo "::error::La política IAM de $SERVICIO concede acceso a allUsers o allAuthenticatedUsers en el rol: $publicos. Con acceso: iam el servicio debe ser privado (CR-03)."
+            exit 1
+          fi
+          # El valor se normaliza a minúsculas: gcloud o la API pueden devolver "True", "TRUE" o el booleano true.
+          # --no-invoker-iam-check apaga la verificación de IAM (anotación del servicio, confirmada
+          # en googlecloudsdk/api_lib/run/container_resource.py: DISABLE_IAM_ANNOTATION).
+          descripcion="$(gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          apagado="$(printf '%s' "$descripcion" | jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false" | tostring | ascii_downcase')"
+          if [[ "$apagado" == "true" ]]; then
+            echo "::error::$SERVICIO tiene la verificación de IAM del invocador desactivada (run.googleapis.com/invoker-iam-disabled=true): es público (CR-03)."
+            exit 1
+          fi
+          echo "OK  $SERVICIO no es público: la política IAM no incluye allUsers ni allAuthenticatedUsers y la verificación de IAM está activa"
+
+      # ---- AWS (ecs) -----------------------------------------------------------
+      - name: Credenciales AWS (OIDC)
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ matrix.componente.staging.region || vars.AWS_REGION }}
+      - name: Login en ECR (lectura para verificar la firma)
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
+      - name: Verificar firma de la imagen (cosign verify, ECS)
+        if: matrix.componente.proveedor == 'ecs'
+        env:
+          REF: ${{ steps.img.outputs.ref }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
+      - name: Renderizar task definition
+        if: matrix.componente.proveedor == 'ecs'
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
+        with:
+          task-definition: ${{ matrix.componente.ruta }}/.aws/task-definition.json
+          container-name: ${{ env.SERVICIO }}
+          image: ${{ steps.img.outputs.ref }}
+          environment-variables: |
+            APP_ENV=staging
+      - name: ECS
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: ${{ env.SERVICIO }}
+          cluster: ${{ matrix.componente.staging.cluster }}
+          wait-for-service-stability: true
+
+      # ---- OCI (terraform, API key; para OIDC ver ci-oci-terraform.yml) --------
+      - name: Terraform apply en OCI (staging)
+        if: matrix.componente.proveedor == 'oci'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '~> 1.13' }}
+          terraform_wrapper: false
+      - name: OCI credenciales + apply
+        if: matrix.componente.proveedor == 'oci'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_REGION: ${{ vars.OCI_REGION }}
+          TF_VAR_oci_auth: APIKey
+          # D4: clave `compartimento` del manifiesto, con respaldo en vars
+          TF_VAR_compartment_ocid: ${{ matrix.componente.staging.compartimento || vars.OCI_COMPARTMENT_OCID }}
+          TF_IN_AUTOMATION: 'true'
+          TF_INPUT: 'false'
+        run: |
+          set -euo pipefail
+          umask 077; mkdir -p ~/.oci
+          printf '%s\n' "$OCI_PRIVATE_KEY" > ~/.oci/api_key.pem
+          printf '[DEFAULT]\nuser=%s\nfingerprint=%s\ntenancy=%s\nregion=%s\nkey_file=%s/.oci/api_key.pem\n' \
+            "$OCI_USER_OCID" "$OCI_FINGERPRINT" "$OCI_TENANCY_OCID" "$OCI_REGION" "$HOME" > ~/.oci/config
+          trap 'shred -u ~/.oci/* 2>/dev/null || rm -rf ~/.oci' EXIT
+          terraform init -lockfile=readonly
+          terraform plan -lock-timeout=5m -no-color -out=tfplan -var-file="$AMBIENTE.tfvars"
+          terraform apply -lock-timeout=5m -no-color tfplan
+
+  # ---------------------------------------------------------------------------
+  # Fase 5 — dast-y-humo por URL de staging declarada en el manifiesto.
+  # ---------------------------------------------------------------------------
+  dast-y-humo:
+    name: dast-y-humo (${{ matrix.objetivo.nombre }})
+    needs: [preparar, desplegar-staging]
+    if: needs.preparar.outputs.hay_dast == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        objetivo: ${{ fromJson(needs.preparar.outputs.urls_staging) }}
+    permissions:
+      contents: read
+      id-token: write # lo exige _reusable-dast.yml (ID token para servicios privados, CR-03)
+    uses: ./.github/workflows/_reusable-dast.yml
+    with:
+      url_objetivo: ${{ matrix.objetivo.url }}
+      reglas: ${{ needs.preparar.outputs.zap_reglas }}
+      escaneo_completo: false
+      ruta_salud: ${{ vars.HEALTH_PATH || '/health' }}
+      autenticacion: ${{ matrix.objetivo.acceso == 'iam' && 'google-id-token' || 'ninguna' }}
+      audiencia: ${{ matrix.objetivo.audiencia }}
+      salud_obligatoria: ${{ matrix.objetivo.salud_obligatoria }}
+    secrets:
+      GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+      GCP_SA_DAST: ${{ secrets.GCP_SA_DAST_STAGING }}
+
+  # ---------------------------------------------------------------------------
+  # Fase 6 — desplegar-produccion: misma estructura que staging con las
+  # credenciales/identificadores de producción y el Environment production.
+  # Cloud Run: sin tráfico + canary 10 % → 100 % (ver ci-python-cloudrun.yml).
+  # ---------------------------------------------------------------------------
+  desplegar-produccion:
+    name: desplegar-produccion (${{ matrix.componente.nombre }} → ${{ matrix.componente.proveedor }})
+    needs: [preparar, construir]
+    # D3: tag estable fuera de B0, o dispatch confirmado (la aprobación se
+    # verifica en el primer step del job).
+    if: >-
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+         && !contains(github.ref_name, '-') && vars.MODO != 'B0')
+       || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR'))
+      && needs.preparar.outputs.hay_desplegables == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        componente: ${{ fromJson(needs.preparar.outputs.desplegables) }}
+    environment:
+      name: production
+      url: ${{ matrix.componente.production.url }}
+    concurrency:
+      group: deploy-production-${{ matrix.componente.nombre }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AMBIENTE: production
+      PROYECTO: ${{ matrix.componente.production.proyecto }}
+      SERVICIO: ${{ matrix.componente.production.servicio || matrix.componente.nombre }}
+      REGION: ${{ matrix.componente.production.region || vars.GCP_REGION }}
+      URL: ${{ matrix.componente.production.url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0 # historial y tags completos para verificar la aprobación
+
+      # D3 — Verificación de aprobación previa a producción (todos los modos).
+      - name: Verificar aprobación
+        env:
+          EVENTO: ${{ github.event_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          APROBADORES: ${{ vars.APROBADORES_PROD }}
+          FIRMA_REQUERIDA: ${{ vars.TAG_FIRMADO_REQUERIDO }}
+          REF_EJECUCION: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          if [[ "$EVENTO" == "workflow_dispatch" ]]; then
+            # 0) El dispatch se lanza SOBRE el mismo tag estable que despliega. Control de coherencia del propio
+            #    workflow (NO es una barrera: quien edita el workflow en una rama puede quitarlo; la barrera de
+            #    identidad es la condición del provider de producción, setup-oidc-gcp.sh 2.3, PR-B, pendiente).
+            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::El tag del dispatch debe tener la forma vX.Y.Z (versión estable; un prerelease no se despliega a producción)."
+              exit 1
+            fi
+            if [[ "$REF_EJECUCION" != "refs/tags/$TAG" ]]; then
+              wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
+              echo "::error::Lance el workflow_dispatch sobre el mismo tag que despliega: gh workflow run ${wf} --ref ${TAG} -f tag=${TAG} -f confirmar=DESPLEGAR (ref de esta ejecución: ${REF_EJECUCION})"
+              exit 1
+            fi
+            # 0b) El código descargado es el del tag aprobado, no el de una rama con el mismo nombre.
+            [[ "$(git rev-parse HEAD)" == "$(git rev-parse "refs/tags/$TAG^{commit}")" ]] \
+              || { echo "::error::El código del workspace no es el del tag $TAG (¿existe una rama con el mismo nombre?)"; exit 1; }
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null \
+              || { echo "::error::El tag '$TAG' no existe en el repositorio"; exit 1; }
+            [[ "$TAG" != *-* ]] \
+              || { echo "::error::'$TAG' es un prerelease y no despliega producción"; exit 1; }
+            git merge-base --is-ancestor "$TAG" origin/main \
+              || { echo "::error::'$TAG' no es ancestro de origin/main"; exit 1; }
+            lista=",$(echo "$APROBADORES" | tr -d ' '),"
+            [[ "$lista" == *",$ACTOR,"* ]] \
+              || { echo "::error::'$ACTOR' no está en vars.APROBADORES_PROD"; exit 1; }
+            if [[ "$FIRMA_REQUERIDA" == "true" ]]; then
+              git tag -v "$TAG" \
+                || { echo "::error::El tag '$TAG' no tiene firma verificable (TAG_FIRMADO_REQUERIDO=true)"; exit 1; }
+            fi
+          else
+            git merge-base --is-ancestor "$TAG" origin/main \
+              || { echo "::error::El tag '$TAG' no es ancestro de origin/main"; exit 1; }
+            [[ "$TAG" != *-* ]] \
+              || { echo "::error::'$TAG' es un prerelease y no despliega producción"; exit 1; }
+          fi
+          echo "Aprobación verificada: $TAG por $ACTOR ($EVENTO)"
+
+      - name: Descargar build del componente
+        if: matrix.componente.proveedor != 'oci'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-${{ matrix.componente.nombre }}
+          path: salida
+
+      # ---- GCP ------------------------------------------------------------------
+      - name: Autenticar en GCP (WIF, SA de producción)
+        if: matrix.componente.proveedor == 'firebase' || matrix.componente.proveedor == 'cloudrun'
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DEPLOY_PROD }}
+          token_format: access_token # docker login para cosign verify
+      - name: Login en Artifact Registry (lectura para verificar la firma)
+        if: matrix.componente.proveedor == 'cloudrun'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ matrix.componente.staging.region || vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - name: gcloud
+        if: matrix.componente.proveedor == 'cloudrun'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Firebase Hosting + reglas (con copia previa para rollback)
+        if: matrix.componente.proveedor == 'firebase'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          FIREBASE_DEPLOY_ONLY: ${{ vars.FIREBASE_DEPLOY_ONLY }}
+          # D4: clave `site` del manifiesto (solo multi-sitio); por defecto el proyecto
+          SITE: ${{ matrix.componente.production.site || matrix.componente.production.proyecto }}
+        run: |
+          set -euo pipefail
+          rm -rf dist && cp -r "$GITHUB_WORKSPACE/salida/dist" dist
+          npm i -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
+          # D7: copia de la versión en vivo al canal "previa" antes del deploy
+          firebase hosting:channel:create previa --project "$PROYECTO" --expires 30d --non-interactive >/dev/null 2>&1 || true
+          firebase hosting:clone "$SITE:live" "$SITE:previa" --project "$PROYECTO" || echo "::warning::Sin copia previa"
+          firebase deploy --only "${FIREBASE_DEPLOY_ONLY:-hosting,firestore:rules}" \
+            --project "$PROYECTO" --non-interactive --message "$AMBIENTE ${GITHUB_REF_NAME}"
+      - name: Leer referencia de imagen
+        if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
+        id: img
+        run: echo "ref=$(cat salida/imagen.txt)" >> "$GITHUB_OUTPUT"
+      - name: Instalar cosign
+        if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
+      - name: Verificar firma de la imagen (cosign verify)
+        if: matrix.componente.proveedor == 'cloudrun'
+        env:
+          REF: ${{ steps.img.outputs.ref }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
+      # Direct VPC egress (CR-10): solo si el ambiente declara red y subred en el manifiesto.
+      # Se valida aquí porque el valor entra a argv de gcloud vía `flags`.
+      - name: Salida directa a VPC (flags de red)
+        id: red_vpc
+        if: matrix.componente.proveedor == 'cloudrun'
+        env:
+          COMPONENTE: ${{ matrix.componente.nombre }}
+          RED: ${{ matrix.componente.production.red }}
+          SUBRED: ${{ matrix.componente.production.subred }}
+          SALIDA: ${{ matrix.componente.production.salida_vpc }}
+        run: |
+          set -euo pipefail
+          flags=""
+          if [[ -n "${RED}${SUBRED}${SALIDA}" ]]; then
+            if [[ -z "$RED" || -z "$SUBRED" ]]; then
+              echo "::error::componente '$COMPONENTE' ($AMBIENTE): red y subred se declaran juntas (salida directa a VPC)"
+              exit 1
+            fi
+            patron='^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$'
+            for valor in "$RED" "$SUBRED"; do
+              if [[ ! "$valor" =~ $patron ]]; then
+                echo "::error::componente '$COMPONENTE' ($AMBIENTE): nombre de red o subred no válido: '${valor//[$'\n\r']/ }' (minúsculas, dígitos y guiones; solo VPC del mismo proyecto)"
+                exit 1
+              fi
+            done
+            salida="${SALIDA:-private-ranges-only}"
+            case "$salida" in
+              private-ranges-only|all-traffic) ;;
+              *) echo "::error::componente '$COMPONENTE' ($AMBIENTE): salida_vpc '${salida//[$'\n\r']/ }' no admitida (private-ranges-only | all-traffic)"; exit 1 ;;
+            esac
+            flags="--network=$RED --subnet=$SUBRED --vpc-egress=$salida"
+            echo "Salida directa a VPC: red $RED, subred $SUBRED, $salida"
+          fi
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
+      - name: Cloud Run (sin tráfico)
+        if: matrix.componente.proveedor == 'cloudrun'
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
+        with:
+          service: ${{ env.SERVICIO }}
+          region: ${{ env.REGION }}
+          project_id: ${{ env.PROYECTO }}
+          image: ${{ steps.img.outputs.ref }}
+          secrets: ${{ vars.CLOUD_RUN_SECRETS }}
+          env_vars: |
+            APP_ENV=production
+            APP_VERSION=${{ github.ref_name }}
+          no_traffic: true
+          flags: --service-account=${{ vars.CLOUD_RUN_SA_PROD }}${{ matrix.componente.acceso == 'iam' && ' --no-allow-unauthenticated' || '' }}${{ steps.red_vpc.outputs.flags && format(' {0}', steps.red_vpc.outputs.flags) || '' }}
+      # CR-03: `--no-allow-unauthenticated` solo corrige un servicio existente si la SA tiene
+      # run.admin (setIamPolicy). Con run.developer gcloud solo avisa «Setting IAM policy
+      # failed» y el despliegue sigue en verde con el servicio público. Este paso falla cerrado.
+      - name: Verificar que el servicio no es público (CR-03)
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        run: |
+          set -euo pipefail
+          politica="$(gcloud run services get-iam-policy "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          publicos="$(printf '%s' "$politica" | jq -r '[.bindings[]? | select(any(.members[]?; . == "allUsers" or . == "allAuthenticatedUsers")) | .role] | join(", ")')"
+          if [[ -n "$publicos" ]]; then
+            echo "::error::La política IAM de $SERVICIO concede acceso a allUsers o allAuthenticatedUsers en el rol: $publicos. Con acceso: iam el servicio debe ser privado (CR-03)."
+            exit 1
+          fi
+          # El valor se normaliza a minúsculas: gcloud o la API pueden devolver "True", "TRUE" o el booleano true.
+          # --no-invoker-iam-check apaga la verificación de IAM (anotación del servicio, confirmada
+          # en googlecloudsdk/api_lib/run/container_resource.py: DISABLE_IAM_ANNOTATION).
+          descripcion="$(gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          apagado="$(printf '%s' "$descripcion" | jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false" | tostring | ascii_downcase')"
+          if [[ "$apagado" == "true" ]]; then
+            echo "::error::$SERVICIO tiene la verificación de IAM del invocador desactivada (run.googleapis.com/invoker-iam-disabled=true): es público (CR-03)."
+            exit 1
+          fi
+          echo "OK  $SERVICIO no es público: la política IAM no incluye allUsers ni allAuthenticatedUsers y la verificación de IAM está activa"
+      # CR-03: con `acceso: iam` el servicio rechaza al anónimo; el canary mide la
+      # salud con un ID token de la SA del DAST de producción (solo run.invoker).
+      - name: Validar el secreto de la SA del DAST de producción
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        env:
+          SA: ${{ secrets.GCP_SA_DAST_PROD }}
+        run: |
+          if [[ -z "$SA" ]]; then
+            echo "::error::acceso: iam exige el secreto GCP_SA_DAST_PROD (Environment production) para el canary (CR-03)"; exit 1
+          fi
+      - name: ID token para el canary (servicio privado)
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        id: idtok
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DAST_PROD }}
+          token_format: id_token
+          id_token_audience: ${{ matrix.componente.production.audiencia || env.URL }}
+          id_token_include_email: false
+          create_credentials_file: false
+      - name: Enmascarar el ID token del canary
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        env:
+          TOKEN: ${{ steps.idtok.outputs.id_token }}
+        run: echo "::add-mask::$TOKEN"
+      - name: Cloud Run canary 10 % → salud → 100 % (rollback si falla)
+        if: matrix.componente.proveedor == 'cloudrun'
+        run: |
+          set -euo pipefail
+          # Con token, la cabecera entra por stdin (-H @-): nunca en argv.
+          curl_a() {
+            if [[ -n "${TOKEN:-}" ]]; then
+              printf 'Authorization: Bearer %s\n' "$TOKEN" | curl "$@" -H @-
+            else
+              curl "$@"
+            fi
+          }
+          describir() { gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format="value($1)"; }
+          nueva=$(describir status.latestCreatedRevisionName)
+          anterior=$(gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" \
+                     --format='value(status.traffic[0].revisionName)')
+          if [[ -z "$anterior" || "$anterior" == "$nueva" ]]; then
+            gcloud run services update-traffic "$SERVICIO" --region "$REGION" --project "$PROYECTO" --to-latest; exit 0
+          fi
+          gcloud run services update-traffic "$SERVICIO" --region "$REGION" --project "$PROYECTO" --to-revisions="$nueva=10,$anterior=90"
+          fallos=0
+          for _ in $(seq 1 12); do
+            c=$(curl_a -sS -o /dev/null -w '%{http_code}' --max-time 10 "${URL%/}${HEALTH_PATH:-/health}" || echo 000)
+            [[ "$c" == "200" ]] || fallos=$((fallos+1)); sleep 10
+          done
+          if (( fallos > 2 )); then
+            gcloud run services update-traffic "$SERVICIO" --region "$REGION" --project "$PROYECTO" --to-revisions="$anterior=100"
+            echo "::error::Canary insalubre; tráfico devuelto a $anterior"; exit 1
+          fi
+          gcloud run services update-traffic "$SERVICIO" --region "$REGION" --project "$PROYECTO" --to-latest
+        env:
+          HEALTH_PATH: ${{ vars.HEALTH_PATH }}
+          TOKEN: ${{ steps.idtok.outputs.id_token }}
+
+      # ---- AWS ------------------------------------------------------------------
+      - name: Credenciales AWS (OIDC, rol de producción)
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_PROD }}
+          aws-region: ${{ matrix.componente.production.region || vars.AWS_REGION }}
+      - name: Login en ECR (lectura para verificar la firma)
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
+      - name: Verificar firma de la imagen (cosign verify, ECS)
+        if: matrix.componente.proveedor == 'ecs'
+        env:
+          REF: ${{ steps.img.outputs.ref }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
+      - name: Renderizar task definition
+        if: matrix.componente.proveedor == 'ecs'
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
+        with:
+          task-definition: ${{ matrix.componente.ruta }}/.aws/task-definition.json
+          container-name: ${{ env.SERVICIO }}
+          image: ${{ steps.img.outputs.ref }}
+          environment-variables: |
+            APP_ENV=production
+      - name: ECS (con circuit breaker configurado en el servicio)
+        if: matrix.componente.proveedor == 'ecs'
+        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: ${{ env.SERVICIO }}
+          cluster: ${{ matrix.componente.production.cluster }}
+          wait-for-service-stability: true
+          wait-for-minutes: 20
+
+      # ---- OCI ------------------------------------------------------------------
+      - name: Terraform
+        if: matrix.componente.proveedor == 'oci'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION || '~> 1.13' }}
+          terraform_wrapper: false
+      - name: OCI credenciales + apply (producción)
+        if: matrix.componente.proveedor == 'oci'
+        working-directory: ${{ matrix.componente.ruta }}
+        env:
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_REGION: ${{ vars.OCI_REGION }}
+          TF_VAR_oci_auth: APIKey
+          # D4: clave `compartimento` del manifiesto, con respaldo en vars
+          TF_VAR_compartment_ocid: ${{ matrix.componente.production.compartimento || vars.OCI_COMPARTMENT_OCID }}
+          TF_IN_AUTOMATION: 'true'
+          TF_INPUT: 'false'
+        run: |
+          set -euo pipefail
+          umask 077; mkdir -p ~/.oci
+          printf '%s\n' "$OCI_PRIVATE_KEY" > ~/.oci/api_key.pem
+          printf '[DEFAULT]\nuser=%s\nfingerprint=%s\ntenancy=%s\nregion=%s\nkey_file=%s/.oci/api_key.pem\n' \
+            "$OCI_USER_OCID" "$OCI_FINGERPRINT" "$OCI_TENANCY_OCID" "$OCI_REGION" "$HOME" > ~/.oci/config
+          trap 'shred -u ~/.oci/* 2>/dev/null || rm -rf ~/.oci' EXIT
+          terraform init -lockfile=readonly
+          terraform plan -lock-timeout=5m -no-color -out=tfplan -var-file="$AMBIENTE.tfvars"
+          terraform apply -lock-timeout=5m -no-color tfplan
+
+  # ---------------------------------------------------------------------------
+  # Fase 7 — post-despliegue: health check de cada URL de producción y registro.
+  # El rollback automático por proveedor está en los pasos de producción
+  # (Cloud Run) o en los workflows específicos (Firebase canal previa, ECS task
+  # definition anterior). Ver 01-seguridad/06-rollback-e-incidentes.md.
+  # ---------------------------------------------------------------------------
+  post-despliegue:
+    name: post-despliegue (${{ matrix.objetivo.nombre }})
+    needs: [preparar, desplegar-produccion]
+    if: needs.preparar.outputs.es_produccion == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        objetivo: ${{ fromJson(needs.preparar.outputs.urls_production) }}
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Health check (10 intentos, 15 s)
+        id: salud
+        env:
+          URL: ${{ matrix.objetivo.url }}
+          RUTA_SALUD: ${{ vars.HEALTH_PATH || '/health' }}
+          ACCESO: ${{ matrix.objetivo.acceso }}
+        run: |
+          set -uo pipefail
+          # CR-03: este job no declara el Environment production (declararlo pediría
+          # una segunda aprobación), así que no recibe el secreto de la SA del DAST de
+          # producción ni puede pedir un ID token. Con `acceso: iam` el anónimo recibe
+          # 401 o 403 por diseño: ese código prueba que el servicio responde y es
+          # privado; la salud autenticada la mide el canary de desplegar-produccion,
+          # que revierte el tráfico si falla.
+          for i in $(seq 1 10); do
+            c=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "${URL%/}${RUTA_SALUD}" || echo 000)
+            # Un frontend estático puede no exponer /health: si la ruta de
+            # salud devuelve 404 se acepta / con 200.
+            if [[ "$c" == "404" ]]; then
+              c=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "${URL%/}/" || echo 000)
+            fi
+            [[ "$c" == "200" ]] && { echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            if [[ "$ACCESO" == "iam" && ( "$c" == "401" || "$c" == "403" ) ]]; then
+              echo "Servicio privado (acceso: iam): $c sin credenciales es lo esperado"
+              echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "Intento $i: $c"; sleep 15
+          done
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          echo "::error::$URL no responde 200. Ejecute el rollback del proveedor (06-rollback-e-incidentes.md)"
+
+      - name: Registrar Deployment
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SALUD_OK: ${{ steps.salud.outputs.ok }}
+          URL_PROD: ${{ matrix.objetivo.url }}
+          NOMBRE: ${{ matrix.objetivo.nombre }}
+        with:
+          script: |
+            const ok = process.env.SALUD_OK === 'true';
+            const { data: d } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner, repo: context.repo.repo, ref: context.ref,
+              environment: 'production', auto_merge: false, required_contexts: [],
+              task: `deploy:${process.env.NOMBRE}`, description: `Componente ${process.env.NOMBRE}`
+            });
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner, repo: context.repo.repo, deployment_id: d.id,
+              state: ok ? 'success' : 'failure', environment_url: process.env.URL_PROD,
+              log_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
+            if (!ok) core.setFailed(`Health check fallido: ${process.env.NOMBRE}`);
+
+  # ---------------------------------------------------------------------------
+  # compuerta-pr (D1): ÚNICO status check que exigen los rulesets de main. Los
+  # jobs con matriz reportan contextos con sufijo («calidad (web)»); este job
+  # los agrega en un solo contexto estable.
+  # ---------------------------------------------------------------------------
+  compuerta-pr:
+    name: compuerta-pr
+    needs: [preparar, calidad, seguridad-estatica]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar resultados de calidad y seguridad-estatica
+        env:
+          R_CALIDAD: ${{ needs.calidad.result }}
+          R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
+          SOLO_DOCS: ${{ needs.preparar.outputs.solo_docs }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | solo_docs=${SOLO_DOCS:-} | evento=${EVENTO:-}"
+          # seguridad-estatica tiene que terminar en success siempre: Gitleaks corre también en un PR solo de documentación.
+          if [[ "$R_SEGURIDAD" != "success" ]]; then
+            echo "::error::compuerta-pr bloqueada: seguridad-estatica terminó en $R_SEGURIDAD"
+            exit 1
+          fi
+          if [[ "$R_CALIDAD" == "success" ]]; then
+            echo "compuerta-pr: aprobada"; exit 0
+          fi
+          # «skipped» se acepta solo por la causa solo-docs y solo en pull_request; cualquier otro salto bloquea.
+          if [[ "$R_CALIDAD" == "skipped" && "${SOLO_DOCS:-}" == "true" && "${EVENTO:-}" == "pull_request" ]]; then
+            echo "::notice::calidad se saltó porque el PR solo cambia documentación (*.md, docs/**); Gitleaks sí corrió."
+            echo "compuerta-pr: aprobada (solo documentación)"; exit 0
+          fi
+          echo "::error::compuerta-pr bloqueada: calidad terminó en $R_CALIDAD"
+          exit 1
