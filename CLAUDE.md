@@ -24,7 +24,7 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 |---|---|
 | Instalar dependencias | `corepack enable && pnpm install --frozen-lockfile` |
 | Desarrollo | `cp .env.example .env.local && pnpm dev` |
-| Pruebas | `pnpm test -- --run` (con cobertura: `--coverage`; mínimo 70 % de líneas) |
+| Pruebas | `pnpm test --run` (con cobertura: `pnpm test --run --coverage`; mínimo 70 % de líneas) |
 | Lint y tipos | `pnpm run lint` (`next typegen` + ESLint + `tsc --noEmit`) |
 | Build | `pnpm run build` (la misma imagen sirve a todos los ambientes: la configuración es de tiempo de ejecución) |
 | Contenedor | `docker build -t novusitios .` |

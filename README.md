@@ -20,7 +20,7 @@ pnpm dev
 | Acción | Comando |
 |---|---|
 | Lint y tipos | `pnpm run lint` |
-| Pruebas | `pnpm test -- --run` (cobertura: `--coverage`, mínimo 70 % de líneas) |
+| Pruebas | `pnpm test --run` (cobertura: `pnpm test --run --coverage`, mínimo 70 % de líneas) |
 | Build | `pnpm run build` |
 | Contenedor | `docker build -t novusitios .` |
 
