@@ -1,0 +1,23 @@
+# Contexto mínimo para `docker build`: ni secretos ni artefactos locales.
+.git
+.github
+.claude
+.env
+.env.*
+*.pem
+*.key
+*TOKEN*
+node_modules
+.next
+coverage
+.security-reports
+.deploy-log
+tests
+docs
+scripts
+infra
+*.md
+Dockerfile
+.dockerignore
+npm-debug.log*
+.pnpm-store

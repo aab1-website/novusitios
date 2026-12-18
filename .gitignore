@@ -1,0 +1,63 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# variables de entorno: nunca se versionan (solo la plantilla)
+.env*
+
+# estándar DevSecOps: informes locales, claves y planes
+.security-reports/
+.deploy-log/
+*.pem
+*.key
+*TOKEN*.txt
+*-sa-key*.json
+tfplan*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.*
+serviceAccountKey*.json
+*-sa-key.json
+.terraform/
+*.tfstate*
+*.auto.tfvars
+secrets.tfvars
+.trivy-cache/
+.trivyignore.yaml
+.gitleaksignore
+# la plantilla de variables sí se versiona (debe ir después de .env.*)
+!.env.example

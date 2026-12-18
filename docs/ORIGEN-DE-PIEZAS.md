@@ -1,0 +1,8 @@
+# Origen de las piezas
+
+Cada pieza copiada o adaptada de otro proyecto del mismo propietario se anota aquí, para
+poder llevar un arreglo de un proyecto al otro.
+
+| Pieza en este repositorio | Proyecto de origen | Ruta de origen | Commit de origen | Qué se adaptó |
+|---|---|---|---|---|
+| `Dockerfile`, `.dockerignore`, `.gitignore`, `tsconfig.json`, `eslint.config.mjs`, `next.config.ts`, `app/health/route.ts` | Walisuma-Site | mismas rutas | `ed9d7b7` | Instalación con pnpm; sin `sharp`; sin datos del cliente |
