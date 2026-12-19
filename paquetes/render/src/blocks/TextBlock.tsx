@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Heading } from "./heading.tsx";
+import { Heading, proseHeadingBase } from "./heading.tsx";
 import { BrandMark, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
@@ -15,7 +15,7 @@ export function TextBlock({ block, ctx, headingLevel }: BlockProps<"text">): Rea
         </Heading>
       )}
       <div className="mt-6 text-[14px]">
-        <Rich text={block.body} ctx={ctx} />
+        <Rich text={block.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, block.title !== undefined)} />
       </div>
     </div>
   );

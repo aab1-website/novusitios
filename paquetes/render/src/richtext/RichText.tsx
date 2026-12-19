@@ -12,18 +12,28 @@ function PlainLink({ href, children }: RichTextLinkProps): ReactNode {
   return <a href={href}>{children}</a>;
 }
 
+/** Nivel base de los subtítulos del texto: `2` bajo un `h1` o sin título de bloque; `3` bajo un `h2`. */
+export type RichTextHeadingBase = 2 | 3;
+
 export type RichTextProps = {
   text: string;
   legal: ReturnWindowLegal;
   linkComponent?: ComponentType<RichTextLinkProps>;
+  /** Nivel de los encabezados de nivel 1 a 3 del Markdown; los de nivel 4 o más usan el siguiente. Por omisión, 3. */
+  headingBase?: RichTextHeadingBase;
 };
 
-function renderChildren(parent: { children: Nodes[] }, Link: ComponentType<RichTextLinkProps>, depth: number): ReactNode[] {
-  return parent.children.map((child, index) => renderNode(child, Link, index, depth + 1));
+const HEADING_TAGS = Object.freeze({ 2: "h2", 3: "h3", 4: "h4" } as const);
+
+/** Contexto fijo de un dibujo: enlace y nivel base de los encabezados. */
+type Env = { Link: ComponentType<RichTextLinkProps>; base: RichTextHeadingBase };
+
+function renderChildren(parent: { children: Nodes[] }, env: Env, depth: number): ReactNode[] {
+  return parent.children.map((child, index) => renderNode(child, env, index, depth + 1));
 }
 
 /** Lista blanca de nodos: un tipo desconocido nunca produce una etiqueta, solo su texto plano. */
-function renderNode(node: Nodes, Link: ComponentType<RichTextLinkProps>, key: number, depth: number): ReactNode {
+function renderNode(node: Nodes, env: Env, key: number, depth: number): ReactNode {
   // Tope de profundidad: pasado ese nivel el nodo se aplana a texto, sin recursión.
   if (depth > MAX_TREE_DEPTH && "children" in node) return nodeToPlainText(node);
   switch (node.type) {
@@ -33,29 +43,32 @@ function renderNode(node: Nodes, Link: ComponentType<RichTextLinkProps>, key: nu
       if (isPendingReturnWindowParagraph(node)) {
         return (
           <p key={key} data-return-window="pending">
-            {renderChildren(node, Link, depth)}
+            {renderChildren(node, env, depth)}
           </p>
         );
       }
-      return <p key={key}>{renderChildren(node, Link, depth)}</p>;
+      return <p key={key}>{renderChildren(node, env, depth)}</p>;
     case "strong":
-      return <strong key={key}>{renderChildren(node, Link, depth)}</strong>;
+      return <strong key={key}>{renderChildren(node, env, depth)}</strong>;
     case "emphasis":
-      return <em key={key}>{renderChildren(node, Link, depth)}</em>;
+      return <em key={key}>{renderChildren(node, env, depth)}</em>;
     case "list": {
-      const items = renderChildren(node, Link, depth);
+      const items = renderChildren(node, env, depth);
       return node.ordered === true ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>;
     }
     case "listItem":
-      return <li key={key}>{renderChildren(node, Link, depth)}</li>;
+      return <li key={key}>{renderChildren(node, env, depth)}</li>;
     case "break":
       return <br key={key} />;
     case "inlineCode":
       return <code key={key}>{node.value}</code>;
-    case "heading":
-      return node.depth <= 3 ? <h3 key={key}>{renderChildren(node, Link, depth)}</h3> : <h4 key={key}>{renderChildren(node, Link, depth)}</h4>;
+    case "heading": {
+      // Misma agrupación de siempre (1 a 3 y 4 o más); solo cambia la base según el título bajo el que queda el texto.
+      const Tag = HEADING_TAGS[node.depth <= 3 ? env.base : ((env.base + 1) as 3 | 4)];
+      return <Tag key={key}>{renderChildren(node, env, depth)}</Tag>;
+    }
     case "blockquote":
-      return <blockquote key={key}>{renderChildren(node, Link, depth)}</blockquote>;
+      return <blockquote key={key}>{renderChildren(node, env, depth)}</blockquote>;
     case "thematicBreak":
       return <hr key={key} />;
     case "code":
@@ -68,12 +81,12 @@ function renderNode(node: Nodes, Link: ComponentType<RichTextLinkProps>, key: nu
       // Solo un destino interno validado produce enlace; si no, queda el texto.
       if (RICH_LINK_TARGET_REGEX.test(node.url)) {
         return (
-          <Link key={key} href={node.url}>
-            {renderChildren(node, Link, depth)}
-          </Link>
+          <env.Link key={key} href={node.url}>
+            {renderChildren(node, env, depth)}
+          </env.Link>
         );
       }
-      return <Fragment key={key}>{renderChildren(node, Link, depth)}</Fragment>;
+      return <Fragment key={key}>{renderChildren(node, env, depth)}</Fragment>;
     default:
       // html, image, imageReference, linkReference, definition y todo tipo desconocido: texto plano.
       return nodeToPlainText(node);
@@ -97,23 +110,23 @@ function chunkTree(chunk: string): Root {
  * por el tamaño máximo de tramo. Un texto demasiado largo, con totales abusivos o un tramo demasiado largo se dibuja
  * como texto plano (todo el texto o solo ese tramo).
  */
-export function RichText({ text, legal, linkComponent }: RichTextProps): ReactNode {
-  const Link = linkComponent ?? PlainLink;
+export function RichText({ text, legal, linkComponent, headingBase = 3 }: RichTextProps): ReactNode {
+  const env: Env = { Link: linkComponent ?? PlainLink, base: headingBase };
   const issue = text.length > RICH_TEXT_LIMITS.maxRenderLength ? "render-length" : richTextComplexityIssue(text);
   if (issue !== null && issue !== "chunk-length") {
-    return <div className="prosa">{renderChildren(applyReturnWindowToTree(plainTree(text), legal), Link, 0)}</div>;
+    return <div className="prosa">{renderChildren(applyReturnWindowToTree(plainTree(text), legal), env, 0)}</div>;
   }
   return (
     <div className="prosa">
       {splitRichTextChunks(text).map((chunk, index) => (
-        <Fragment key={index}>{renderChildren(applyReturnWindowToTree(chunkTree(chunk), legal), Link, 0)}</Fragment>
+        <Fragment key={index}>{renderChildren(applyReturnWindowToTree(chunkTree(chunk), legal), env, 0)}</Fragment>
       ))}
     </div>
   );
 }
 
 /** Solo para pruebas: analiza el texto entero de una vez, sin partirlo en tramos (referencia de equivalencia). */
-export function renderWholeForTest({ text, legal, linkComponent }: RichTextProps): ReactNode {
-  const Link = linkComponent ?? PlainLink;
-  return <div className="prosa">{renderChildren(applyReturnWindowToTree(fromMarkdown(text), legal), Link, 0)}</div>;
+export function renderWholeForTest({ text, legal, linkComponent, headingBase = 3 }: RichTextProps): ReactNode {
+  const env: Env = { Link: linkComponent ?? PlainLink, base: headingBase };
+  return <div className="prosa">{renderChildren(applyReturnWindowToTree(fromMarkdown(text), legal), env, 0)}</div>;
 }

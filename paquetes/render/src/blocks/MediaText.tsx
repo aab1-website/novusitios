@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { MediaImage } from "../media.tsx";
-import { Heading } from "./heading.tsx";
+import { Heading, proseHeadingBase } from "./heading.tsx";
 import { ActionLink, BrandMark, Rich, SECTION_TITLE_CLASS, TEXT_ALIGN_CLASSES } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
@@ -20,7 +20,7 @@ export function MediaText({ block, ctx, headingLevel }: BlockProps<"mediaText">)
         </Heading>
       )}
       <div className="mt-4 text-[14px]">
-        <Rich text={block.body} ctx={ctx} />
+        <Rich text={block.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, block.title !== undefined)} />
       </div>
       {block.action !== undefined && <ActionLink action={block.action} className="boton mt-6" />}
     </div>

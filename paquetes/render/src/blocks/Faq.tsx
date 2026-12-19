@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Heading } from "./heading.tsx";
+import { Heading, proseHeadingBase } from "./heading.tsx";
 import { Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
@@ -17,7 +17,7 @@ export function Faq({ block, ctx, headingLevel }: BlockProps<"faq">): ReactEleme
           <details key={item.id} className="group py-4">
             <summary className="cursor-pointer text-[15px] font-semibold text-ink">{item.question}</summary>
             <div className="mt-3 text-[14px]">
-              <Rich text={item.answer} ctx={ctx} />
+              <Rich text={item.answer} ctx={ctx} headingBase={proseHeadingBase(headingLevel, block.title !== undefined)} />
             </div>
           </details>
         ))}

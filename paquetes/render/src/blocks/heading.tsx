@@ -18,3 +18,11 @@ export function Heading({ level, className, children }: { level: HeadingLevel; c
 export function itemLevel(headingLevel: 1 | 2, hasTitle: boolean): HeadingLevel {
   return hasTitle && headingLevel === 2 ? 3 : 2;
 }
+
+/**
+ * Nivel base de los subtítulos de un texto con formato dentro de un bloque: uno por debajo del título del bloque, acotado a
+ * 2 o 3; sin título de bloque cuelga del título de página o de sección anterior (nivel 1 o 2), así que usa `h2`.
+ */
+export function proseHeadingBase(headingLevel: 1 | 2, hasTitle: boolean): 2 | 3 {
+  return hasTitle && headingLevel === 2 ? 3 : 2;
+}

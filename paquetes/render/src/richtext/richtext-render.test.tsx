@@ -15,6 +15,8 @@ const PENDING = { returnWindow: "pending", returnWindowPendingText: PENDING_TEXT
 const WITH_NUMBER = { returnWindow: 15, returnWindowPendingText: PENDING_TEXT } as const;
 
 const ALLOWED_TAGS = new Set(["p", "a", "em", "strong", "ul", "ol", "li", "h3", "h4", "blockquote", "code", "pre", "hr", "br", "div"]);
+/** Lista de etiquetas admitidas: `h2` solo cuando el texto se dibuja con `headingBase` 2. */
+const allowedTags = (headingBase: 2 | 3): Set<string> => (headingBase === 2 ? new Set([...ALLOWED_TAGS, "h2"]) : ALLOWED_TAGS);
 const ALLOWED_ATTRIBUTES: Record<string, readonly string[]> = {
   a: ["href"],
   div: ["class"],
@@ -42,19 +44,20 @@ function textOutsideTags(html: string): string {
 }
 
 /** Devuelve el motivo del fallo del HTML dibujado para un texto aceptado, o null si cumple. */
-function violation(text: string, html: string): string | null {
+function violation(text: string, html: string, headingBase: 2 | 3 = 3): string | null {
+  const tags = allowedTags(headingBase);
   for (const m of html.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)((?:\s[^>]*)?)>/g)) {
     // Solo las etiquetas reales: el texto escapado (`&lt;img src=x&gt;`) es inofensivo.
     if (/^<(?:img|script|iframe|style)\b/i.test(m[0]) || /\s(?:src|style|on\w+)=/i.test(m[0])) return "imagen, script, estilo o manejador";
     const tag = (m[1] ?? "").toLowerCase();
-    if (!ALLOWED_TAGS.has(tag)) return `etiqueta fuera de la lista: ${tag}`;
+    if (!tags.has(tag)) return `etiqueta fuera de la lista: ${tag}`;
     const allowed = ALLOWED_ATTRIBUTES[tag] ?? [];
     for (const a of (m[2] ?? "").matchAll(/\s([^\s=]+)(?:=|\s|$)/g)) {
       if (!allowed.includes(a[1] ?? "")) return `atributo no permitido en ${tag}: ${a[1]}`;
     }
   }
   // Toda «<» del HTML es una etiqueta de la lista: el resto debe haberse escapado.
-  if (/<(?!\/?(?:p|a|em|strong|ul|ol|li|h3|h4|blockquote|code|pre|hr|br|div)[\s>/])/i.test(html)) return "«<» sin escapar";
+  if (new RegExp(`<(?!/?(?:${[...tags].join("|")})[\\s>/])`, "i").test(html)) return "«<» sin escapar";
   const expected = new Set(markdownLinkTargets(text));
   for (const m of html.matchAll(/href="([^"]*)"/g)) {
     const href = m[1] ?? "";
@@ -129,6 +132,13 @@ describe("RichText ante textos que el esquema rechaza (defensa propia)", () => {
   it("un enlace interno válido dibuja solo href y el enlace externo conserva el texto", () => {
     expect(render("ver [aquí](/nosotros/#equipo)")).toContain('<a href="/nosotros/#equipo">aquí</a>');
     expect(render("ver [aquí](https://malo.example)")).toBe('<div class="prosa"><p>ver aquí</p></div>');
+  });
+
+  it("con headingBase 2 dibuja h2 y h3 (misma agrupación) y la lista blanca admite h2 solo entonces", () => {
+    const html = renderToStaticMarkup(<RichText text={"# a\n\n### b\n\n#### c"} legal={PENDING} headingBase={2} />) as string;
+    expect(html).toBe('<div class="prosa"><h2>a</h2><h2>b</h2><h3>c</h3></div>');
+    expect(violation("", html, 2)).toBeNull();
+    expect(violation("", html)).not.toBeNull();
   });
 
   it("traduce el formato admitido y limita los encabezados a h3 y h4", () => {

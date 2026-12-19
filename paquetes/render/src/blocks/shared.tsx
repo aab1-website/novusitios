@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { RenderContext } from "../context.ts";
 import { linkHref } from "../links.ts";
 import { MediaImage } from "../media.tsx";
-import { RichText } from "../richtext/RichText.tsx";
+import { RichText, type RichTextHeadingBase } from "../richtext/RichText.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { IconPin } from "../layout/icons.tsx";
 
@@ -15,8 +15,8 @@ export const SECTION_TITLE_CLASS = "text-[26px] uppercase tracking-wide text-pri
 export const TEXT_ALIGN_CLASSES = Object.freeze({ left: "text-left", center: "text-center", right: "text-right" });
 
 /** Texto con formato: siempre por `RichText`, con los enlaces del sitio. */
-export function Rich({ text, ctx, className }: { text: string; ctx: RenderContext; className?: string }): ReactNode {
-  const content = <RichText text={text} legal={ctx.site.legal} linkComponent={SiteLink} />;
+export function Rich({ text, ctx, className, headingBase }: { text: string; ctx: RenderContext; className?: string; headingBase: RichTextHeadingBase }): ReactNode {
+  const content = <RichText text={text} legal={ctx.site.legal} linkComponent={SiteLink} headingBase={headingBase} />;
   return className === undefined ? content : <div className={className}>{content}</div>;
 }
 

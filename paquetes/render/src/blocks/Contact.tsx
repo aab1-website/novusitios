@@ -4,7 +4,7 @@ import { linkHref } from "../links.ts";
 import { MediaImage } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
-import { Heading, itemLevel } from "./heading.tsx";
+import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
 import { BrandMark, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
@@ -64,7 +64,7 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
       )}
       {block.body !== undefined && (
         <div className="mt-4 text-[14px]">
-          <Rich text={block.body} ctx={ctx} />
+          <Rich text={block.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, hasTitle)} />
         </div>
       )}
       <ul className="mt-8 space-y-4 text-[14px] text-ink">

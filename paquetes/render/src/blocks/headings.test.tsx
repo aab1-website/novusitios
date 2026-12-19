@@ -63,6 +63,47 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
     it(label, () => expectValidSequence(headingLevels(drawPage(page, site)), label));
   }
 
+  describe("subtítulos del texto con formato", () => {
+    const body = "## Sub\n\nx";
+    const hero = firstOf(demoSiteA, "hero");
+    const textBlock = firstOf(demoSiteA, "text");
+    const plain: Block = { ...textBlock, id: "t-plain", title: undefined, body };
+    const titled: Block = { ...textBlock, id: "t-titled", title: "Título", body };
+    const media = { ...firstOf(demoSiteA, "mediaText"), id: "m-1", body };
+    const mediaUntitled = { ...media, id: "m-2", title: undefined };
+    const faqBlock = { ...firstOf(demoSiteA, "faq"), id: "f-1" };
+    const faq: Block = { ...faqBlock, items: faqBlock.items.map((item) => ({ ...item, answer: body })) };
+    const faqUntitled: Block = { ...faq, id: "f-2", title: undefined };
+    const legalSite: Site = {
+      ...demoSiteA,
+      legal: { ...demoSiteA.legal, documents: demoSiteA.legal.documents.map((d) => (d.kind === "returns" ? { ...d, body } : d)) },
+    };
+    const legal: Block = { id: "l-1", type: "legalDocument", document: "returns" };
+
+    const proseCases: [string, Page, Site, string][] = [
+      ["(a) texto sin título como primer bloque", pageOf([plain]), demoSiteA, "1,2"],
+      ["(b) texto con título como primer bloque", pageOf([titled]), demoSiteA, "1,2"],
+      ["(c) héroe y texto sin título", pageOf([hero, plain]), demoSiteA, "1,2"],
+      ["(d) héroe y texto con título", pageOf([hero, titled]), demoSiteA, "1,2,3"],
+      ["(e) mediaText con título como primer bloque", pageOf([media]), demoSiteA, "1,2"],
+      ["(e) mediaText con título tras héroe", pageOf([hero, media]), demoSiteA, "1,2,3"],
+      ["(e) mediaText sin título", pageOf([mediaUntitled]), demoSiteA, "1,2"],
+      ["(f) documento legal como primer bloque", pageOf([legal]), legalSite, "1,2"],
+      ["(f) documento legal tras héroe", pageOf([hero, legal]), legalSite, "1,2,3"],
+      ["(f) preguntas frecuentes con título como primer bloque", pageOf([faq]), demoSiteA, "1,2,2"],
+      ["(f) preguntas frecuentes con título tras héroe", pageOf([hero, faq]), demoSiteA, "1,2,3,3"],
+      ["(f) preguntas frecuentes sin título", pageOf([faqUntitled]), demoSiteA, "1,2,2"],
+      ["cuerpo con ## y ###", pageOf([hero, { ...plain, id: "t-ab", body: "## A\n\n### B" }]), demoSiteA, "1,2,2"],
+    ];
+    for (const [label, page, site, expected] of proseCases) {
+      it(label, () => {
+        const levels = headingLevels(drawPage(page, site));
+        expectValidSequence(levels, label);
+        expect(levels.join(",")).toBe(expected);
+      });
+    }
+  });
+
   it("el analizador de la prueba detecta un salto h1 a h3", () => {
     expect(() => expectValidSequence(headingLevels("<h1>a</h1><h3>b</h3>"), "x")).toThrow();
     expect(() => expectValidSequence(headingLevels("<h3>b</h3><h1>a</h1>"), "x")).toThrow();

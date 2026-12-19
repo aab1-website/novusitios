@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Heading } from "./heading.tsx";
+import { Heading, proseHeadingBase } from "./heading.tsx";
 import { Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
@@ -13,7 +13,7 @@ export function LegalDocument({ block, ctx, headingLevel }: BlockProps<"legalDoc
         {document.title}
       </Heading>
       <div className="mt-10">
-        <Rich text={document.body} ctx={ctx} />
+        <Rich text={document.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, true)} />
       </div>
     </article>
   );
