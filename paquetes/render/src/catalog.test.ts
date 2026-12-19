@@ -112,6 +112,22 @@ describe("normalizeSearchQuery", () => {
     expect(normalizeSearchQuery("😀".repeat(200))).toBe("😀".repeat(MAX_SEARCH_QUERY_LENGTH));
   });
 
+  it("quita los sustitutos sueltos, también en medio del texto, y conserva los pares válidos", () => {
+    expect(normalizeSearchQuery("a\uD800b")).toBe("ab");
+    expect(normalizeSearchQuery("a\uDC00b")).toBe("ab");
+    expect(normalizeSearchQuery("\uDE00\uD83D")).toBe("");
+    expect(normalizeSearchQuery("x\uD83D\uD83D\uDE00y")).toBe("x😀y");
+    expect(normalizeSearchQuery("😀\uDC00")).toBe("😀");
+  });
+
+  it("no lanza si el valor no es una cadena: lo trata como vacío", () => {
+    const loose = normalizeSearchQuery as (raw: unknown) => string;
+    for (const value of [null, 42, true, {}, Symbol("x"), () => "x", [42], [null], [{}], [[]]]) {
+      expect(loose(value), String(typeof value)).toBe("");
+    }
+    expect(loose(["ok", 42])).toBe("ok");
+  });
+
   it("quita los caracteres de formato Unicode (Cf), también los de dirección", () => {
     expect(normalizeSearchQuery("\u202Echal")).toBe("chal");
     expect(normalizeSearchQuery("ch\u200Bal\u200D")).toBe("chal");
