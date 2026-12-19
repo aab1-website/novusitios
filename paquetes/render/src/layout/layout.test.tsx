@@ -86,6 +86,12 @@ describe("Footer", () => {
 });
 
 describe("Breadcrumbs, SkipLink y HeaderSpacer", () => {
+  it("una miga con destino de barra invertida no se enlaza", () => {
+    const html = renderToStaticMarkup(<Breadcrumbs items={[{ label: "Mala", href: "/\\evil.example/" }, { label: "Chales" }]} />);
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("Mala");
+  });
+
   it("las migas enlazan todo salvo el último elemento, que es la página actual", () => {
     const html = renderToStaticMarkup(<Breadcrumbs items={[{ label: "Tienda", href: "/tienda/" }, { label: "Chales" }]} />);
     expect(html).toContain('aria-label="Ruta de navegación"');

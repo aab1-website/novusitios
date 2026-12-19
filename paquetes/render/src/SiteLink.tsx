@@ -12,9 +12,17 @@ export type SiteLinkProps = {
   onClick?: () => void;
 };
 
-/** Un destino interno es una ruta del propio sitio: empieza con una sola «/». */
+/**
+ * Un destino interno es una ruta del propio sitio: empieza con una sola «/» y no contiene barra invertida
+ * (el navegador la lee como «/», de modo que «/\x» equivale a «//x») ni caracteres de control en ninguna posición.
+ */
 function isInternalTarget(href: string): boolean {
-  return href.startsWith("/") && !href.startsWith("//");
+  if (!href.startsWith("/") || href.startsWith("//")) return false;
+  for (let i = 0; i < href.length; i++) {
+    const code = href.charCodeAt(i);
+    if (code === 0x5c || code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+  }
+  return true;
 }
 
 /** Enlace del sitio: `next/link` si es interno; `<a>` con `noopener noreferrer` si es externo. */

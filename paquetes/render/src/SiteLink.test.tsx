@@ -29,6 +29,21 @@ describe("SiteLink", () => {
     }
   });
 
+  it("un destino con barra invertida o caracteres de control no se enlaza hacia fuera", () => {
+    for (const href of ["/\\evil.example/", "/a\\b/", "//evil.example/", "/a\n/", "/a\t/", "/a\u0000/"]) {
+      const html = renderToStaticMarkup(<SiteLink href={href}>Texto</SiteLink>);
+      expect(html).not.toContain("<a");
+      expect(html).not.toContain("href");
+      expect(html).toContain("Texto");
+    }
+  });
+
+  it("las rutas internas válidas sí se enlazan", () => {
+    for (const href of ["/nosotros/", "/nosotros/#equipo", "/"]) {
+      expect(renderToStaticMarkup(<SiteLink href={href}>Ir</SiteLink>)).toContain("<a ");
+    }
+  });
+
   it("como enlace del texto con formato, el único atributo de <a> es href", () => {
     const html = renderToStaticMarkup(<RichText text="Vea [nosotros](/nosotros/)." legal={demoSiteA.legal} linkComponent={SiteLink} />);
     expect(html).toMatch(/<a href="\/nosotros\/?">nosotros<\/a>/);
