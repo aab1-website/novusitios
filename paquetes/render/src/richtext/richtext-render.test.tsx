@@ -29,11 +29,23 @@ function count(html: string, needle: string): number {
   return html.split(needle).length - 1;
 }
 
+/** Texto que queda fuera de las etiquetas `<…>`, recorrido carácter a carácter (sin quitar etiquetas con `replace`). */
+function textOutsideTags(html: string): string {
+  let out = "";
+  let inTag = false;
+  for (const ch of html) {
+    if (ch === "<") inTag = true;
+    else if (ch === ">" && inTag) inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
 /** Devuelve el motivo del fallo del HTML dibujado para un texto aceptado, o null si cumple. */
 function violation(text: string, html: string): string | null {
   for (const m of html.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)((?:\s[^>]*)?)>/g)) {
     // Solo las etiquetas reales: el texto escapado (`&lt;img src=x&gt;`) es inofensivo.
-    if (/^<(?:img|script|iframe|style)|\s(?:src|style|on\w+)=/i.test(m[0])) return "imagen, script, estilo o manejador";
+    if (/^<(?:img|script|iframe|style)\b/i.test(m[0]) || /\s(?:src|style|on\w+)=/i.test(m[0])) return "imagen, script, estilo o manejador";
     const tag = (m[1] ?? "").toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return `etiqueta fuera de la lista: ${tag}`;
     const allowed = ALLOWED_ATTRIBUTES[tag] ?? [];
@@ -275,7 +287,7 @@ describe("RichText: el marcador del plazo nunca queda visible", () => {
       }
       // El aviso de prueba no tiene dígitos: todo número visible (fuera de las etiquetas) ya estaba en el texto.
       // Se descartan las etiquetas (h3, h4) y las entidades numéricas que React escribe al escapar comillas.
-      const visible = render(text, PENDING).replace(/<[^>]*>/g, "").replace(/&#x?[0-9a-f]+;/gi, "");
+      const visible = textOutsideTags(render(text, PENDING)).replace(/&#x?[0-9a-f]+;/gi, "");
       for (const digits of visible.match(/\d+/g) ?? []) {
         expect(text.includes(digits), JSON.stringify(text)).toBe(true);
       }
