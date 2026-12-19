@@ -2,6 +2,8 @@
 // Variables: EXP_URL_A, EXP_URL_B, EXP_URL_BASE (URL de cada etiqueta y la base),
 // EXP_ID_TOKEN (opcional; en local se omite) y EXP_HASH_A / EXP_HASH_B (puntero vigente por tenant).
 // En local: EXP_URL_A=http://127.0.0.1:3000 y EXP_HOST_A='cliente-a---local' (cabecera Host falsa).
+import http from "node:http";
+import https from "node:https";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,19 +15,37 @@ const destinos = {
   base: { url: process.env.EXP_URL_BASE, host: process.env.EXP_HOST_BASE, tenant: null, hash: null },
 };
 const idToken = process.env.EXP_ID_TOKEN;
-const variantes = ["v1", "v2", "v3"];
+const variantes = ["v1", "v2", "v3", "v4", "v5"];
 const esperar = (ms) => new Promise((f) => setTimeout(f, ms));
+
+// Se usa node:http(s) porque fetch (undici) ignora la cabecera Host fijada a mano.
+function solicitar(destino, ruta, cabeceras) {
+  const base = new URL(destino.url);
+  const cliente = base.protocol === "https:" ? https : http;
+  return new Promise((resolver, rechazar) => {
+    const req = cliente.request(
+      { protocol: base.protocol, hostname: base.hostname, port: base.port || undefined, path: ruta, method: "GET", headers: cabeceras, timeout: 15000 },
+      (res) => {
+        const partes = [];
+        res.on("data", (c) => partes.push(c));
+        res.on("end", () => resolver({ status: res.statusCode, headers: res.headers, cuerpo: Buffer.concat(partes).toString("utf8") }));
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("tiempo agotado")));
+    req.on("error", rechazar);
+    req.end();
+  });
+}
 
 async function pedir(destino, ruta, extra = {}) {
   const cabeceras = { ...extra };
-  if (idToken) cabeceras.Authorization = `Bearer ${idToken}`;
-  if (destino.host) cabeceras.Host = destino.host;
+  if (idToken) cabeceras.authorization = `Bearer ${idToken}`;
+  if (destino.host) cabeceras.host = destino.host;
   try {
-    const res = await fetch(`${destino.url.replace(/\/$/, "")}${ruta}`, { headers: cabeceras, redirect: "manual", signal: AbortSignal.timeout(15000) });
-    const cuerpo = await res.text();
+    const res = await solicitar(destino, ruta, cabeceras);
     const h = {};
-    for (const [k, v] of res.headers) if (k === "cache-control" || k === "vary" || k.startsWith("x-nextjs-") || k.startsWith("x-exp-")) h[k] = v;
-    const dato = (n) => new RegExp(`data-exp-${n}="([^"]*)"`).exec(cuerpo)?.[1] ?? null;
+    for (const [k, v] of Object.entries(res.headers)) if (k === "cache-control" || k === "vary" || k.startsWith("x-nextjs-") || k.startsWith("x-exp-")) h[k] = String(v);
+    const dato = (n) => new RegExp(`data-exp-${n}="([^"]*)"`).exec(res.cuerpo)?.[1] ?? null;
     return { http: res.status, cabeceras: h, tenant: dato("tenant"), hash: dato("hash"), render: dato("render") };
   } catch (e) {
     return { http: 0, error: String(e.message ?? e) };

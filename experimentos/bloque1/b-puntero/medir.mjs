@@ -30,7 +30,19 @@ async function fijar(tenant, revision) {
   return Date.now();
 }
 
+// Una respuesta 429 se reintenta (hasta 4 veces, con espera creciente); se informa cuántos reintentos hubo.
+let reintentos429 = 0;
 async function pedir() {
+  for (let intento = 0; intento < 5; intento++) {
+    const r = await pedirUna();
+    if (r.http !== 429) return r;
+    reintentos429++;
+    await esperar(100 * 2 ** intento);
+  }
+  return { http: 429 };
+}
+
+async function pedirUna() {
   try {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${idToken}` }, signal: AbortSignal.timeout(10000) });
     const cuerpo = res.ok ? await res.text() : "";
@@ -141,6 +153,7 @@ const resumen = {
   regresiones: resumenReps.reduce((a, r) => a + r.regresiones, 0),
   discrepancias: resumenReps.reduce((a, r) => a + r.discrepancias, 0),
   reinicios: resumenReps.reduce((a, r) => a + r.reinicios, 0),
+  reintentos429,
   proporcion429: totalSolicitudes ? total429 / totalSolicitudes : 0,
   repeticionesMarcadas429: resumenReps.filter((r) => r.proporcion429 > 0.05).map((r) => r.rep),
   repeticiones: resumenReps,
