@@ -26,7 +26,17 @@ export type RichTextProps = {
 const HEADING_TAGS = Object.freeze({ 2: "h2", 3: "h3", 4: "h4" } as const);
 
 /** Contexto fijo de un dibujo: enlace y nivel base de los encabezados. */
-type Env = { Link: ComponentType<RichTextLinkProps>; base: RichTextHeadingBase };
+type Env = {
+  Link: ComponentType<RichTextLinkProps>;
+  base: RichTextHeadingBase;
+  /** Nivel del último encabezado dibujado; empieza en `base - 1`. Se comparte entre los tramos para que el resultado sea igual al del texto entero. */
+  lastLevel: number;
+};
+
+/** Crea el contexto de un dibujo completo (todos los tramos de un texto comparten el mismo). */
+function newEnv(linkComponent: ComponentType<RichTextLinkProps> | undefined, base: RichTextHeadingBase): Env {
+  return { Link: linkComponent ?? PlainLink, base, lastLevel: base - 1 };
+}
 
 function renderChildren(parent: { children: Nodes[] }, env: Env, depth: number): ReactNode[] {
   return parent.children.map((child, index) => renderNode(child, env, index, depth + 1));
@@ -63,8 +73,12 @@ function renderNode(node: Nodes, env: Env, key: number, depth: number): ReactNod
     case "inlineCode":
       return <code key={key}>{node.value}</code>;
     case "heading": {
-      // Misma agrupación de siempre (1 a 3 y 4 o más); solo cambia la base según el título bajo el que queda el texto.
-      const Tag = HEADING_TAGS[node.depth <= 3 ? env.base : ((env.base + 1) as 3 | 4)];
+      // Agrupación (1 a 3 y 4 o más) y, además, nunca más de un nivel por debajo del encabezado anterior dibujado:
+      // el primero sale en la base. El estado se lleva en `env`, en el orden del documento.
+      const wanted = node.depth <= 3 ? env.base : env.base + 1;
+      const level = Math.min(wanted, env.lastLevel + 1) as 2 | 3 | 4;
+      env.lastLevel = level;
+      const Tag = HEADING_TAGS[level];
       return <Tag key={key}>{renderChildren(node, env, depth)}</Tag>;
     }
     case "blockquote":
@@ -111,7 +125,7 @@ function chunkTree(chunk: string): Root {
  * como texto plano (todo el texto o solo ese tramo).
  */
 export function RichText({ text, legal, linkComponent, headingBase = 3 }: RichTextProps): ReactNode {
-  const env: Env = { Link: linkComponent ?? PlainLink, base: headingBase };
+  const env = newEnv(linkComponent, headingBase);
   const issue = text.length > RICH_TEXT_LIMITS.maxRenderLength ? "render-length" : richTextComplexityIssue(text);
   if (issue !== null && issue !== "chunk-length") {
     return <div className="prosa">{renderChildren(applyReturnWindowToTree(plainTree(text), legal), env, 0)}</div>;
@@ -127,6 +141,6 @@ export function RichText({ text, legal, linkComponent, headingBase = 3 }: RichTe
 
 /** Solo para pruebas: analiza el texto entero de una vez, sin partirlo en tramos (referencia de equivalencia). */
 export function renderWholeForTest({ text, legal, linkComponent, headingBase = 3 }: RichTextProps): ReactNode {
-  const env: Env = { Link: linkComponent ?? PlainLink, base: headingBase };
+  const env = newEnv(linkComponent, headingBase);
   return <div className="prosa">{renderChildren(applyReturnWindowToTree(fromMarkdown(text), legal), env, 0)}</div>;
 }
