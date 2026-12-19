@@ -12,40 +12,40 @@
 # =============================================================================
 
 # Propietario por defecto de todo el repositorio
-*                                   @AndresAlberdi
+*                                   @AndresAlberdi @segurolotengopy
 
 # Pipeline, seguridad y configuración de CI: exige al equipo de plataforma
-/.github/                           @AndresAlberdi
-/.github/workflows/                 @AndresAlberdi
-/.github/CODEOWNERS                 @AndresAlberdi
-/.github/dependabot.yml             @AndresAlberdi
-/.github/gitleaks.toml              @AndresAlberdi
-/.pre-commit-config.yaml            @AndresAlberdi
-/.devsecops.yml                     @AndresAlberdi
+/.github/                           @AndresAlberdi @segurolotengopy
+/.github/workflows/                 @AndresAlberdi @segurolotengopy
+/.github/CODEOWNERS                 @AndresAlberdi @segurolotengopy
+/.github/dependabot.yml             @AndresAlberdi @segurolotengopy
+/.github/gitleaks.toml              @AndresAlberdi @segurolotengopy
+/.pre-commit-config.yaml            @AndresAlberdi @segurolotengopy
+/.devsecops.yml                     @AndresAlberdi @segurolotengopy
 
 # Reglas de acceso a datos: cualquier cambio requiere seguridad
-/firestore.rules                    @AndresAlberdi
-/storage.rules                      @AndresAlberdi
-/firebase.json                      @AndresAlberdi
+/firestore.rules                    @AndresAlberdi @segurolotengopy
+/storage.rules                      @AndresAlberdi @segurolotengopy
+/firebase.json                      @AndresAlberdi @segurolotengopy
 
 # Infraestructura como código y contenedores
-/infra/                             @AndresAlberdi
-/Dockerfile                         @AndresAlberdi
-/.aws/                              @AndresAlberdi
-/docker-compose*.yml                @AndresAlberdi
+/infra/                             @AndresAlberdi @segurolotengopy
+/Dockerfile                         @AndresAlberdi @segurolotengopy
+/.aws/                              @AndresAlberdi @segurolotengopy
+/docker-compose*.yml                @AndresAlberdi @segurolotengopy
 
 # Dependencias (revisar cambios de lockfile en PRs no generados por Dependabot)
-/package.json                       @AndresAlberdi
-/package-lock.json                  @AndresAlberdi
-/pnpm-lock.yaml                     @AndresAlberdi
-/requirements*.txt                  @AndresAlberdi
-/pyproject.toml                     @AndresAlberdi
+/package.json                       @AndresAlberdi @segurolotengopy
+/package-lock.json                  @AndresAlberdi @segurolotengopy
+/pnpm-lock.yaml                     @AndresAlberdi @segurolotengopy
+/requirements*.txt                  @AndresAlberdi @segurolotengopy
+/pyproject.toml                     @AndresAlberdi @segurolotengopy
 
 # Autenticación, autorización y manejo de secretos en la aplicación
-/src/auth/                          @AndresAlberdi
-/src/**/seguridad/                  @AndresAlberdi
-/api/auth/                          @AndresAlberdi
+/src/auth/                          @AndresAlberdi @segurolotengopy
+/src/**/seguridad/                  @AndresAlberdi @segurolotengopy
+/api/auth/                          @AndresAlberdi @segurolotengopy
 
 # Documentación del estándar y runbooks
-/docs/                              @AndresAlberdi
-/CHANGELOG.md                       @AndresAlberdi
+/docs/                              @AndresAlberdi @segurolotengopy
+/CHANGELOG.md                       @AndresAlberdi @segurolotengopy
