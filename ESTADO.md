@@ -45,8 +45,8 @@ Plan en siete PR.
 
 - [x] PR A: variables del tema y estilos base (PR 14, fusionado).
 - [x] PR B: texto con formato y plazo de devolución (PR 15, fusionado). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
-- [ ] PR C: fuente de datos, armazón, piezas fijas, direcciones, robots y mapa del sitio, y criterio 3 con huellas (en revisión). Con este PR, la página de staging muestra el sitio de ejemplo.
-- [ ] PR D: pendiente.
+- [x] PR C: fuente de datos, armazón, piezas fijas, direcciones, robots y mapa del sitio, y criterio 3 con huellas (PR 16, fusionado). Con este PR, la página de staging muestra el sitio de ejemplo.
+- [ ] PR D: los 15 bloques de contenido (en revisión). Las vistas de tienda (`categories` y `featuredProducts`) quedan como marcador provisional hasta el PR E.
 - [ ] PR E: pendiente.
 - [ ] PR F: pendiente.
 - [ ] PR G: pendiente.
