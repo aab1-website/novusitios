@@ -4,10 +4,12 @@ import type { PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
 import { HeaderSpacer } from "../layout/HeaderSpacer.tsx";
 import { Band } from "./Band.tsx";
+import { Categories } from "./Categories.tsx";
 import { Cards } from "./Cards.tsx";
 import { Carousel } from "./Carousel.tsx";
 import { Contact } from "./Contact.tsx";
 import { Faq } from "./Faq.tsx";
+import { FeaturedProducts } from "./FeaturedProducts.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Hero } from "./Hero.tsx";
 import { ImageBlock } from "./ImageBlock.tsx";
@@ -17,7 +19,6 @@ import { ListBlock } from "./ListBlock.tsx";
 import { Locations } from "./Locations.tsx";
 import { MediaText } from "./MediaText.tsx";
 import { News } from "./News.tsx";
-import { CategoriesProvisional, FeaturedProductsProvisional } from "./Provisional.tsx";
 import { TextBlock } from "./TextBlock.tsx";
 import type { BlockComponent } from "./types.ts";
 
@@ -32,11 +33,11 @@ export const BLOCK_COMPONENTS: { readonly [K in BlockType]: BlockComponent<K> } 
   cards: Cards,
   list: ListBlock,
   linkBar: LinkBar,
-  categories: CategoriesProvisional,
+  categories: Categories,
   contact: Contact,
   news: News,
   legalDocument: LegalDocument,
-  featuredProducts: FeaturedProductsProvisional,
+  featuredProducts: FeaturedProducts,
   locations: Locations,
   gallery: Gallery,
   faq: Faq,
@@ -92,7 +93,6 @@ function renderBlock(block: Block, rest: Rest): ReactElement | null {
 /**
  * Indica si el bloque, ya dibujado, lleva un título que usa el nivel de título que se le dio (el `h1` es del primero).
  * Debe coincidir con lo que cada componente dibuja: lo vigila la prueba de un solo `h1` por página.
- * PLAN: `categories` y `featuredProducts` no cuentan mientras sean marcadores provisionales; el PR E los incluye.
  */
 function usesHeadingLevel(block: Block, site: Site): boolean {
   switch (block.type) {
@@ -109,13 +109,13 @@ function usesHeadingLevel(block: Block, site: Site): boolean {
     case "gallery":
     case "faq":
     case "locations":
+    case "categories":
+    case "featuredProducts":
       return block.title !== undefined;
     case "legalDocument":
       return site.legal.documents.some((d) => d.kind === block.document);
     case "image":
     case "linkBar":
-    case "categories":
-    case "featuredProducts":
       return false;
     default: {
       const unknownBlock: never = block;

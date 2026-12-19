@@ -46,8 +46,8 @@ Plan en siete PR.
 - [x] PR A: variables del tema y estilos base (PR 14, fusionado).
 - [x] PR B: texto con formato y plazo de devolución (PR 15, fusionado). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
 - [x] PR C: fuente de datos, armazón, piezas fijas, direcciones, robots y mapa del sitio, y criterio 3 con huellas (PR 16, fusionado). Con este PR, la página de staging muestra el sitio de ejemplo.
-- [ ] PR D: los 15 bloques de contenido (en revisión). Las vistas de tienda (`categories` y `featuredProducts`) quedan como marcador provisional hasta el PR E.
-- [ ] PR E: pendiente.
+- [x] PR D: los 15 bloques de contenido (PR 17, fusionado). Las vistas de tienda (`categories` y `featuredProducts`) quedaron como marcador provisional hasta el PR E.
+- [ ] PR E: vistas del comercio con catálogo ficticio (en revisión): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
 - [ ] PR F: pendiente.
 - [ ] PR G: pendiente.
 
@@ -85,6 +85,10 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Bloque 4 |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
 | El menú móvil no tiene prueba de interacción | Baja | PR F del bloque 3 |
+| Un texto con formato cuyo primer encabezado es de cuarto nivel (`####`) aún salta un nivel de título | Baja | PR F del bloque 3 |
+| Buscador, carrito, pago y producto: solo se dibujan (campo y botón de búsqueda deshabilitados, sin botón de compra ni formulario de pago); el envío real, el carrito y la cotización llegan con el comercio | Media | Bloque 4 |
+| Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
+| La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
 | Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR G del bloque 3 (comparación visual) |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |

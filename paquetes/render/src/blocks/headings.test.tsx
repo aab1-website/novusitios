@@ -3,14 +3,16 @@ import type { Block, Site } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PageData } from "../catalog.ts";
+import { demoCatalogA, demoCatalogB } from "../fixtures/index.ts";
+import { emptyPageData, loadPageData, type PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
 import { nullMediaResolver } from "../media.tsx";
 import { BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
 
-const DATA: PageData = { rootCategories: [] };
+const DATA: PageData = emptyPageData;
+const catalogOf = (site: Site) => (site === demoSiteB ? demoCatalogB : demoCatalogA);
 const ctxFor = (site: Site): RenderContext => ({ site, media: nullMediaResolver, env: "staging", currentPath: "" });
 
 /** Secuencia de niveles de título (1 a 6) en el orden del documento, leída del HTML con un analizador, no con expresiones. */
@@ -19,7 +21,7 @@ function headingLevels(html: string): number[] {
   return [...doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) => Number(el.tagName.slice(1)));
 }
 
-const drawPage = (page: Page, site: Site): string => renderToStaticMarkup(<BlockRenderer page={page} ctx={ctxFor(site)} data={DATA} />);
+const drawPage = (page: Page, site: Site, data: PageData = DATA): string => renderToStaticMarkup(<BlockRenderer page={page} ctx={ctxFor(site)} data={data} />);
 
 /** Afirma: exactamente un h1, es el primer título y ningún salto mayor que 1 hacia abajo. */
 function expectValidSequence(levels: number[], label: string): void {
@@ -43,6 +45,13 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
     it(`todas las páginas de ${name}`, () => {
       for (const page of site.pages) expectValidSequence(headingLevels(drawPage(page, site)), `${name} ${page.path}`);
     });
+
+    it(`todas las páginas de ${name}, con el catálogo ficticio (categorías y destacados incluidos)`, async () => {
+      for (const page of site.pages) {
+        const data = await loadPageData(site, { kind: "page", page }, catalogOf(site));
+        expectValidSequence(headingLevels(drawPage(page, site, data)), `${name} ${page.path}`);
+      }
+    });
   }
 
   const cards = { ...firstOf(demoSiteA, "cards"), title: undefined };
@@ -50,6 +59,23 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
   const contact = firstOf(demoSiteA, "contact");
   const contactNoTitle: Block = { ...contact, title: undefined, form: { ...(contact.form ?? { subject: "Asunto", submitLabel: "Enviar" }), title: "Escríbanos" } };
   const text = { ...firstOf(demoSiteA, "text"), title: "Texto con título" };
+
+  const categoriesBlock = firstOf(demoSiteA, "categories");
+  const featuredBlock = firstOf(demoSiteA, "featuredProducts");
+  const shopCases: [string, Page][] = [
+    ["categorías con título como primer bloque", pageOf([categoriesBlock])],
+    ["categorías sin título como primer bloque", pageOf([{ ...categoriesBlock, title: undefined }])],
+    ["destacados con título como primer bloque", pageOf([featuredBlock])],
+    ["destacados sin título como primer bloque", pageOf([{ ...featuredBlock, title: undefined }])],
+    ["héroe, categorías y destacados", pageOf([firstOf(demoSiteA, "hero"), categoriesBlock, featuredBlock])],
+    ["texto, categorías sin título y destacados sin título", pageOf([{ ...firstOf(demoSiteA, "text"), title: undefined }, { ...categoriesBlock, title: undefined }, { ...featuredBlock, title: undefined }])],
+  ];
+  for (const [label, page] of shopCases) {
+    it(`${label}`, async () => {
+      const data = await loadPageData(demoSiteA, { kind: "page", page }, demoCatalogA);
+      expectValidSequence(headingLevels(drawPage(page, demoSiteA, data)), label);
+    });
+  }
 
   const cases: [string, Page, Site][] = [
     ["solo tarjetas sin título", pageOf([cards]), demoSiteA],
