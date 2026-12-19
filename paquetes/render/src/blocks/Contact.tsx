@@ -70,7 +70,7 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
       <ul className="mt-8 space-y-4 text-[14px] text-ink">
         {locations.map((location) => (
           <li key={location.id}>
-            <LocationCard location={location} />
+            <LocationCard location={location} ctx={ctx} />
           </li>
         ))}
         {phones.length > 0 && (

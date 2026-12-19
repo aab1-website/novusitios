@@ -52,8 +52,33 @@ export function BrandMark({ ctx, className }: { ctx: RenderContext; className?: 
 
 type Location = Site["locations"][number];
 
-/** Ubicación con su dirección, ciudad, horarios y aviso. */
-export function LocationCard({ location }: { location: Location }): ReactNode {
+/**
+ * Teléfonos de una ubicación, como enlaces `tel:` separados por un punto medio; un identificador que ya no existe se omite.
+ * Va dentro de un párrafo, tras un salto de línea. No dibuja nada si la ubicación no tiene teléfonos vigentes.
+ */
+export function LocationPhones({ location, ctx, linkClassName }: { location: Location; ctx: RenderContext; linkClassName: string }): ReactNode {
+  const phones = location.phoneIds.flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id));
+  if (phones.length === 0) return null;
+  return (
+    <>
+      <br />
+      {phones.map((phone, i) => {
+        const { href, external } = linkHref({ type: "phone", number: phone.number });
+        return (
+          <span key={`${phone.id}-${i}`}>
+            {i > 0 && " · "}
+            <SiteLink href={href} external={external} className={linkClassName}>
+              {phone.display}
+            </SiteLink>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** Ubicación con su dirección, ciudad, horarios, aviso y teléfonos. */
+export function LocationCard({ location, ctx }: { location: Location; ctx: RenderContext }): ReactNode {
   return (
     <div className="flex gap-3">
       <IconPin className="mt-1 h-5 w-5 shrink-0 text-primary" />
@@ -84,6 +109,7 @@ export function LocationCard({ location }: { location: Location }): ReactNode {
             {location.note}
           </>
         )}
+        <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-primary" />
       </p>
     </div>
   );

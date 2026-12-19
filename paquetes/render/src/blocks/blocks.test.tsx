@@ -84,6 +84,8 @@ function keyTexts(block: Block, site: Site): string[] {
 /** Destinos que el bloque puede producir: salen de `linkHref` o de los enlaces con formato del propio texto. */
 function expectedHrefs(block: Block, site: Site): string[] {
   const of = (link: Parameters<typeof linkHref>[0]): string => normalize(linkHref(link).href);
+  const locationPhones = (ids: readonly string[]): string[] =>
+    ids.flatMap((id) => site.locations.filter((l) => l.id === id)).flatMap((l) => l.phoneIds.flatMap((id) => site.contact.phones.filter((p) => p.id === id).map((p) => of({ type: "phone", number: p.number }))));
   switch (block.type) {
     case "hero":
       return block.action === undefined ? [] : [of(block.action.link)];
@@ -105,7 +107,10 @@ function expectedHrefs(block: Block, site: Site): string[] {
         ...markdownLinkTargets(block.body ?? "").map(normalize),
         ...block.phoneIds.flatMap((id) => site.contact.phones.filter((p) => p.id === id).map((p) => of({ type: "phone", number: p.number }))),
         ...block.emailIds.flatMap((id) => site.contact.emails.filter((e) => e.id === id).map((e) => of({ type: "email", address: e.address }))),
+        ...locationPhones(block.locationIds),
       ];
+    case "locations":
+      return locationPhones(site.locations.map((l) => l.id));
     case "faq":
       return block.items.flatMap((i) => markdownLinkTargets(i.answer).map(normalize));
     case "legalDocument":
@@ -257,6 +262,30 @@ describe("D1: casos límite", () => {
   it("locations sin ubicaciones no dibuja nada, y el aviso sin dirección se muestra", () => {
     expect(draw([example("locations")], ctxFor({ ...demoSiteA, locations: [] }))).not.toContain('data-block="locations"');
     expect(draw([example("locations")], ctxFor(demoSiteA))).toContain("Muy pronto");
+  });
+});
+
+describe("teléfonos de una ubicación", () => {
+  it("locations y contact dibujan los teléfonos de `phoneIds` como enlaces tel:", () => {
+    const locations = draw([example("locations")], ctxFor(demoSiteA));
+    expect(locations).toContain('href="tel:+59122000001"');
+    expect(locations).toContain("+591 2 2000001");
+    const contact = draw([{ ...example("contact"), locationIds: ["loc-1", "loc-2"] }], ctxFor(demoSiteA));
+    expect(contact).toContain('href="tel:+59122000001"');
+  });
+
+  it("un identificador de teléfono inexistente se omite y una ubicación sin teléfonos no dibuja `tel:`", () => {
+    const site: Site = { ...demoSiteA, locations: [{ id: "loc-x", name: "Sucursal X", hours: [], phoneIds: ["no-existe"] }] };
+    const html = draw([example("locations")], ctxFor(site));
+    expect(html).toContain("Sucursal X");
+    expect(html).not.toContain("tel:");
+  });
+
+  it("varios teléfonos se separan con un punto medio y en el orden del dato", () => {
+    const site: Site = { ...demoSiteA, locations: [{ id: "loc-x", name: "Sucursal X", hours: [], phoneIds: ["phone-2", "phone-1"] }] };
+    const html = draw([example("locations")], ctxFor(site));
+    expect(html.indexOf("tel:+59122000001")).toBeLessThan(html.indexOf("tel:+59170000001"));
+    expect(html).toContain(" · ");
   });
 });
 

@@ -73,6 +73,11 @@ describe("Footer", () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
+  it("el pie muestra los teléfonos de cada ubicación", () => {
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
+    expect(html).toContain('href="tel:+59122000001"');
+  });
+
   it("sin `showLocations` no dibuja ubicaciones", () => {
     const site: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, showLocations: false } };
     const html = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);

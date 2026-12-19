@@ -4,6 +4,7 @@ import type { RenderContext } from "../context.ts";
 import { linkHref } from "../links.ts";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
+import { LocationPhones } from "../blocks/shared.tsx";
 import { IconPin } from "./icons.tsx";
 
 /** Pie del sitio: logotipo o nombre, enlaces, ubicaciones (si el sitio las muestra) y derechos. */
@@ -66,6 +67,7 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                   {location.note}
                 </>
               )}
+              <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" />
             </p>
           </div>
         ))}

@@ -16,7 +16,7 @@ export function Locations({ block, ctx, headingLevel }: BlockProps<"locations">)
       )}
       <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
         {locations.map((location) => (
-          <LocationCard key={location.id} location={location} />
+          <LocationCard key={location.id} location={location} ctx={ctx} />
         ))}
       </div>
     </div>
