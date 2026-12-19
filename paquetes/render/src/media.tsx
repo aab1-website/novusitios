@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { Image as ImageRef, MediaRef } from "@novusitios/esquema";
 import type { ReactNode } from "react";
+import type { CatalogImage } from "./catalog.ts";
 import type { RenderContext } from "./context.ts";
 
 export type ResolvedMedia = { src: string; width: number; height: number; alt: string };
@@ -44,6 +45,30 @@ export function MediaImage({ image, aspect, sizes, priority = false, ctx }: Medi
     <div className={`relative w-full overflow-hidden ${ratio}`}>
       {/* `unoptimized`: la imagen no incluye `sharp`; el archivo ya llega en su tamaño. */}
       <Image src={resolved.src} alt={image.alt ?? resolved.alt} fill sizes={sizes} priority={priority} unoptimized className="object-cover" />
+    </div>
+  );
+}
+
+/** Proporciones de las imágenes del catálogo, con clases literales para que Tailwind las genere. */
+export const CATALOG_ASPECT_CLASSES = Object.freeze({ "4:5": "aspect-[4/5]", "1:1": "aspect-square" });
+
+export type CatalogAspect = keyof typeof CATALOG_ASPECT_CLASSES;
+
+/** Solo se dibuja un archivo del propio sitio (ruta que empieza con una sola «/»): nunca una dirección externa. */
+const SAME_SITE_SRC_REGEX = /^\/(?![/\\])[^\s\\]*$/;
+
+/**
+ * Imagen de un producto o categoría del catálogo o, sin archivo o con una dirección que no es del propio sitio, un marcador
+ * con la misma proporción. PLAN: el bloque 5 reemplaza `CatalogImage.src` por una referencia del registro de medios y este
+ * componente pasa por el resolutor, igual que `MediaImage`.
+ */
+export function CatalogMediaImage({ image, aspect, sizes, priority = false }: { image: CatalogImage | null; aspect: CatalogAspect; sizes: string; priority?: boolean }): ReactNode {
+  const ratio = CATALOG_ASPECT_CLASSES[aspect];
+  if (image === null || !SAME_SITE_SRC_REGEX.test(image.src)) return <div data-media-placeholder="" aria-hidden="true" className={`${ratio} w-full bg-surface`} />;
+  return (
+    <div className={`relative w-full overflow-hidden ${ratio}`}>
+      {/* `unoptimized`: la imagen no incluye `sharp`; el archivo ya llega en su tamaño. */}
+      <Image src={image.src} alt={image.alt} fill sizes={sizes} priority={priority} unoptimized className="object-cover object-top" />
     </div>
   );
 }

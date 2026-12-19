@@ -1,7 +1,8 @@
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
 import { pageMetadata } from "./seo/metadata.ts";
-import { pathFromSegments, resolveRenderable, resolveRoute } from "./resolve.ts";
+import { emptyPageData } from "./catalog.ts";
+import { pathFromSegments, resolveRenderable, resolveRoute, settleResolution } from "./resolve.ts";
 
 describe("pathFromSegments", () => {
   it("sin segmentos da la portada", () => {
@@ -57,8 +58,7 @@ describe("resolveRenderable", () => {
   const cases: [string, string[] | undefined][] = [
     ["una dirección inexistente", ["no-existe"]],
     ["una dirección en mayúsculas", ["NOSOTROS"]],
-    ["una ruta de sistema provisional (producto)", ["product", "x"]],
-    ["una ruta de sistema provisional (pedido)", ["pago", "pedido", "abc"]],
+    ["la confirmación de un pedido (no hay pedidos en el bloque 3)", ["pago", "pedido", "abc"]],
   ];
   for (const [name, segments] of cases) {
     it(`${name} se resuelve como «no encontrado» y sus metadatos llevan noindex`, () => {
@@ -69,6 +69,17 @@ describe("resolveRenderable", () => {
       }
     });
   }
+
+  it("producto y categoría se resuelven como ruta de sistema y se confirman con el catálogo", () => {
+    const product = resolveRenderable(demoSiteA, "/product/chal-demo/");
+    expect(product).toEqual({ kind: "system", key: "productPrefix", slug: "chal-demo" });
+    expect(settleResolution(product, emptyPageData)).toEqual(product);
+    expect(settleResolution(product, { view: { kind: "missing" } })).toEqual({ kind: "notFound" });
+    const category = resolveRenderable(demoSiteA, "/product-category/chales/");
+    expect(settleResolution(category, { view: { kind: "missing" } })).toEqual({ kind: "notFound" });
+    const page = resolveRenderable(demoSiteA, "/nosotros/");
+    expect(settleResolution(page, { view: { kind: "missing" } })).toEqual(page);
+  });
 
   it("las páginas y las rutas de sistema con vista se conservan", () => {
     expect(resolveRenderable(demoSiteA, "/nosotros/").kind).toBe("page");

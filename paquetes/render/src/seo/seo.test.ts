@@ -2,6 +2,8 @@ import type { Site } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
 import type { SitemapData } from "../catalog.ts";
+import { demoCatalogA, demoCatalogB } from "../fixtures/index.ts";
+import { loadPageData, loadSitemapData } from "../catalog.ts";
 import { pageMetadata } from "./metadata.ts";
 import { buildRobotsTxt } from "./robots.ts";
 import { buildSitemapXml } from "./sitemap.ts";
@@ -105,5 +107,52 @@ describe("pageMetadata", () => {
     const nf = pageMetadata(demoSiteA, { kind: "notFound" }, "production");
     expect(nf.title).toEqual({ absolute: demoSiteA.seo.defaultTitle });
     expect(index(nf)).toBe(false);
+  });
+});
+
+describe("producto y categoría: metadatos y mapa del sitio", () => {
+  const index = (m: ReturnType<typeof pageMetadata>) => (m.robots as { index: boolean }).index;
+  const productRoute = { kind: "system" as const, key: "productPrefix" as const, slug: "chal-demo" };
+  const categoryRoute = { kind: "system" as const, key: "productCategoryPrefix" as const, slug: "chales" };
+
+  it("el producto lleva su nombre como título y se indexa solo en producción", async () => {
+    const { view } = await loadPageData(demoSiteA, productRoute, demoCatalogA);
+    const m = pageMetadata(demoSiteA, productRoute, "production", view);
+    expect(m.title).toEqual({ absolute: demoSiteA.seo.titleTemplate.replace("%s", () => "Chal de ejemplo") });
+    expect(m.description).toBe(demoSiteA.seo.defaultDescription);
+    expect(index(m)).toBe(true);
+    for (const env of ["staging", "local"] as const) expect(index(pageMetadata(demoSiteA, productRoute, env, view))).toBe(false);
+  });
+
+  it("la categoría lleva su nombre y la descripción de la plantilla del comercio", async () => {
+    const { view } = await loadPageData(demoSiteA, categoryRoute, demoCatalogA);
+    const m = pageMetadata(demoSiteA, categoryRoute, "production", view);
+    expect(m.title).toEqual({ absolute: demoSiteA.seo.titleTemplate.replace("%s", () => "Chales") });
+    expect(m.description).toBe(demoSiteA.systemPages.productCategory.descriptionTemplate.replace("{category}", () => "Chales"));
+    expect(index(m)).toBe(true);
+  });
+
+  it("sin los datos del catálogo, o «no encontrado», no se indexa y usa el título por omisión", () => {
+    expect(index(pageMetadata(demoSiteA, productRoute, "production"))).toBe(false);
+    expect(index(pageMetadata(demoSiteA, categoryRoute, "production", { kind: "none" }))).toBe(false);
+    const nf = pageMetadata(demoSiteA, { kind: "notFound" }, "production", { kind: "missing" });
+    expect(nf.title).toEqual({ absolute: demoSiteA.seo.defaultTitle });
+    expect(index(nf)).toBe(false);
+  });
+
+  it("la búsqueda nunca se indexa ni lleva el texto buscado en el título", async () => {
+    const route = { kind: "system" as const, key: "search" as const };
+    const { view } = await loadPageData(demoSiteA, route, demoCatalogA, "chal");
+    const m = pageMetadata(demoSiteA, route, "production", view);
+    expect(index(m)).toBe(false);
+    expect(JSON.stringify(m)).not.toContain("chal");
+  });
+
+  it("el mapa del sitio de cada comercio lista su catálogo con sus direcciones", async () => {
+    const xmlA = buildSitemapXml(demoSiteA, await loadSitemapData(demoCatalogA), ORIGIN);
+    for (const p of ["/tienda/", "/product-category/chales/", "/product-category/mantas/", "/product/chal-demo/", "/product/manta-demo/"]) expect(xmlA).toContain(`<loc>${ORIGIN}${p}</loc>`);
+    const xmlB = buildSitemapXml(demoSiteB, await loadSitemapData(demoCatalogB), ORIGIN);
+    for (const p of ["/catalogo/", "/catalogo/tazas/", "/articulo/jarra-demo/"]) expect(xmlB).toContain(`<loc>${ORIGIN}${p}</loc>`);
+    expect(xmlB).not.toContain("/product/");
   });
 });

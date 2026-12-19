@@ -25,4 +25,13 @@ export const PLATFORM_TEXTS = Object.freeze({
   formPhone: "Teléfono",
   formMessage: "Mensaje",
   formDisabled: "El envío de mensajes aún no está disponible en este sitio.",
+  soldOut: "Agotado",
+  emptyProducts: "No hay productos en esta sección por el momento.",
+  searchButton: "Buscar",
+  searchResultOne: "resultado",
+  searchResultMany: "resultados",
+  searchFor: "para",
+  searchEmpty: "No encontramos productos con esos términos.",
+  cartEmpty: "Su carrito está vacío.",
+  checkoutEmpty: "No hay productos para pagar todavía.",
 });
