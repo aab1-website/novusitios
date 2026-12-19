@@ -68,8 +68,8 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
         </div>
       )}
       <ul className="mt-8 space-y-4 text-[14px] text-ink">
-        {locations.map((location) => (
-          <li key={location.id}>
+        {locations.map((location, i) => (
+          <li key={`${i}-${location.id}`}>
             <LocationCard location={location} ctx={ctx} />
           </li>
         ))}
@@ -80,7 +80,7 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
               {phones.map((phone, i) => {
                 const { href, external } = linkHref({ type: "phone", number: phone.number });
                 return (
-                  <span key={phone.id}>
+                  <span key={`${i}-${phone.id}`}>
                     {i > 0 && " · "}
                     <SiteLink href={href} external={external} className="hover:text-primary">
                       {phone.display}
@@ -91,10 +91,10 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
             </span>
           </li>
         )}
-        {emails.map((email) => {
+        {emails.map((email, i) => {
           const { href, external } = linkHref({ type: "email", address: email.address });
           return (
-            <li key={email.id} className="flex gap-3">
+            <li key={`${i}-${email.id}`} className="flex gap-3">
               <IconMail className="mt-1 h-4 w-4 shrink-0 text-primary" />
               <SiteLink href={href} external={external} className="hover:text-primary">
                 {email.label ?? email.address}

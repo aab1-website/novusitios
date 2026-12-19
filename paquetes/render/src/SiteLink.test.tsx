@@ -1,6 +1,8 @@
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { Link } from "@novusitios/esquema";
+import { linkHref } from "./links.ts";
 import { RichText } from "./richtext/RichText.tsx";
 import { SiteLink } from "./SiteLink.tsx";
 
@@ -47,5 +49,10 @@ describe("SiteLink", () => {
   it("como enlace del texto con formato, el único atributo de <a> es href", () => {
     const html = renderToStaticMarkup(<RichText text="Vea [nosotros](/nosotros/)." legal={demoSiteA.legal} linkComponent={SiteLink} />);
     expect(html).toMatch(/<a href="\/nosotros\/?">nosotros<\/a>/);
+  });
+
+  it("con el destino inerte de `linkHref` dibuja un span, no un enlace", () => {
+    const { href, external } = linkHref({ type: "telegrama", user: "x" } as unknown as Link);
+    expect(renderToStaticMarkup(<SiteLink href={href} external={external}>Texto</SiteLink>)).toBe("<span>Texto</span>");
   });
 });

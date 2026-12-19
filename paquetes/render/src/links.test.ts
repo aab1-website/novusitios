@@ -1,6 +1,7 @@
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
-import { linkHref, systemHref } from "./links.ts";
+import type { Link } from "@novusitios/esquema";
+import { INERT_LINK, linkHref, systemHref } from "./links.ts";
 
 describe("systemHref", () => {
   it("una ruta fija devuelve su dirección sin tocar el identificador", () => {
@@ -37,5 +38,15 @@ describe("linkHref", () => {
     expect(linkHref({ type: "social", network: "facebook", user: "demo.a" }).href).toBe("https://www.facebook.com/demo.a");
     expect(linkHref({ type: "social", network: "instagram", user: "demo_a" }).href).toBe("https://www.instagram.com/demo_a/");
     expect(linkHref({ type: "social", network: "tiktok", user: "demo_a" }).href).toBe("https://www.tiktok.com/@demo_a");
+  });
+});
+
+describe("linkHref con datos que se saltaron el esquema", () => {
+  const unknownType = { type: "telegrama", user: "x" } as unknown as Link;
+  const unknownNetwork = { type: "social", network: "myspace", user: "x" } as unknown as Link;
+  const inheritedNetwork = { type: "social", network: "toString", user: "x" } as unknown as Link;
+
+  it("un tipo o una red desconocidos devuelven el destino inerte, sin lanzar", () => {
+    for (const link of [unknownType, unknownNetwork, inheritedNetwork]) expect(linkHref(link)).toEqual(INERT_LINK);
   });
 });

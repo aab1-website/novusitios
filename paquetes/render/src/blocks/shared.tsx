@@ -96,8 +96,8 @@ export function LocationCard({ location, ctx }: { location: Location; ctx: Rende
             {location.city}
           </>
         )}
-        {location.hours.map((line) => (
-          <span key={line}>
+        {location.hours.map((line, i) => (
+          <span key={`${i}-${line}`}>
             <br />
             {line}
           </span>

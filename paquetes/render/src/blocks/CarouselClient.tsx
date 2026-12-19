@@ -22,7 +22,9 @@ const INTERVAL_MS = 6500;
  */
 export function CarouselClient({ title, headingLevel, action, slides }: CarouselClientProps): ReactNode {
   const [current, setCurrent] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
   const count = slides.length;
   const many = count > 1;
 
@@ -37,17 +39,22 @@ export function CarouselClient({ title, headingLevel, action, slides }: Carousel
   return (
     <div
       className="relative h-[86vh] min-h-[520px] w-full overflow-hidden bg-primary"
+      role="region"
       aria-roledescription="carrusel"
       aria-label={title}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHovered(true)}
+      // Al salir el puntero no se reanuda el avance si el foco sigue dentro (y viceversa).
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        // El foco que pasa a otro elemento del mismo carrusel no cuenta como salida.
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
     >
       {slides.map((slide, i) => (
         <div
           key={slide.id}
-          className={`absolute inset-0 transition-opacity duration-1000 ${i === current ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 transition-opacity duration-1000 motion-reduce:transition-none ${i === current ? "opacity-100" : "opacity-0"}`}
           aria-hidden={i !== current}
           role="group"
           aria-roledescription="diapositiva"

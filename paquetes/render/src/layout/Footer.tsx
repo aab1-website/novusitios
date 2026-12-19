@@ -55,8 +55,8 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                   {location.city}
                 </>
               )}
-              {location.hours.map((line) => (
-                <span key={line}>
+              {location.hours.map((line, i) => (
+                <span key={`${i}-${line}`}>
                   <br />
                   {line}
                 </span>

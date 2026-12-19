@@ -57,6 +57,30 @@ describe("CarouselClient", () => {
     expect(visible()).toEqual([1]);
   });
 
+  it("al salir el puntero no se reanuda el avance si el foco sigue dentro; al salir el foco, sí", () => {
+    mount(<CarouselClient {...props} />);
+    const container = host.firstElementChild as HTMLElement;
+    const next = host.querySelector<HTMLButtonElement>('button[aria-label="Diapositiva siguiente"]');
+    if (next === null) throw new Error("Falta el botón siguiente");
+    act(() => container.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    act(() => next.focus());
+    act(() => container.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+    act(() => vi.advanceTimersByTime(20000));
+    expect(visible()).toEqual([0]);
+    act(() => next.blur());
+    act(() => vi.advanceTimersByTime(6500));
+    expect(visible()).toEqual([1]);
+  });
+
+  it("el contenedor es una región con rótulo y nombre de rol, y la transición respeta movimiento reducido", () => {
+    mount(<CarouselClient {...props} />);
+    const container = host.firstElementChild as HTMLElement;
+    expect(container.getAttribute("role")).toBe("region");
+    expect(container.getAttribute("aria-label")).toBe("Título");
+    expect(container.getAttribute("aria-roledescription")).toBe("carrusel");
+    expect(host.querySelector('[role="group"]')?.className).toContain("motion-reduce:transition-none");
+  });
+
   it("no avanza con prefers-reduced-motion", () => {
     reduceMotion(true);
     mount(<CarouselClient {...props} />);
