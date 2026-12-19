@@ -50,7 +50,8 @@ describe("CarouselClient", () => {
     mount(<CarouselClient {...props} />);
     const root0 = host.firstElementChild as HTMLElement;
     act(() => root0.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
-    act(() => vi.advanceTimersByTime(20000));
+    // Un solo paso (6,5 s): un múltiplo de la vuelta completa daría la vuelta y no detectaría la falta de pausa.
+    act(() => vi.advanceTimersByTime(6500));
     expect(visible()).toEqual([0]);
     act(() => root0.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
     act(() => vi.advanceTimersByTime(6500));
@@ -65,7 +66,8 @@ describe("CarouselClient", () => {
     act(() => container.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
     act(() => next.focus());
     act(() => container.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
-    act(() => vi.advanceTimersByTime(20000));
+    // Un solo paso (6,5 s): con 3 diapositivas, 20 s darían la vuelta a la 0 aunque no hubiera pausa.
+    act(() => vi.advanceTimersByTime(6500));
     expect(visible()).toEqual([0]);
     act(() => next.blur());
     act(() => vi.advanceTimersByTime(6500));
