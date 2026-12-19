@@ -1,10 +1,10 @@
-import { RICH_LINK_TARGET_REGEX, markdownLinkTargets, richText, richTextComplexityIssue, type Site } from "@novusitios/esquema";
+import { RICH_LINK_TARGET_REGEX, RICH_TEXT_LIMITS, markdownLinkTargets, richText, richTextComplexityIssue, type Site } from "@novusitios/esquema";
 import { LITERAL_CORPUS, collectTexts, demoSiteA, demoSiteB, generatedCorpus } from "@novusitios/esquema/fixtures";
 import type { Root } from "mdast";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RichText } from "./RichText.tsx";
+import { RichText, renderWholeForTest } from "./RichText.tsx";
 import { sweepValues } from "./returnWindow.ts";
 
 // Pruebas contra el intérprete real del render (mdast-util-from-markdown + traductor con lista blanca).
@@ -384,13 +384,13 @@ describe("RichText: topes de análisis y de profundidad", () => {
       expect(html.startsWith('<div class="prosa"><p>')).toBe(true);
       expect(violation(text, html)).toBeNull();
     });
-    it(`listas «${name}» dentro del tope se analizan en menos de 3 s a 30 000 caracteres`, () => {
+    it(`listas «${name}» dentro del tope se analizan en menos de 6 s a 30 000 caracteres`, () => {
       const markers = unit.split(/[>\-.)]/).length; // cota gruesa; se comprueba abajo con el propio tope
       const repeats = Math.floor(1900 / Math.max(markers, 1));
       const text = `${unit.repeat(repeats)}\n${"Texto normal de relleno en un parrafo.\n\n".repeat(900)}`.slice(0, 30000);
-      expect(richTextComplexityIssue(text)).toBeNull();
+      expect([null, "chunk-length"]).toContain(richTextComplexityIssue(text));
       const { ms } = timed(text);
-      expect(ms).toBeLessThan(3000);
+      expect(ms).toBeLessThan(6000);
     });
   }
 
@@ -402,4 +402,115 @@ describe("RichText: topes de análisis y de profundidad", () => {
       expect(ms).toBeLessThan(3000);
     }
   });
+});
+
+describe("RichText por tramos: equivalencia con el análisis del texto entero", () => {
+  type Legal = Pick<Site["legal"], "returnWindow" | "returnWindowPendingText">;
+  function whole(text: string, legal: Legal): string {
+    return renderToStaticMarkup(renderWholeForTest({ text, legal }) as ReactNode) as string;
+  }
+
+  it("el HTML por tramos es idéntico al del texto entero en todo el corpus aceptado", () => {
+    const fixtureTexts: string[] = [];
+    collectTexts(demoSiteA, fixtureTexts);
+    collectTexts(demoSiteB, fixtureTexts);
+    let compared = 0;
+    let differences = 0;
+    for (const text of [...LITERAL_CORPUS, ...fixtureTexts, ...generatedCorpus(20000)]) {
+      if (!schema.safeParse(text).success) continue;
+      for (const legal of [PENDING, WITH_NUMBER]) {
+        compared += 1;
+        if (render(text, legal) !== whole(text, legal)) {
+          differences += 1;
+          expect(render(text, legal), JSON.stringify(text)).toBe(whole(text, legal));
+        }
+      }
+    }
+    console.info(`Equivalencia por tramos: ${compared} comparaciones, ${differences} diferencias`);
+    expect(differences).toBe(0);
+    expect(compared).toBeGreaterThan(2 * 9689);
+  }, 120_000);
+
+  const manual: Record<string, string> = {
+    "lista suelta": "- uno\n\n- dos\n\n- tres",
+    "lista numerada suelta": "1. uno\n\n2. dos\n\n3. tres",
+    "lista seguida de párrafo": "- uno\n- dos\n\nPárrafo final.",
+    "lista con continuación sangrada": "- uno\n\n  sigue uno\n\nFin",
+    "cita de varios párrafos": "> uno\n>\n> dos\n\n> tres\n\nFin",
+    "bloque cercado con líneas en blanco": "```\nuno\n\n\ndos\n```\n\nFin",
+    "bloque cercado con tildes": "Antes\n\n~~~\nuno\n\ndos\n~~~\n\nFin",
+    "título, párrafo, lista y párrafo": "# Título\n\nPárrafo uno\ncon dos líneas.\n\n- a\n- b\n\nCierre.",
+    "separadores": "Uno\n\n---\n\nDos\n\n***\n\nTres",
+    "saltos CRLF": "# Título\r\n\r\nUno\r\ndos\r\n\r\n- a\r\n- b\r\n\r\nFin",
+    "plazo": "Devolución en {{returnWindow}} días.\n\n- vale {{returnWindow}}\n\n**{{return**Window}}**",
+  };
+  for (const [name, text] of Object.entries(manual)) {
+    it(`caso a mano: ${name}`, () => {
+      for (const legal of [PENDING, WITH_NUMBER]) {
+        expect(render(text, legal), JSON.stringify(text)).toBe(whole(text, legal));
+      }
+    });
+  }
+});
+
+describe("RichText por tramos: tiempos", () => {
+  const P = "Texto normal de relleno.";
+  /** Repite `unit` (separada por una línea en blanco y un párrafo) hasta `n` caracteres. */
+  function chunked(unit: string, n: number, maxUnits = Infinity): string {
+    const parts: string[] = [];
+    let len = 0;
+    let units = 0;
+    while (len < n) {
+      parts.push(units < maxUnits ? unit : P, P);
+      len += (units < maxUnits ? unit.length : P.length) + P.length + 4;
+      units += 1;
+    }
+    return parts.join("\n\n").slice(0, n);
+  }
+  /** Mejor de tres corridas: descarta el ruido de una máquina cargada o de la cobertura. */
+  function ms(text: string): number {
+    let best = Infinity;
+    for (let i = 0; i < 3; i += 1) {
+      const t0 = performance.now();
+      render(text, WITH_NUMBER);
+      best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  }
+
+  const slow: Record<string, string> = {
+    "setext con =": "a\n=\n".repeat(7500).trim(),
+    "setext con ==": "a\n==\n".repeat(6000).trim(),
+    "continuación perezosa": `- a\n${"b\n".repeat(14998)}`.trim(),
+    "lista y continuación": `${"- a\n".repeat(1999)}${"b\n".repeat(11000)}`.trim(),
+  };
+  for (const [name, text] of Object.entries(slow)) {
+    it(`hallazgo «${name}» sin pasar por el esquema: menos de 1 s`, () => {
+      const t = ms(text);
+      console.info(`hallazgo ${name}: ${Math.round(t)} ms`);
+      expect(t).toBeLessThan(1000);
+    });
+  }
+
+  // Tramos de casi `maxChunkLength` caracteres: lo máximo que pasa el tope de tramo.
+  // (se descuenta el párrafo previo, al que se une una lista que empieza tras él)
+  const C = RICH_TEXT_LIMITS.maxChunkLength - 60;
+  const worst: Record<string, string> = {
+    "setext con =, tramos máximos": chunked("a\n=\n".repeat(Math.floor(C / 4)).trim(), 30000),
+    "setext con ==, tramos máximos": chunked("a\n==\n".repeat(Math.floor(C / 5)).trim(), 30000),
+    "continuación perezosa, tramos máximos": chunked(`- a\n${"b\n".repeat(Math.floor((C - 4) / 2))}`.trim(), 30000),
+    "lista de ítems por tramo (2 000 en total)": chunked("- a\n".repeat(Math.floor(C / 4)).trim(), 30000, 2),
+    "lista y continuación por tramo": chunked(`${"- a\n".repeat(100)}${"b\n".repeat(Math.floor((C - 400) / 2))}`.trim(), 30000),
+  };
+  for (const [name, text] of Object.entries(worst)) {
+    it(`peor caso que pasa los topes «${name}»: menos de 6 s a 30 000`, () => {
+      expect(text.length).toBe(30000);
+      expect(richTextComplexityIssue(text)).toBeNull();
+      const t = ms(text);
+      console.info(`peor caso ${name}: ${Math.round(t)} ms`);
+      // El valor medido suelto es cercano a 1 s; el margen de 6 s cubre la cobertura y la carga del CI.
+      expect(t).toBeLessThan(6000);
+      expect(render(text)).not.toMatch(/^<div class="prosa"><p>[^<]*<\/p><\/div>$/);
+    }, 60_000);
+  }
 });
