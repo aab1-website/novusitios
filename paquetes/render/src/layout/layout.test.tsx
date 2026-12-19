@@ -1,0 +1,110 @@
+import type { Site } from "@novusitios/esquema";
+import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { CatalogCategory } from "../catalog.ts";
+import type { RenderContext } from "../context.ts";
+import { nullMediaResolver, type MediaResolver } from "../media.tsx";
+import { Breadcrumbs } from "./Breadcrumbs.tsx";
+import { Footer } from "./Footer.tsx";
+import { Header } from "./Header.tsx";
+import { HeaderSpacer } from "./HeaderSpacer.tsx";
+import { SkipLink } from "./SkipLink.tsx";
+
+const ctxFor = (site: Site, currentPath = "", media: MediaResolver = nullMediaResolver): RenderContext => ({ site, media, env: "staging", currentPath });
+const category = (slug: string, name: string): CatalogCategory => ({ slug, name, parentSlug: null, description: null, image: null });
+const fileMedia: MediaResolver = { resolve: (ref) => ({ src: `/archivos/${ref.slice(-4)}.png`, width: 200, height: 60, alt: "" }) };
+
+describe("Header", () => {
+  it("dibuja la navegación del sitio, los íconos con nombre y el botón del menú", () => {
+    const html = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA)} categories={[]} />);
+    for (const item of demoSiteA.navigation) expect(html).toContain(item.label);
+    expect(html).toContain('aria-label="Buscar productos"');
+    expect(html).toContain('aria-label="Carrito"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls="menu-movil"');
+    expect(html).toContain('aria-label="Abrir menú"');
+    // Sin archivo de logotipo, la marca se escribe como texto.
+    expect(html).toContain(demoSiteA.brand.name);
+    expect(html).not.toContain("<img");
+  });
+
+  it("las direcciones de búsqueda y carrito salen de `routes` de cada comercio", () => {
+    const b = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteB)} categories={[]} />);
+    expect(b).toMatch(/href="\/busqueda\/?"/);
+    expect(b).toMatch(/href="\/canasta\/?"/);
+    const a = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA)} categories={[]} />);
+    expect(a).toMatch(/href="\/buscar\/?"/);
+    expect(a).toMatch(/href="\/carrito\/?"/);
+  });
+
+  it("autoChildren toma las categorías raíz y las enlaza con el prefijo del comercio", () => {
+    const html = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteB)} categories={[category("tazas", "Tazas"), category("Mala Dirección", "Mala")]} />);
+    expect(html).toContain("Tazas");
+    expect(html).toMatch(/href="\/catalogo\/tazas\/?"/);
+    // Un identificador inválido no se enlaza.
+    expect(html).not.toContain("Mala");
+  });
+
+  it("marca el enlace activo según la dirección recibida; la portada solo coincide consigo misma", () => {
+    const onAbout = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA, "/nosotros/")} categories={[]} />);
+    expect(onAbout.split('aria-current="page"').length - 1).toBe(1);
+    const onHome = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA, "/")} categories={[]} />);
+    expect(onHome.split('aria-current="page"').length - 1).toBe(1);
+    const none = renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA, "")} categories={[]} />);
+    expect(none).not.toContain("aria-current");
+  });
+
+  it("con archivos de logotipo dibuja el claro y el oscuro", () => {
+    const site: Site = { ...demoSiteA, brand: { ...demoSiteA.brand, logoOnDark: demoSiteA.brand.logoOnLight } };
+    const html = renderToStaticMarkup(<Header ctx={ctxFor(site, "", fileMedia)} categories={[]} />);
+    expect(html.split("<img").length - 1).toBe(2);
+    expect(html).toContain(`alt="${demoSiteA.brand.name}"`);
+  });
+});
+
+describe("Footer", () => {
+  it("dibuja los enlaces del pie, las ubicaciones y los derechos", () => {
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
+    for (const link of demoSiteA.footer.links) expect(html).toContain(link.label);
+    expect(html).toContain(`© ${demoSiteA.footer.copyright}`);
+    for (const location of demoSiteA.locations) expect(html).toContain(location.name);
+    expect(html).toContain('href="mailto:hola@demo-a.example"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("sin `showLocations` no dibuja ubicaciones", () => {
+    const site: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, showLocations: false } };
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);
+    for (const location of demoSiteA.locations) expect(html).not.toContain(location.name);
+  });
+
+  it("con archivo de logotipo lo usa; sin él, escribe la marca", () => {
+    expect(renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA, "", fileMedia)} />)).toContain("<img");
+    expect(renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />)).not.toContain("<img");
+  });
+});
+
+describe("Breadcrumbs, SkipLink y HeaderSpacer", () => {
+  it("una miga con destino de barra invertida no se enlaza", () => {
+    const html = renderToStaticMarkup(<Breadcrumbs items={[{ label: "Mala", href: "/\\evil.example/" }, { label: "Chales" }]} />);
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("Mala");
+  });
+
+  it("las migas enlazan todo salvo el último elemento, que es la página actual", () => {
+    const html = renderToStaticMarkup(<Breadcrumbs items={[{ label: "Tienda", href: "/tienda/" }, { label: "Chales" }]} />);
+    expect(html).toContain('aria-label="Ruta de navegación"');
+    expect(html).toMatch(/<a [^>]*href="\/tienda\/?"/);
+    expect(html).toContain('<span aria-current="page"');
+    expect(html.split("<a ").length - 1).toBe(1);
+  });
+
+  it("el enlace de salto apunta al contenido principal", () => {
+    expect(renderToStaticMarkup(<SkipLink />)).toContain('href="#contenido"');
+  });
+
+  it("el espaciador es decorativo", () => {
+    expect(renderToStaticMarkup(<HeaderSpacer />)).toContain('aria-hidden="true"');
+  });
+});
