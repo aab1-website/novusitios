@@ -46,6 +46,10 @@ Cada ruta del esquema tiene una clase: `free`, `protected` o `locked`. La tabla 
   coincide con nada o si existe la regla comodín `/**`. Al agregar un campo, agregue también su regla.
 - Las reglas de aprobación de cada clase no están aquí: son del bloque 5.
 
+### Límites de la tabla de clases
+
+La tabla de rutas se calcula y se congela al cargar el paquete, y las reglas y los rangos están congelados: un llamador no puede bajar la clase de una ruta modificando lo que el paquete exporta. El paquete **no** defiende contra código que ya se ejecuta dentro del mismo proceso y altera el entorno antes de cargarlo (por ejemplo, prototipos globales o el propio módulo): ese código ya controla el servidor. La clase de un cambio es una ayuda para decidir quién aprueba; la autorización real la aplica el servidor (bloque 5) y las reglas de acceso a los datos.
+
 ## Direcciones por comercio
 
 Cada comercio elige las direcciones de tienda, carrito, pago, búsqueda, producto, categoría y confirmación del

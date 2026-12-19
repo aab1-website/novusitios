@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   PARAM_CLASS_RANK,
@@ -171,5 +171,21 @@ describe("las tablas exportadas no se pueden alterar en ejecución", () => {
       (PATH_CLASS_RULES as unknown[]).length = 0;
     }).toThrow(TypeError);
     for (const pointer of sensitive) expect(classOfPath(pointer)).toBe("protected");
+  });
+});
+
+describe("la tabla de rutas se fija al cargar el módulo", () => {
+  it("alterar el esquema después de importar no baja la clase de una ruta", async () => {
+    vi.resetModules();
+    const site = await import("./site.ts");
+    const classes = await import("./classes.ts");
+    // Ataque: quitar del esquema las rutas protegidas de una página antes del primer uso de `classOfPath`.
+    const pageShape = site.SiteObjectSchema.shape.pages.element.shape as Record<string, unknown>;
+    delete pageShape.path;
+    delete pageShape.seo;
+    expect(classes.classOfPath("/pages/-")).toBe("protected");
+    expect(classes.classOfPath("/pages/0")).toBe("protected");
+    expect(classes.classOfPath("/pages/0/path")).toBe("protected");
+    vi.resetModules();
   });
 });

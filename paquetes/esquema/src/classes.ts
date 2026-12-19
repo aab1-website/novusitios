@@ -42,6 +42,10 @@ function computePatterns(schema: z.ZodType): readonly string[] {
   return patterns;
 }
 
+// La tabla del esquema vigente se calcula y se congela al cargar el módulo: alterar `SiteObjectSchema`
+// después de importar el paquete no cambia la clase de ninguna ruta. Ver «Límites» en el README.
+computePatterns(SiteObjectSchema);
+
 /** Patrones de ruta del esquema (por defecto `SiteObjectSchema`), enumerados desde su JSON Schema; memorizado. */
 export function schemaPathPatterns(schema: z.ZodType = SiteObjectSchema): readonly string[] {
   // Arreglo congelado: quien lo recibe no puede alterar la lista que usa `classOfPath`.
