@@ -46,7 +46,7 @@ export type ContrastPairId = (typeof THEME_CONTRAST_PAIRS)[number]["id"];
 
 export type ContrastIssue = {
   pair: ContrastPairId;
-  /** Razón calculada, redondeada a 2 decimales. */
+  /** Razón calculada, truncada a 2 decimales (nunca se redondea hacia arriba). */
   ratio: number;
   min: number;
   /** `true` si el comercio registró este par como excepción. */
@@ -68,7 +68,7 @@ export function checkThemeContrast(theme: Theme, accepted: readonly ContrastPair
     if (ratio >= pair.min) continue;
     issues.push({
       pair: pair.id,
-      ratio: Math.round(ratio * 100) / 100,
+      ratio: Math.floor(ratio * 100) / 100,
       min: pair.min,
       accepted: accepted.includes(pair.id),
     });

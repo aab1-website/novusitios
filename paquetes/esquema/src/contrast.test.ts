@@ -43,7 +43,7 @@ describe("checkThemeContrast", () => {
   it("un texto #777777 incumple text-on-background y no está aceptado", () => {
     const issues = checkThemeContrast(themeWith({ text: "#777777", background: "#ffffff", surface: "#ffffff" }));
     const issue = issues.find((i) => i.pair === "text-on-background");
-    expect(issue).toEqual({ pair: "text-on-background", ratio: 4.48, min: 4.5, accepted: false });
+    expect(issue).toEqual({ pair: "text-on-background", ratio: 4.47, min: 4.5, accepted: false });
   });
 
   it("un par registrado como excepción sale con accepted:true", () => {
@@ -65,7 +65,7 @@ describe("checkThemeContrast", () => {
 
   it("redacta el mensaje para la persona", () => {
     const [issue] = checkThemeContrast(themeWith({ text: "#777777", background: "#ffffff", surface: "#ffffff" }));
-    expect(contrastMessage(issue)).toBe("El contraste entre «text» y «background» es 4.48:1; se exige 4.5:1");
+    expect(contrastMessage(issue)).toBe("El contraste entre «text» y «background» es 4.47:1; se exige 4.5:1");
   });
 
   it("contrastMessage rechaza un par desconocido", () => {
@@ -81,5 +81,12 @@ describe("THEME_CONTRAST_PAIRS", () => {
 
   it("tiene 8 pares con ids únicos", () => {
     expect(new Set(THEME_CONTRAST_PAIRS.map((p) => p.id)).size).toBe(8);
+  });
+
+  it("no redondea hacia arriba un contraste que no cumple (4,4951 se informa como 4.49)", () => {
+    const issues = checkThemeContrast(themeWith({ text: "#607a8e", background: "#ffffff" }));
+    const issue = issues.find((i) => i.pair === "text-on-background");
+    expect(issue).toBeDefined();
+    expect(issue?.ratio).toBe(4.49);
   });
 });
