@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { parseSite, type Site } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
+import { demoCatalogA, demoCatalogB } from "@novusitios/render/fixtures";
 import { emptyCatalog, nullMediaResolver, type CatalogReader, type MediaResolver, type RenderEnv } from "@novusitios/render";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -46,7 +47,8 @@ async function resolveCurrentSite(): Promise<CurrentSite> {
   }
   const demo = process.env.NOVUSITIOS_DEMO_SITE || "demo-a";
   if (demo !== "demo-a" && demo !== "demo-b") throw new Error("NOVUSITIOS_DEMO_SITE debe ser demo-a o demo-b");
-  return { site: demo === "demo-a" ? demoSiteA : demoSiteB, catalog: emptyCatalog, media: nullMediaResolver, env };
+  const isA = demo === "demo-a";
+  return { site: isA ? demoSiteA : demoSiteB, catalog: isA ? demoCatalogA : demoCatalogB, media: nullMediaResolver, env };
 }
 
 /**
