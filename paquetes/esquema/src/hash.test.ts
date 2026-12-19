@@ -1,5 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { MEDIA_REF_PATTERN, hashSite, mediaRefFromBytes, sha256Hex } from "./hash.ts";
+import { canonicalJson } from "./canonical.ts";
+import { demoSiteA, demoSiteB } from "./fixtures/index.ts";
+import { hashSite, mediaRefFromBytes, sha256Hex } from "./hash.ts";
+import { parseSite } from "./parse.ts";
+import { MediaRefSchema } from "./primitives.ts";
+
+/** Generador pseudoaleatorio determinista (mulberry32) para barajar con semilla fija. */
+function seeded(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Reordena de forma recursiva las claves de todos los objetos. */
+function shuffleKeys(value: unknown, rnd: () => number): unknown {
+  if (Array.isArray(value)) return value.map((v) => shuffleKeys(v, rnd));
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value);
+    for (let i = entries.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rnd() * (i + 1));
+      [entries[i], entries[j]] = [entries[j]!, entries[i]!];
+    }
+    return Object.fromEntries(entries.map(([k, v]) => [k, shuffleKeys(v, rnd)]));
+  }
+  return value;
+}
 
 describe("hash", () => {
   it("E: SHA-256 de la cadena vacía", () => {
@@ -9,23 +38,32 @@ describe("hash", () => {
   it("M1: referencia de medio de unos bytes conocidos", () => {
     const ref = mediaRefFromBytes(Buffer.from("NovuSitios"));
     expect(ref).toBe("med_6bd0cd1bfb8c16518b615825a8ac5312dfcfa9bfc21de02990e3b4349a5a9dc3");
-    expect(MEDIA_REF_PATTERN.test(ref)).toBe(true);
+    expect(MediaRefSchema.safeParse(ref).success).toBe(true);
   });
 
-  it("la expresión de referencia rechaza mayúsculas y largos distintos", () => {
-    expect(MEDIA_REF_PATTERN.test(`med_${"A".repeat(64)}`)).toBe(false);
-    expect(MEDIA_REF_PATTERN.test(`med_${"a".repeat(63)}`)).toBe(false);
-    expect(MEDIA_REF_PATTERN.test(`${"a".repeat(64)}`)).toBe(false);
+  it("V1: el SHA-256 del JSON canónico no depende del orden de las claves", () => {
+    expect(sha256Hex(canonicalJson({ b: 2, a: 1 }))).toBe("43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777");
   });
 
-  it("hashSite no depende del orden de las claves y cambia con el contenido", () => {
-    expect(hashSite({ b: 2, a: 1 })).toBe("43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777");
-    expect(hashSite({ a: 1, b: 2 })).toBe(hashSite({ b: 2, a: 1 }));
-    expect(hashSite({ a: 1, b: 3 })).not.toBe(hashSite({ a: 1, b: 2 }));
+  it("mismo contenido, mismo hash; otro carácter, otro hash", () => {
+    expect(hashSite(structuredClone(demoSiteA))).toBe(hashSite(demoSiteA));
+    expect(hashSite(demoSiteA)).not.toBe(hashSite(demoSiteB));
+    const changed = structuredClone(demoSiteA);
+    changed.brand.name = "Demo Telares B";
+    expect(hashSite(changed)).not.toBe(hashSite(demoSiteA));
   });
 
-  it("el hash se mantiene tras JSON.parse(JSON.stringify())", () => {
-    const doc = { z: [1, 2], a: { s: "café" } };
-    expect(hashSite(JSON.parse(JSON.stringify(doc)))).toBe(hashSite(doc));
+  it("claves reordenadas de forma recursiva dan el mismo hash", () => {
+    const shuffled = shuffleKeys(demoSiteA, seeded(42));
+    expect(Object.keys(shuffled as object)).not.toEqual(Object.keys(demoSiteA));
+    const parsed = parseSite(shuffled);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(hashSite(parsed.site)).toBe(hashSite(demoSiteA));
+  });
+
+  it("el hash se mantiene tras JSON.parse(JSON.stringify()), como en Firestore", () => {
+    const parsed = parseSite(JSON.parse(JSON.stringify(demoSiteA)));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(hashSite(parsed.site)).toBe(hashSite(demoSiteA));
   });
 });

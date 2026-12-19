@@ -1,7 +1,10 @@
-// Punto de entrada puro del paquete: no importa `node:crypto`.
+// Punto de entrada puro del paquete: no importa `node:crypto` ni los datos de prueba.
 
-/** Versión actual del esquema del sitio. */
-export const CURRENT_SCHEMA_VERSION = 1 as const;
-
-/** Versiones del esquema que el paquete sabe leer. */
-export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
+export * from "./primitives.ts";
+export * from "./links.ts";
+export * from "./blocks.ts";
+export * from "./routes.ts";
+export * from "./site.ts";
+export * from "./references.ts";
+export * from "./parse.ts";
+export * from "./canonical.ts";
