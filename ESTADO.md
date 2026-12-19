@@ -47,8 +47,8 @@ Plan en siete PR.
 - [x] PR B: texto con formato y plazo de devolución (PR 15, fusionado). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
 - [x] PR C: fuente de datos, armazón, piezas fijas, direcciones, robots y mapa del sitio, y criterio 3 con huellas (PR 16, fusionado). Con este PR, la página de staging muestra el sitio de ejemplo.
 - [x] PR D: los 15 bloques de contenido (PR 17, fusionado). Las vistas de tienda (`categories` y `featuredProducts`) quedaron como marcador provisional hasta el PR E.
-- [ ] PR E: vistas del comercio con catálogo ficticio (en revisión): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
-- [ ] PR F: pendiente.
+- [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
+- [ ] PR F: accesibilidad y segundo tema (en revisión): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto acotados al nivel anterior más uno, `normalizeSearchQuery` sin sustitutos sueltos y la guía del paquete de render.
 - [ ] PR G: pendiente.
 
 Decisiones tomadas:
@@ -84,8 +84,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Bloque 4 |
 | Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Bloque 4 |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
-| El menú móvil no tiene prueba de interacción | Baja | PR F del bloque 3 |
-| Un texto con formato cuyo primer encabezado es de cuarto nivel (`####`) aún salta un nivel de título | Baja | PR F del bloque 3 |
+| El menú móvil no se cierra con Escape ni devuelve el foco al botón al cerrarse (hoy solo se cierra con el botón o al elegir un enlace); el plan no lo pedía | Baja | Bloque 4 |
+| El carrusel avanza solo y se detiene con el puntero o el foco, pero no tiene un botón de pausa (WCAG 2.2.2); `axe` no lo evalúa | Baja | PR G del bloque 3 |
 | Buscador, carrito, pago y producto: solo se dibujan (campo y botón de búsqueda deshabilitados, sin botón de compra ni formulario de pago); el envío real, el carrito y la cotización llegan con el comercio | Media | Bloque 4 |
 | Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Bloque 4 |
