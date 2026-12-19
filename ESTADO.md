@@ -17,9 +17,25 @@ Informe: `docs/experimentos/bloque1.md`. Las tres pruebas dieron sí; ninguna ob
 - [x] (a) Crear sin modificar por base de Firestore: sí, 19 de 19 casos.
 - [x] (b) Puntero con memoria corta y 3 instancias: sí, 4,5 s como máximo en 20 cambios.
 - [x] (c) Reescritura por dominio con caché y plazo de CDN: sí, con la ruta interna sin guion bajo.
-- [ ] Borrar los recursos temporales de staging.
+- [x] Borrar los recursos temporales de staging (hecho y comprobado el 2026-12-19). Quedó la imagen de prueba `exp-riesgo` en el almacén de imágenes: las etiquetas inmutables impiden borrarla.
 
 Decisiones que quedan para los bloques 4 y 5: la cuenta de cómputo por defecto puede sobrescribir en Firestore; la ventana de `stale-while-revalidate` de 270 s en la CDN.
+
+## Fase 0, bloque 2: esquema del sitio (`@novusitios/esquema`)
+
+Plan en cuatro PR seguidos; el paquete no depende de Next ni de Firebase.
+
+- [x] PR A: paquete base con zod (PR 9, fusionado).
+- [x] PR B: JSON canónico y hash SHA-256 (PR 10, fusionado).
+- [x] PR C: tipos del sitio v1 y datos de prueba ficticios (PR 11, fusionado). La revisión halló dos formas de colar enlaces externos en el texto con formato; se cerró con una prueba contra un intérprete CommonMark.
+- [ ] PR D: clases de parámetros y migración de versión, con la documentación del paquete (pendiente de fusión).
+
+Decisiones tomadas:
+
+- DP1: los cambios de contacto, redes sociales y pie de página los aprueban el comercio y el operador.
+- DP2: el esquema incluye los 17 bloques, también los que el sitio de referencia no usa.
+- DP3: cada comercio elige las direcciones de tienda, producto, categoría, carrito y pago.
+- DP4: la búsqueda y la confirmación del pedido también llevan dirección propia por comercio.
 
 ## Medición del esfuerzo
 
@@ -29,6 +45,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 |---|---|---|---|---|
 | 0 | 2026-12-18 | 2026-12-18 | sin registrar | sin registrar |
 | 1 | 2026-12-19 | | sin registrar | sin registrar |
+| 2 | 2026-12-19 | | sin registrar | sin registrar |
 
 ## Pendientes con fecha
 
@@ -38,4 +55,5 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | `trustPolicy: no-downgrade`: hoy rechaza `undici-types@6.21.0`, dependencia de `@types/node` 22 | Media (Semgrep) | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
+| Bloque 3: el intérprete de Markdown del texto con formato no debe activar autoenlaces (GFM) ni HTML en crudo, y debe haber una prueba de ello | Alta | Antes de cerrar el bloque 3 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |

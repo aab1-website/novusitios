@@ -8,3 +8,6 @@ export * from "./site.ts";
 export * from "./references.ts";
 export * from "./parse.ts";
 export * from "./canonical.ts";
+export * from "./schema-paths.ts";
+export * from "./classes.ts";
+export * from "./migrations.ts";
