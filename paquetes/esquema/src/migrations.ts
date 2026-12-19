@@ -9,7 +9,7 @@ export type Migration = {
 };
 
 /** Migraciones registradas; vacía mientras la versión vigente sea la 1. */
-export const SITE_MIGRATIONS: readonly Migration[] = [];
+export const SITE_MIGRATIONS: readonly Migration[] = Object.freeze<Migration[]>([]);
 
 export type SchemaVersionErrorCode = "MISSING_VERSION" | "UNSUPPORTED_VERSION" | "MISSING_MIGRATION" | "BAD_MIGRATION_OUTPUT";
 

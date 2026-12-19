@@ -5,12 +5,13 @@ import { SiteObjectSchema } from "./site.ts";
 /** Clase de un parámetro: quién puede cambiarlo y con qué aprobación (las reglas de aprobación son del bloque 5). */
 export type ParamClass = "free" | "protected" | "locked";
 
-export const PARAM_CLASS_RANK: Readonly<Record<ParamClass, number>> = { free: 0, protected: 1, locked: 2 };
+export const PARAM_CLASS_RANK: Readonly<Record<ParamClass, number>> = Object.freeze({ free: 0, protected: 1, locked: 2 });
 
 export type PathClassRule = { pattern: string; class: ParamClass; reason: string };
 
 /** Reglas por patrón; `*` coincide con un segmento y un `**` final con el nodo y todos sus descendientes. Gana la más restrictiva. */
-export const PATH_CLASS_RULES: readonly PathClassRule[] = [
+/** Congeladas en ejecución (arreglo y cada regla): un llamador no puede bajar la clase de una ruta. */
+const RULES: readonly PathClassRule[] = [
   { pattern: "/schemaVersion", class: "locked", reason: "Solo cambia por migración (§10.2)" },
   { pattern: "/brand/**", class: "protected", reason: "§4.3: identidad de marca" },
   { pattern: "/legal/**", class: "protected", reason: "§4.3: datos legales" },
@@ -28,6 +29,8 @@ export const PATH_CLASS_RULES: readonly PathClassRule[] = [
   { pattern: "/systemPages/*/seo/**", class: "protected", reason: "D4" },
   { pattern: "/routes/**", class: "protected", reason: "DP3: direcciones públicas por comercio; cambiarlas exige redirección 308 (bloque 4)" },
 ];
+
+export const PATH_CLASS_RULES: readonly Readonly<PathClassRule>[] = Object.freeze(RULES.map((rule) => Object.freeze({ ...rule })));
 
 const patternCache = new WeakMap<z.ZodType, readonly string[]>();
 

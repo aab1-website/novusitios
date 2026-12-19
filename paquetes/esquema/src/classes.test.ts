@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  PARAM_CLASS_RANK,
   PATH_CLASS_RULES,
   UnknownSchemaPathError,
   classOfChange,
@@ -144,5 +145,31 @@ describe("classOfChange", () => {
 
   it("lanza RangeError si no hay rutas", () => {
     expect(() => classOfChange([])).toThrow(RangeError);
+  });
+});
+
+describe("las tablas exportadas no se pueden alterar en ejecución", () => {
+  const sensitive = ["/pages/-", "/brand/name", "/routes/shop"];
+
+  it("PARAM_CLASS_RANK está congelado", () => {
+    expect(Object.isFrozen(PARAM_CLASS_RANK)).toBe(true);
+    expect(() => {
+      (PARAM_CLASS_RANK as Record<string, number>).protected = 0;
+    }).toThrow(TypeError);
+    for (const pointer of sensitive) expect(classOfPath(pointer)).toBe("protected");
+  });
+
+  it("PATH_CLASS_RULES y cada regla están congelados", () => {
+    expect(Object.isFrozen(PATH_CLASS_RULES)).toBe(true);
+    for (const rule of PATH_CLASS_RULES) {
+      expect(Object.isFrozen(rule)).toBe(true);
+      expect(() => {
+        (rule as { class: string }).class = "free";
+      }).toThrow(TypeError);
+    }
+    expect(() => {
+      (PATH_CLASS_RULES as unknown[]).length = 0;
+    }).toThrow(TypeError);
+    for (const pointer of sensitive) expect(classOfPath(pointer)).toBe("protected");
   });
 });
