@@ -60,12 +60,23 @@ describe("direcciones de sistema escritas a mano (C1)", () => {
   });
 });
 
+/** Destino de un módulo `currency`: termina en `/currency` o `/currency.ts`, entre comillas. */
+const CURRENCY_SPEC = String.raw`["'][^"'\n]*\/currency(?:\.ts)?["']`;
+
+/** Formas de traer el módulo: `from "…"`, `import "…"` sin `from`, `import("…")` y `require("…")`. */
+const CURRENCY_FORMS: readonly RegExp[] = Object.freeze([
+  new RegExp(String.raw`\bfrom\s+${CURRENCY_SPEC}`),
+  new RegExp(String.raw`\bimport\s+${CURRENCY_SPEC}`),
+  new RegExp(String.raw`\bimport\s*\(\s*${CURRENCY_SPEC}\s*\)`),
+  new RegExp(String.raw`\brequire\s*\(\s*${CURRENCY_SPEC}\s*\)`),
+]);
+
 /** Archivos que importan el módulo de moneda (`currency`), por `archivo:línea`. */
 export function findCurrencyImports(files: Record<string, string>): string[] {
   const found: string[] = [];
   for (const [file, content] of Object.entries(files)) {
     content.split("\n").forEach((line, index) => {
-      if (/\bfrom\s+["'][^"']*\/currency(?:\.ts)?["']/.test(line)) found.push(`${file}:${index + 1}`);
+      if (CURRENCY_FORMS.some((form) => form.test(line))) found.push(`${file}:${index + 1}`);
     });
   }
   return found;
@@ -75,6 +86,11 @@ describe("los componentes no calculan montos (el precio llega ya formateado)", (
   it("la prueba detecta una importación sembrada", () => {
     expect(findCurrencyImports({ "x.tsx": 'import { formatBobCents } from "../currency.ts";' })).toEqual(["x.tsx:1"]);
     expect(findCurrencyImports({ "x.tsx": 'import { a } from "../catalog.ts";' })).toEqual([]);
+    expect(findCurrencyImports({ "x.tsx": 'import "../currency";' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": "import '../currency.ts'" })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'const m = await import("../currency.ts");' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'const m = require( "../currency" );' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'import("../catalog.ts"); require("./monedas");' })).toEqual([]);
   });
 
   it("ningún archivo de blocks/, system/, shop/ ni layout/ importa currency", () => {
