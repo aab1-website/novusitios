@@ -1,0 +1,21 @@
+{
+  "name": "@novusitios/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
+  "dependencies": {
+    "@novusitios/esquema": "workspace:*",
+    "mdast-util-from-markdown": "2.1.0"
+  },
+  "devDependencies": {
+    "@types/mdast": "4.0.4"
+  },
+  "peerDependencies": {
+    "next": "16.5.2",
+    "react": "19.3.1"
+  }
+}

@@ -11,3 +11,4 @@ export * from "./canonical.ts";
 export * from "./schema-paths.ts";
 export * from "./classes.ts";
 export * from "./migrations.ts";
+export * from "./contrast.ts";

@@ -26,6 +26,12 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   cacheComponents: true,
+  // Tailwind 4 se procesa con su cargador de Turbopack (guía de Next 16: getting-started/css).
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+    },
+  },
   async headers() {
     return [
       {
