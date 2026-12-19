@@ -342,10 +342,17 @@ describe("D3: un solo h1 por página", () => {
     });
   }
 
-  it("el primer bloque con título lleva el h1 y los demás h2", () => {
-    const html = draw([example("image"), { ...example("text"), title: "Primero" }, { ...example("hero"), title: "Segundo" }], ctxFor(demoSiteA));
+  it("el primer bloque dibujado, si lleva título, lleva el h1 y los demás h2", () => {
+    const html = draw([{ ...example("text"), title: "Primero" }, { ...example("hero"), title: "Segundo" }], ctxFor(demoSiteA));
     expect(html).toMatch(/<h1[^>]*>Primero<\/h1>/);
     expect(html).toMatch(/<h2[^>]*>Segundo<\/h2>/);
+    expect(h1Count(html)).toBe(1);
+  });
+
+  it("si el primer bloque dibujado no aporta título, el h1 solo para lectores de pantalla va antes y los títulos siguientes son h2", () => {
+    const html = draw([example("image"), { ...example("text"), title: "Primero" }], ctxFor(demoSiteA));
+    expect(html.indexOf('<h1 class="sr-only">')).toBeLessThan(html.indexOf("<section"));
+    expect(html).toMatch(/<h2[^>]*>Primero<\/h2>/);
     expect(h1Count(html)).toBe(1);
   });
 

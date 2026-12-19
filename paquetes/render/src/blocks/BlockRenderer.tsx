@@ -131,17 +131,20 @@ const TOP_BLOCK_TYPES: readonly BlockType[] = Object.freeze(["hero", "carousel",
 type Page = Site["pages"][number];
 
 /**
- * Dibuja los bloques de una página. El primer bloque con título usa `h1` y los demás `h2`; si ninguno lo usa se agrega un
- * `h1` solo para lectores de pantalla. Si el primer bloque dibujado no es un héroe, un carrusel o una franja, se agrega el
+ * Dibuja los bloques de una página. El `h1` es siempre el primer título del documento: lo usa el primer bloque dibujado si
+ * aporta un título; si no, se agrega antes de él un `h1` solo para lectores de pantalla y todos los bloques usan `h2` (y sus
+ * elementos `h2` o `h3`, sin saltos de nivel). Si el primer bloque dibujado no es un héroe, un carrusel o una franja, se agrega el
  * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar se omiten.
  */
 export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderContext; data: PageData }): ReactNode {
   let h1Taken = false;
   const rendered: { block: Block; element: ReactElement }[] = [];
   for (const block of page.blocks) {
-    const element = renderBlock(block, { ctx, data, headingLevel: h1Taken ? 2 : 1 });
+    const isFirst = rendered.length === 0;
+    const element = renderBlock(block, { ctx, data, headingLevel: isFirst ? 1 : 2 });
     if (element === null) continue;
-    if (!h1Taken && usesHeadingLevel(block, ctx.site)) h1Taken = true;
+    // Solo el primer bloque dibujado puede llevar el `h1`: uno posterior lo dejaría después de otros títulos.
+    if (isFirst) h1Taken = usesHeadingLevel(block, ctx.site);
     rendered.push({ block, element });
   }
   const first = rendered[0]?.block;
