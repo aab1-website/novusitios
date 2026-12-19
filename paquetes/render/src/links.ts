@@ -18,6 +18,19 @@ const SOCIAL_URL: Readonly<Record<Extract<Link, { type: "social" }>["network"], 
   tiktok: (user: string) => `https://www.tiktok.com/@${user}`,
 });
 
+/**
+ * Un destino interno es una ruta del propio sitio: empieza con una sola «/» y no contiene barra invertida
+ * (el navegador la lee como «/», de modo que «/\x» equivale a «//x») ni caracteres de control en ninguna posición.
+ */
+export function isInternalTarget(href: string): boolean {
+  if (!href.startsWith("/") || href.startsWith("//")) return false;
+  for (let i = 0; i < href.length; i++) {
+    const code = href.charCodeAt(i);
+    if (code === 0x5c || code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+  }
+  return true;
+}
+
 /** Destino inerte («sin enlace»): `SiteLink` no lo enlaza y dibuja solo un `<span>` con el contenido. */
 export const INERT_LINK: ResolvedLink = Object.freeze({ href: "", external: false });
 

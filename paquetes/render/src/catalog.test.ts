@@ -107,6 +107,35 @@ describe("normalizeSearchQuery", () => {
     expect(normalizeSearchQuery("😀".repeat(200))).toBe("😀".repeat(MAX_SEARCH_QUERY_LENGTH));
   });
 
+  it("quita los caracteres de formato Unicode (Cf), también los de dirección", () => {
+    expect(normalizeSearchQuery("\u202Echal")).toBe("chal");
+    expect(normalizeSearchQuery("ch\u200Bal\u200D")).toBe("chal");
+    expect(normalizeSearchQuery("\uFEFFchal\u00AD")).toBe("chal");
+    expect(normalizeSearchQuery("\u2066chal\u2069\u2060")).toBe("chal");
+  });
+
+  it("normaliza a NFC: la «á» descompuesta es igual a la compuesta", () => {
+    expect(normalizeSearchQuery("a\u0301")).toBe("\u00e1");
+    expect(normalizeSearchQuery("a\u0301")).toBe(normalizeSearchQuery("\u00e1"));
+  });
+
+  it("una entrada de 1 MB se acota antes de recorrerla", () => {
+    const huge = "x".repeat(1024 * 1024);
+    const result = normalizeSearchQuery(huge);
+    expect(result).toBe("x".repeat(MAX_SEARCH_QUERY_LENGTH));
+    expect(normalizeSearchQuery("\u200B".repeat(1024 * 1024) + "chal")).toBe("");
+  });
+
+  it("un emoji en el borde del corte no deja un carácter huérfano", () => {
+    for (const pad of [0, 1]) {
+      const input = " ".repeat(pad) + "😀".repeat(400);
+      const result = normalizeSearchQuery(input);
+      expect(result).toBe("😀".repeat(MAX_SEARCH_QUERY_LENGTH));
+    }
+    // Corte exacto sobre un par sustituto: 319 unidades de relleno y luego el emoji.
+    expect(normalizeSearchQuery("a".repeat(319) + "😀")).toBe("a".repeat(MAX_SEARCH_QUERY_LENGTH));
+  });
+
   it("no altera el texto de un intento de inyección: se escapa al dibujarlo", () => {
     expect(normalizeSearchQuery('"><script>alert(1)</script>')).toBe('"><script>alert(1)</script>');
   });

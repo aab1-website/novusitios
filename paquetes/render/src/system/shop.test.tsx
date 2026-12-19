@@ -149,9 +149,9 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
     const local = (await drawRoute(demoSiteA, "/product/p/", withImages(["/archivos/uno.png", "/archivos/dos.png"]))).html;
     expect(doc(local).querySelectorAll("img")).toHaveLength(2);
     expect(doc(local).querySelectorAll("[data-media-placeholder]")).toHaveLength(0);
-    const hostile = (await drawRoute(demoSiteA, "/product/p/", withImages(["https://malo.example/x.png", "//malo.example/x.png", "javascript:alert(1)", "/\\malo.example"]))).html;
+    const hostile = (await drawRoute(demoSiteA, "/product/p/", withImages(["https://malo.example/x.png", "//malo.example/x.png", "javascript:alert(1)", "/\\malo.example", "/a\u0001/evil", "/a\u009f/evil", "/a\u007f/evil"]))).html;
     expect(doc(hostile).querySelectorAll("img")).toHaveLength(0);
-    expect(doc(hostile).querySelectorAll("[data-media-placeholder]")).toHaveLength(4);
+    expect(doc(hostile).querySelectorAll("[data-media-placeholder]")).toHaveLength(7);
   });
 
   it("un identificador de catálogo que no cumple la regla de direcciones no rompe la página ni arma una dirección", async () => {

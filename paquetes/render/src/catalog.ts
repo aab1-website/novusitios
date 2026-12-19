@@ -51,18 +51,27 @@ const MAX_RELATED_PRODUCTS = 4;
 /** Resultados que se dibujan como máximo para una búsqueda. */
 const MAX_SEARCH_RESULTS = 48;
 
+/** Unidades UTF-16 que se examinan como máximo: un múltiplo del máximo, para no recorrer una entrada de tamaño arbitrario. */
+const SEARCH_SCAN_UNITS = MAX_SEARCH_QUERY_LENGTH * 4;
+
 /**
- * Texto de búsqueda a partir del valor crudo de `?q=` (no confiable): toma el primer valor, descarta caracteres de control,
- * compacta los espacios y acota la longitud. Nunca se arma una dirección con él; solo se muestra escapado y se consulta.
+ * Texto de búsqueda a partir del valor crudo de `?q=` (no confiable): toma el primer valor, lo acota antes de recorrerlo,
+ * quita los caracteres de formato Unicode (categoría Cf: marcas de dirección, anchos cero, BOM, guion blando),
+ * reemplaza los de control por un espacio, normaliza a NFC, compacta los espacios y acota la longitud a puntos de código.
+ * Nunca se arma una dirección con él; solo se muestra escapado y se consulta.
  */
 export function normalizeSearchQuery(raw: string | readonly string[] | undefined): string {
   const first = typeof raw === "string" ? raw : (raw?.[0] ?? "");
+  let head = first.slice(0, SEARCH_SCAN_UNITS);
+  // Un corte que deja medio par sustituto al final deja un carácter huérfano: se descarta.
+  const last = head.charCodeAt(head.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
   let clean = "";
-  for (const ch of first) {
+  for (const ch of head.replace(/\p{Cf}/gu, "")) {
     const code = ch.codePointAt(0) ?? 0;
     clean += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch;
   }
-  return Array.from(clean.replace(/\s+/g, " ").trim())
+  return Array.from(clean.normalize("NFC").replace(/\s+/g, " ").trim())
     .slice(0, MAX_SEARCH_QUERY_LENGTH)
     .join("")
     .trim();

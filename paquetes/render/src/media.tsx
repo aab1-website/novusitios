@@ -3,6 +3,7 @@ import type { Image as ImageRef, MediaRef } from "@novusitios/esquema";
 import type { ReactNode } from "react";
 import type { CatalogImage } from "./catalog.ts";
 import type { RenderContext } from "./context.ts";
+import { isInternalTarget } from "./links.ts";
 
 export type ResolvedMedia = { src: string; width: number; height: number; alt: string };
 
@@ -54,8 +55,10 @@ export const CATALOG_ASPECT_CLASSES = Object.freeze({ "4:5": "aspect-[4/5]", "1:
 
 export type CatalogAspect = keyof typeof CATALOG_ASPECT_CLASSES;
 
-/** Solo se dibuja un archivo del propio sitio (ruta que empieza con una sola «/»): nunca una dirección externa. */
-const SAME_SITE_SRC_REGEX = /^\/(?![/\\])[^\s\\]*$/;
+/** Solo se dibuja un archivo del propio sitio: el mismo validador de los enlaces internos (sin controles ni «\») y sin espacios. */
+function isSameSiteSrc(src: string): boolean {
+  return isInternalTarget(src) && !/\s/.test(src);
+}
 
 /**
  * Imagen de un producto o categoría del catálogo o, sin archivo o con una dirección que no es del propio sitio, un marcador
@@ -64,7 +67,7 @@ const SAME_SITE_SRC_REGEX = /^\/(?![/\\])[^\s\\]*$/;
  */
 export function CatalogMediaImage({ image, aspect, sizes, priority = false }: { image: CatalogImage | null; aspect: CatalogAspect; sizes: string; priority?: boolean }): ReactNode {
   const ratio = CATALOG_ASPECT_CLASSES[aspect];
-  if (image === null || !SAME_SITE_SRC_REGEX.test(image.src)) return <div data-media-placeholder="" aria-hidden="true" className={`${ratio} w-full bg-surface`} />;
+  if (image === null || !isSameSiteSrc(image.src)) return <div data-media-placeholder="" aria-hidden="true" className={`${ratio} w-full bg-surface`} />;
   return (
     <div className={`relative w-full overflow-hidden ${ratio}`}>
       {/* `unoptimized`: la imagen no incluye `sharp`; el archivo ya llega en su tamaño. */}
