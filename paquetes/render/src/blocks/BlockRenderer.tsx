@@ -1,10 +1,161 @@
-import type { Block } from "@novusitios/esquema";
-import type { ReactNode } from "react";
+import type { Block, BlockType, Site } from "@novusitios/esquema";
+import type { ReactElement, ReactNode } from "react";
+import type { PageData } from "../catalog.ts";
+import type { RenderContext } from "../context.ts";
+import { HeaderSpacer } from "../layout/HeaderSpacer.tsx";
+import { Band } from "./Band.tsx";
+import { Cards } from "./Cards.tsx";
+import { Carousel } from "./Carousel.tsx";
+import { Contact } from "./Contact.tsx";
+import { Faq } from "./Faq.tsx";
+import { Gallery } from "./Gallery.tsx";
+import { Hero } from "./Hero.tsx";
+import { ImageBlock } from "./ImageBlock.tsx";
+import { LegalDocument } from "./LegalDocument.tsx";
+import { LinkBar } from "./LinkBar.tsx";
+import { ListBlock } from "./ListBlock.tsx";
+import { Locations } from "./Locations.tsx";
+import { MediaText } from "./MediaText.tsx";
+import { News } from "./News.tsx";
+import { CategoriesProvisional, FeaturedProductsProvisional } from "./Provisional.tsx";
+import { TextBlock } from "./TextBlock.tsx";
+import type { BlockComponent } from "./types.ts";
+
+/** Un componente por tipo de bloque: el tipo obliga a tener los 17. */
+export const BLOCK_COMPONENTS: { readonly [K in BlockType]: BlockComponent<K> } = Object.freeze({
+  hero: Hero,
+  carousel: Carousel,
+  mediaText: MediaText,
+  band: Band,
+  text: TextBlock,
+  image: ImageBlock,
+  cards: Cards,
+  list: ListBlock,
+  linkBar: LinkBar,
+  categories: CategoriesProvisional,
+  contact: Contact,
+  news: News,
+  legalDocument: LegalDocument,
+  featuredProducts: FeaturedProductsProvisional,
+  locations: Locations,
+  gallery: Gallery,
+  faq: Faq,
+});
+
+type Rest = { ctx: RenderContext; data: PageData; headingLevel: 1 | 2 };
+
+/** Dibuja un bloque; un tipo desconocido (dato que se saltó el esquema) se omite en lugar de romper la página. */
+function renderBlock(block: Block, rest: Rest): ReactElement | null {
+  switch (block.type) {
+    case "hero":
+      return BLOCK_COMPONENTS.hero({ block, ...rest });
+    case "carousel":
+      return BLOCK_COMPONENTS.carousel({ block, ...rest });
+    case "mediaText":
+      return BLOCK_COMPONENTS.mediaText({ block, ...rest });
+    case "band":
+      return BLOCK_COMPONENTS.band({ block, ...rest });
+    case "text":
+      return BLOCK_COMPONENTS.text({ block, ...rest });
+    case "image":
+      return BLOCK_COMPONENTS.image({ block, ...rest });
+    case "cards":
+      return BLOCK_COMPONENTS.cards({ block, ...rest });
+    case "list":
+      return BLOCK_COMPONENTS.list({ block, ...rest });
+    case "linkBar":
+      return BLOCK_COMPONENTS.linkBar({ block, ...rest });
+    case "categories":
+      return BLOCK_COMPONENTS.categories({ block, ...rest });
+    case "contact":
+      return BLOCK_COMPONENTS.contact({ block, ...rest });
+    case "news":
+      return BLOCK_COMPONENTS.news({ block, ...rest });
+    case "legalDocument":
+      return BLOCK_COMPONENTS.legalDocument({ block, ...rest });
+    case "featuredProducts":
+      return BLOCK_COMPONENTS.featuredProducts({ block, ...rest });
+    case "locations":
+      return BLOCK_COMPONENTS.locations({ block, ...rest });
+    case "gallery":
+      return BLOCK_COMPONENTS.gallery({ block, ...rest });
+    case "faq":
+      return BLOCK_COMPONENTS.faq({ block, ...rest });
+    default: {
+      const unknownBlock: never = block;
+      void unknownBlock;
+      return null;
+    }
+  }
+}
 
 /**
- * PLAN: dibujo provisional del PR C: una sección vacía por bloque, con su tipo y su ancla.
- * El PR D lo reemplaza por los 17 componentes de bloque.
+ * Indica si el bloque, ya dibujado, lleva un título que usa el nivel de título que se le dio (el `h1` es del primero).
+ * Debe coincidir con lo que cada componente dibuja: lo vigila la prueba de un solo `h1` por página.
+ * PLAN: `categories` y `featuredProducts` no cuentan mientras sean marcadores provisionales; el PR E los incluye.
  */
-export function BlockRenderer({ blocks }: { blocks: readonly Block[] }): ReactNode {
-  return blocks.map((block) => <section key={block.id} data-block={block.type} id={"anchor" in block ? block.anchor : undefined} />);
+function usesHeadingLevel(block: Block, site: Site): boolean {
+  switch (block.type) {
+    case "hero":
+    case "carousel":
+    case "band":
+    case "list":
+      return true;
+    case "mediaText":
+    case "text":
+    case "cards":
+    case "contact":
+    case "news":
+    case "gallery":
+    case "faq":
+    case "locations":
+      return block.title !== undefined;
+    case "legalDocument":
+      return site.legal.documents.some((d) => d.kind === block.document);
+    case "image":
+    case "linkBar":
+    case "categories":
+    case "featuredProducts":
+      return false;
+    default: {
+      const unknownBlock: never = block;
+      void unknownBlock;
+      return false;
+    }
+  }
+}
+
+/** Bloques que ocupan la parte alta de la página bajo la cabecera transparente. */
+const TOP_BLOCK_TYPES: readonly BlockType[] = Object.freeze(["hero", "carousel", "band"] as const);
+
+type Page = Site["pages"][number];
+
+/**
+ * Dibuja los bloques de una página. El primer bloque con título usa `h1` y los demás `h2`; si ninguno lo usa se agrega un
+ * `h1` solo para lectores de pantalla. Si el primer bloque dibujado no es un héroe, un carrusel o una franja, se agrega el
+ * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar se omiten.
+ */
+export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderContext; data: PageData }): ReactNode {
+  let h1Taken = false;
+  const rendered: { block: Block; element: ReactElement }[] = [];
+  for (const block of page.blocks) {
+    const element = renderBlock(block, { ctx, data, headingLevel: h1Taken ? 2 : 1 });
+    if (element === null) continue;
+    if (!h1Taken && usesHeadingLevel(block, ctx.site)) h1Taken = true;
+    rendered.push({ block, element });
+  }
+  const first = rendered[0]?.block;
+  const startsBelowHeader = first !== undefined && TOP_BLOCK_TYPES.includes(first.type);
+  return (
+    <>
+      {!h1Taken && <h1 className="sr-only">{page.seo.title ?? ctx.site.seo.defaultTitle}</h1>}
+      {!startsBelowHeader && <HeaderSpacer />}
+      {rendered.map(({ block, element }, index) => (
+        // `data-heroe` solo en el primer bloque: vuelve transparente la cabecera mientras se está arriba de la página.
+        <section key={block.id} data-block={block.type} data-heroe={index === 0 && startsBelowHeader ? "" : undefined} id={"anchor" in block ? block.anchor : undefined}>
+          {element}
+        </section>
+      ))}
+    </>
+  );
 }

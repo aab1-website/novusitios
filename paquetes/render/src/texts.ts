@@ -16,4 +16,13 @@ export const PLATFORM_TEXTS = Object.freeze({
   backHome: "Volver al inicio",
   errorFallbackTitle: "No pudimos cargar esta página",
   errorFallbackBody: "Intente nuevamente en unos instantes.",
+  slidePrevious: "Diapositiva anterior",
+  slideNext: "Diapositiva siguiente",
+  slideGoTo: "Ir a la diapositiva",
+  slideOf: "de",
+  formName: "Nombre (requerido)",
+  formEmail: "Correo electrónico (requerido)",
+  formPhone: "Teléfono",
+  formMessage: "Mensaje",
+  formDisabled: "El envío de mensajes aún no está disponible en este sitio.",
 });

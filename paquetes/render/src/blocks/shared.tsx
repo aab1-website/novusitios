@@ -1,0 +1,90 @@
+import Image from "next/image";
+import type { Action, Image as ImageRef, Site } from "@novusitios/esquema";
+import type { ReactNode } from "react";
+import type { RenderContext } from "../context.ts";
+import { linkHref } from "../links.ts";
+import { MediaImage } from "../media.tsx";
+import { RichText } from "../richtext/RichText.tsx";
+import { SiteLink } from "../SiteLink.tsx";
+import { IconPin } from "../layout/icons.tsx";
+
+/** Clase del título de sección (la misma de `.titulo-seccion`, sin forzar el centrado). */
+export const SECTION_TITLE_CLASS = "text-[26px] uppercase tracking-wide text-primary md:text-[30px]";
+
+/** Alineación del texto, con clases literales para que Tailwind las genere. */
+export const TEXT_ALIGN_CLASSES = Object.freeze({ left: "text-left", center: "text-center", right: "text-right" });
+
+/** Texto con formato: siempre por `RichText`, con los enlaces del sitio. */
+export function Rich({ text, ctx, className }: { text: string; ctx: RenderContext; className?: string }): ReactNode {
+  const content = <RichText text={text} legal={ctx.site.legal} linkComponent={SiteLink} />;
+  return className === undefined ? content : <div className={className}>{content}</div>;
+}
+
+/** Acción de un bloque: el destino sale siempre de `linkHref`. */
+export function ActionLink({ action, className }: { action: Action; className: string }): ReactNode {
+  const { href, external } = linkHref(action.link);
+  return (
+    <SiteLink href={href} external={external} className={className}>
+      {action.label}
+    </SiteLink>
+  );
+}
+
+/**
+ * Imagen que llena su contenedor (héroe, franja, diapositiva). Un marcador sin archivo se pinta con el color primario,
+ * porque el texto que se dibuja encima es del color de fondo.
+ */
+export function FillImage({ image, sizes, priority, ctx }: { image: ImageRef; sizes: string; priority?: boolean; ctx: RenderContext }): ReactNode {
+  return (
+    <div className="absolute inset-0 [&>*]:h-full [&_[data-media-placeholder]]:bg-primary">
+      <MediaImage image={image} aspect="16:9" sizes={sizes} priority={priority} ctx={ctx} />
+    </div>
+  );
+}
+
+/** Logotipo del comercio, o su nombre escrito si aún no hay archivo. */
+export function BrandMark({ ctx, className }: { ctx: RenderContext; className?: string }): ReactNode {
+  const { brand } = ctx.site;
+  const logo = ctx.media.resolve(brand.logoOnLight);
+  if (logo === null) return <span className={`block text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>{brand.name}</span>;
+  return <Image src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`h-auto w-[200px] ${className ?? ""}`} />;
+}
+
+type Location = Site["locations"][number];
+
+/** Ubicación con su dirección, ciudad, horarios y aviso. */
+export function LocationCard({ location }: { location: Location }): ReactNode {
+  return (
+    <div className="flex gap-3">
+      <IconPin className="mt-1 h-5 w-5 shrink-0 text-primary" />
+      <p className="text-[14px] text-ink">
+        <span className="font-semibold">{location.name}</span>
+        {location.address !== undefined && (
+          <>
+            <br />
+            {location.address}
+          </>
+        )}
+        {location.city !== undefined && (
+          <>
+            <br />
+            {location.city}
+          </>
+        )}
+        {location.hours.map((line) => (
+          <span key={line}>
+            <br />
+            {line}
+          </span>
+        ))}
+        {/* PLAN: el aviso (`note`) se muestra siempre que exista, como en el pie; el plan solo exige mostrarlo cuando no hay dirección. */}
+        {location.note !== undefined && (
+          <>
+            <br />
+            {location.note}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}

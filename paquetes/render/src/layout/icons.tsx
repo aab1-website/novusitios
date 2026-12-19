@@ -45,3 +45,20 @@ export function IconPin({ className }: { className?: string }): ReactNode {
     </svg>
   );
 }
+
+export function IconPhone({ className }: { className?: string }): ReactNode {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M6 4h3l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3L15 12.5l4 1.5v3a2 2 0 0 1-2 2A13 13 0 0 1 4 6a2 2 0 0 1 2-2Z" />
+    </svg>
+  );
+}
+
+export function IconMail({ className }: { className?: string }): ReactNode {
+  return (
+    <svg {...BASE} className={className}>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" />
+      <path d="m4 7 8 6 8-6" />
+    </svg>
+  );
+}
