@@ -1,6 +1,7 @@
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
-import { pathFromSegments, resolveRoute } from "./resolve.ts";
+import { pageMetadata } from "./seo/metadata.ts";
+import { pathFromSegments, resolveRenderable, resolveRoute } from "./resolve.ts";
 
 describe("pathFromSegments", () => {
   it("sin segmentos da la portada", () => {
@@ -49,5 +50,28 @@ describe("resolveRoute", () => {
   it("una página de contenido gana sobre una ruta de sistema con la misma dirección", () => {
     const site = { ...demoSiteA, pages: [{ ...demoSiteA.pages[0]!, path: demoSiteA.routes.shop }] };
     expect(resolveRoute(site, demoSiteA.routes.shop).kind).toBe("page");
+  });
+});
+
+describe("resolveRenderable", () => {
+  const cases: [string, string[] | undefined][] = [
+    ["una dirección inexistente", ["no-existe"]],
+    ["una dirección en mayúsculas", ["NOSOTROS"]],
+    ["una ruta de sistema provisional (producto)", ["product", "x"]],
+    ["una ruta de sistema provisional (pedido)", ["pago", "pedido", "abc"]],
+  ];
+  for (const [name, segments] of cases) {
+    it(`${name} se resuelve como «no encontrado» y sus metadatos llevan noindex`, () => {
+      const resolution = resolveRenderable(demoSiteA, pathFromSegments(segments));
+      expect(resolution.kind).toBe("notFound");
+      for (const env of ["production", "staging"] as const) {
+        expect(pageMetadata(demoSiteA, resolution, env).robots).toEqual({ index: false, follow: false });
+      }
+    });
+  }
+
+  it("las páginas y las rutas de sistema con vista se conservan", () => {
+    expect(resolveRenderable(demoSiteA, "/nosotros/").kind).toBe("page");
+    expect(resolveRenderable(demoSiteA, "/tienda/")).toMatchObject({ kind: "system", key: "shop" });
   });
 });

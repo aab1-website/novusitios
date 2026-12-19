@@ -1,6 +1,5 @@
-import { BlockRenderer, NotFoundContent, SystemPlaceholder, loadPageData, pageMetadata, pathFromSegments, resolveRoute, systemPageTitle } from "@novusitios/render";
+import { BlockRenderer, NotFoundContent, SystemPlaceholder, loadPageData, pageMetadata, pathFromSegments, resolveRenderable, systemPageTitle } from "@novusitios/render";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { obtenerSitioActual } from "@/lib/sitio/fuente";
 
 export const instant = false;
@@ -9,7 +8,7 @@ async function resolveRequest(params: PageProps<"/[[...ruta]]">["params"]) {
   const { ruta } = await params;
   const path = pathFromSegments(ruta);
   const current = await obtenerSitioActual();
-  return { ...current, resolution: path === null ? ({ kind: "notFound" } as const) : resolveRoute(current.site, path) };
+  return { ...current, resolution: resolveRenderable(current.site, path) };
 }
 
 export async function generateMetadata({ params }: PageProps<"/[[...ruta]]">): Promise<Metadata> {
@@ -29,6 +28,6 @@ export default async function Page({ params }: PageProps<"/[[...ruta]]">) {
   if (resolution.kind === "page") return <BlockRenderer blocks={resolution.page.blocks} />;
   // PLAN: dibujo provisional; el PR E dibuja las vistas de tienda.
   const title = systemPageTitle(ctx, resolution.key);
-  if (title === null) notFound();
+  if (title === null) return <NotFoundContent ctx={ctx} />; // inalcanzable: `resolveRenderable` ya lo descarta
   return <SystemPlaceholder title={title} routeKey={resolution.key} />;
 }

@@ -1,4 +1,5 @@
 import { matchSystemRoute, type Site, type SystemRouteKey } from "@novusitios/esquema";
+import { systemPageTitle } from "./system/SystemPlaceholder.tsx";
 
 type Page = Site["pages"][number];
 
@@ -23,4 +24,16 @@ export function resolveRoute(site: Site, path: string): RouteResolution {
   const match = matchSystemRoute(site.routes, path);
   if (match !== null) return match.slug === undefined ? { kind: "system", key: match.key } : { kind: "system", key: match.key, slug: match.slug };
   return { kind: "notFound" };
+}
+
+/**
+ * Qué se dibuja para una dirección (o `null` si sus segmentos no son válidos, p. ej. mayúsculas): una ruta de sistema que
+ * todavía no tiene vista (producto, categoría, pedido) se trata como «no encontrado». PLAN: el PR E dibuja esas vistas y el
+ * `proxy` del bloque 4 da el 404 real.
+ */
+export function resolveRenderable(site: Site, path: string | null): RouteResolution {
+  if (path === null) return { kind: "notFound" };
+  const resolution = resolveRoute(site, path);
+  if (resolution.kind === "system" && systemPageTitle({ site }, resolution.key) === null) return { kind: "notFound" };
+  return resolution;
 }
