@@ -68,6 +68,13 @@ Reglas de convivencia con las páginas de contenido y entre las propias rutas (R
 
 Cambiar `canonicalJson` cambia todos los identificadores de revisión: los vectores de `canonical.test.ts` lo impiden.
 
+## Requisitos para quien dibuje el texto con formato
+
+El esquema solo admite enlaces en línea `[texto](/ruta/)` y rechaza HTML, imágenes, direcciones externas y esquemas como `mailto:` o `tel:`. Para que esa garantía se mantenga al mostrar el texto:
+
+- El intérprete de Markdown NO debe activar los autoenlaces (GFM) ni el HTML en crudo: un correo o una dirección escritos como texto simple no deben convertirse en enlace.
+- Debe haber una prueba de ello en el bloque 3.
+
 ## Nota de construcción de la imagen
 
 El `Dockerfile` copia el `package.json` de cada paquete antes de `pnpm install --frozen-lockfile`. Cada paquete

@@ -55,4 +55,5 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | `trustPolicy: no-downgrade`: hoy rechaza `undici-types@6.21.0`, dependencia de `@types/node` 22 | Media (Semgrep) | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
+| Bloque 3: el intérprete de Markdown del texto con formato no debe activar autoenlaces (GFM) ni HTML en crudo, y debe haber una prueba de ello | Alta | Antes de cerrar el bloque 3 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
