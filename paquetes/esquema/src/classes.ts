@@ -29,15 +29,20 @@ export const PATH_CLASS_RULES: readonly PathClassRule[] = [
   { pattern: "/routes/**", class: "protected", reason: "DP3: direcciones públicas por comercio; cambiarlas exige redirección 308 (bloque 4)" },
 ];
 
-const patternCache = new WeakMap<z.ZodType, string[]>();
+const patternCache = new WeakMap<z.ZodType, readonly string[]>();
 
-/** Patrones de ruta del esquema (por defecto `SiteObjectSchema`), enumerados desde su JSON Schema; memorizado. */
-export function schemaPathPatterns(schema: z.ZodType = SiteObjectSchema): string[] {
+function computePatterns(schema: z.ZodType): readonly string[] {
   const cached = patternCache.get(schema);
   if (cached !== undefined) return cached;
-  const patterns = enumerateJsonSchemaPaths(z.toJSONSchema(schema, { io: "input", unrepresentable: "throw" }));
+  const patterns = Object.freeze([...enumerateJsonSchemaPaths(z.toJSONSchema(schema, { io: "input", unrepresentable: "throw" }))]);
   patternCache.set(schema, patterns);
   return patterns;
+}
+
+/** Patrones de ruta del esquema (por defecto `SiteObjectSchema`), enumerados desde su JSON Schema; memorizado. */
+export function schemaPathPatterns(schema: z.ZodType = SiteObjectSchema): readonly string[] {
+  // Arreglo congelado: quien lo recibe no puede alterar la lista que usa `classOfPath`.
+  return computePatterns(schema);
 }
 
 function segmentsOf(pattern: string): string[] {
@@ -85,6 +90,9 @@ export function pointerToPattern(pointer: string): string {
   const segments = pointer.slice(1).split("/");
   // PLAN: un `*` o `**` literal en un puntero se rechaza para que no actúe como comodín (lectura más restrictiva).
   if (segments.some((s) => s === "*" || s === "**")) throw new UnknownSchemaPathError(pointer);
+  const last = segments.length - 1;
+  // «-» (fin de arreglo) solo es válido como último segmento.
+  if (segments.some((s, i) => s === "-" && i !== last)) throw new UnknownSchemaPathError(pointer);
   return `/${segments.map((s) => (/^(0|[1-9][0-9]*|-)$/.test(s) ? "*" : s)).join("/")}`;
 }
 
@@ -105,7 +113,7 @@ function classFromRank(rank: number): ParamClass {
 export function classOfPath(pointer: string): ParamClass {
   if (pointer === "") return "locked";
   const pattern = pointerToPattern(pointer);
-  const patterns = schemaPathPatterns();
+  const patterns = computePatterns(SiteObjectSchema);
   if (!patterns.includes(pattern)) throw new UnknownSchemaPathError(pointer);
   let rank = rankOfPattern(pattern);
   for (const p of patterns) {

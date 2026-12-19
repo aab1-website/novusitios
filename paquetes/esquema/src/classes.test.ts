@@ -45,6 +45,14 @@ describe("ninguna ruta sin clase", () => {
   it("memoriza la enumeración del esquema por defecto", () => {
     expect(schemaPathPatterns()).toBe(schemaPathPatterns());
   });
+
+  it("devuelve un arreglo congelado: mutarlo no baja la clase de una ruta", () => {
+    const patterns = schemaPathPatterns() as string[];
+    expect(Object.isFrozen(patterns)).toBe(true);
+    expect(() => patterns.pop()).toThrow(TypeError);
+    expect(() => patterns.splice(0, patterns.length)).toThrow(TypeError);
+    expect(classOfPath("/pages/-")).toBe("protected");
+  });
 });
 
 describe("ruleMatches", () => {
@@ -81,6 +89,12 @@ describe("pointerToPattern", () => {
   it("rechaza lo que no empieza con barra y los comodines literales", () => {
     expect(() => pointerToPattern("pages")).toThrow(UnknownSchemaPathError);
     expect(() => pointerToPattern("/pages/*/path")).toThrow(UnknownSchemaPathError);
+  });
+
+  it("admite «-» solo como último segmento", () => {
+    expect(pointerToPattern("/pages/0/blocks/-")).toBe("/pages/*/blocks/*");
+    expect(() => pointerToPattern("/pages/-/path")).toThrow(UnknownSchemaPathError);
+    expect(() => classOfPath("/pages/-/path")).toThrow(UnknownSchemaPathError);
   });
 });
 

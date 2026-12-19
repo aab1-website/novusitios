@@ -59,6 +59,9 @@ export function parseAnyVersion(input: unknown): ParseResult {
     return parseSite(migrateDocument(normalizeUnicode(input), SITE_MIGRATIONS, CURRENT_SCHEMA_VERSION));
   } catch (e) {
     if (e instanceof SchemaVersionError) return { ok: false, issues: [{ path: "/schemaVersion", message: e.message }] };
+    if (e instanceof DOMException && e.name === "DataCloneError") {
+      return { ok: false, issues: [{ path: "", message: "El documento contiene valores que no se pueden copiar (por ejemplo, funciones)." }] };
+    }
     throw e;
   }
 }

@@ -107,6 +107,12 @@ describe("migrateDocument", () => {
 });
 
 describe("parseAnyVersion", () => {
+  it("devuelve ok: false, sin lanzar, ante una entrada no clonable", () => {
+    const result = parseAnyVersion({ ...demoSiteA, extra: () => 1 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.path).toBe("");
+  });
+
   it("no hay migraciones registradas mientras la versión vigente sea la 1", () => {
     expect(SITE_MIGRATIONS).toHaveLength(0);
   });
