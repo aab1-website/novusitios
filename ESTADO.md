@@ -28,7 +28,9 @@ Plan en cuatro PR seguidos; el paquete no depende de Next ni de Firebase.
 - [x] PR A: paquete base con zod (PR 9, fusionado).
 - [x] PR B: JSON canónico y hash SHA-256 (PR 10, fusionado).
 - [x] PR C: tipos del sitio v1 y datos de prueba ficticios (PR 11, fusionado). La revisión halló dos formas de colar enlaces externos en el texto con formato; se cerró con una prueba contra un intérprete CommonMark.
-- [ ] PR D: clases de parámetros y migración de versión, con la documentación del paquete (pendiente de fusión).
+- [x] PR D: clases de parámetros y migración de versión, con la documentación del paquete (PR 12, fusionado). La revisión halló tablas exportadas que se podían alterar en ejecución; quedaron congeladas y el límite está en el README del paquete.
+
+Bloque 2 cerrado el 2026-12-19: los cuatro PR están en `main` y publicados en staging (pipeline en verde; `/health/` responde con el commit del PR 12).
 
 Decisiones tomadas:
 
@@ -44,8 +46,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Bloque | Inicio | Cierre | Horas de persona | Horas de agentes |
 |---|---|---|---|---|
 | 0 | 2026-12-18 | 2026-12-18 | sin registrar | sin registrar |
-| 1 | 2026-12-19 | | sin registrar | sin registrar |
-| 2 | 2026-12-19 | | sin registrar | sin registrar |
+| 1 | 2026-12-19 | 2026-12-19 | sin registrar | sin registrar |
+| 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
 
 ## Pendientes con fecha
 
