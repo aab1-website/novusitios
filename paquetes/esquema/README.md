@@ -70,10 +70,15 @@ Cambiar `canonicalJson` cambia todos los identificadores de revisión: los vecto
 
 ## Requisitos para quien dibuje el texto con formato
 
-El esquema solo admite enlaces en línea `[texto](/ruta/)` y rechaza HTML, imágenes, direcciones externas y esquemas como `mailto:` o `tel:`. Para que esa garantía se mantenga al mostrar el texto:
+El esquema solo admite enlaces en línea `[texto](/ruta/)` y rechaza HTML, todo «<» pegado a otro texto (incluidos los autoenlaces `<...>`), imágenes, direcciones externas y esquemas como `mailto:` o `tel:`.
 
-- El intérprete de Markdown NO debe activar los autoenlaces (GFM) ni el HTML en crudo: un correo o una dirección escritos como texto simple no deben convertirse en enlace.
-- Debe haber una prueba de ello en el bloque 3.
+Qué garantiza hoy la prueba `src/richtext-commonmark.test.ts`: con un intérprete CommonMark puro (`micromark`, solo dependencia de pruebas, sin extensiones, sin HTML en crudo y sin protocolos peligrosos), todo texto que `richText` acepta, de un corpus literal, de los datos de prueba y de más de 20 000 textos generados con semilla fija, produce solo enlaces `href` internos que `markdownLinkTargets` ya validó, ninguna imagen ni `src`, y ninguna etiqueta que no sea de Markdown. El validador puede ser más estricto que el intérprete (por ejemplo, ante un corchete escapado o un código en línea), nunca más laxo.
+
+Sigue siendo requisito del bloque 3, que dibuja el texto:
+
+- Usar un intérprete conforme a CommonMark. La garantía de arriba vale solo para CommonMark.
+- NO activar GFM (autoenlaces de `www.` o de direcciones sueltas, tablas, etc.) ni el HTML en crudo: un correo o una dirección escritos como texto simple no deben convertirse en enlace.
+- Mantener la prueba contra el intérprete que se use en el render, no solo contra `micromark`.
 
 ## Nota de construcción de la imagen
 
