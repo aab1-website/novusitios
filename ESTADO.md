@@ -88,6 +88,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Un texto con formato cuyo primer encabezado es de cuarto nivel (`####`) aún salta un nivel de título | Baja | PR F del bloque 3 |
 | Buscador, carrito, pago y producto: solo se dibujan (campo y botón de búsqueda deshabilitados, sin botón de compra ni formulario de pago); el envío real, el carrito y la cotización llegan con el comercio | Media | Bloque 4 |
 | Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
+| El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Bloque 4 |
+| Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Bloque 4 |
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
 | Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR G del bloque 3 (comparación visual) |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |

@@ -34,7 +34,8 @@ describe("obtenerSitioActual", () => {
     expect(current.env).toBe("staging");
     expect((await current.catalog.rootCategories()).map((c) => c.slug)).toEqual(["chales", "mantas"]);
     expect(current.media.resolve(demoSiteA.brand.logoOnLight)).toBeNull();
-  });
+    // Límite explícito: es la primera importación de la fuente y con la máquina cargada agotó los 5 s por omisión (sola tarda 1,4 s).
+  }, 20_000);
 
   it("demo-b devuelve el dato de prueba B", async () => {
     vi.stubEnv("NOVUSITIOS_DEMO_SITE", "demo-b");
