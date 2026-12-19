@@ -137,7 +137,13 @@ for (let rep = 1; rep <= REPETICIONES; rep++) {
     proporcion429: nReq ? n429 / nReq : 0,
   });
   console.log(JSON.stringify(resumenReps[resumenReps.length - 1]));
-  await esperar(TTL + 2000);
+  // Tráfico continuo entre repeticiones: sin él la memoria ya está vencida al
+  // escribir y el valor nuevo aparece al instante (medición sin valor).
+  const hasta = Date.now() + TTL + 2000 + Math.floor(Math.random() * TTL);
+  while (Date.now() < hasta) {
+    await rafaga();
+    await esperar(250);
+  }
 }
 
 const maximos = resumenReps.map((r) => r.maximo).filter((v) => v !== null).sort((a, b) => a - b);

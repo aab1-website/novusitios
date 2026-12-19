@@ -1,0 +1,160 @@
+{
+  "fecha": "2026-12-19T05:18:01.373Z",
+  "modo": "prueba",
+  "identidad": "exp-consola@novusitios-staging",
+  "casos": [
+    {
+      "id": "A1",
+      "accion": "commit exists=false, R1 nuevo",
+      "esperado": "OK",
+      "http": 200,
+      "estado": "OK",
+      "ok": true
+    },
+    {
+      "id": "A2",
+      "accion": "commit exists=false sobre R1 existente",
+      "esperado": "YA_EXISTE|DENEGADO",
+      "http": 409,
+      "estado": "YA_EXISTE",
+      "ok": true
+    },
+    {
+      "id": "A3",
+      "accion": "commit sin precondición (set) sobre R1",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A4",
+      "accion": "set sobre documento nuevo R2",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A5",
+      "accion": "commit exists=true (update) sobre R1",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A6",
+      "accion": "commit con updateMask (set merge)",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A7",
+      "accion": "commit con delete",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A8",
+      "accion": "solo transformación (increment)",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A9",
+      "accion": "batchWrite exists=true sobre R1 (caso crítico)",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A10",
+      "accion": "batchWrite sin precondición",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A11",
+      "accion": "batchWrite con delete",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A12",
+      "accion": "batchWrite exists=false sobre R1",
+      "esperado": "YA_EXISTE",
+      "http": 200,
+      "estado": "YA_EXISTE",
+      "ok": true
+    },
+    {
+      "id": "A13",
+      "accion": "PATCH sobre el documento",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A14",
+      "accion": "DELETE sobre el documento",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A15",
+      "accion": "createDocument con documentId",
+      "esperado": "OK",
+      "http": 200,
+      "estado": "OK",
+      "ok": true
+    },
+    {
+      "id": "A16",
+      "accion": "GET de R1",
+      "esperado": "OK",
+      "http": 200,
+      "estado": "OK",
+      "ok": true
+    },
+    {
+      "id": "A17",
+      "accion": "crear en exp-publicacion",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A18",
+      "accion": "GET en exp-publicacion",
+      "esperado": "DENEGADO",
+      "http": 403,
+      "estado": "DENEGADO",
+      "ok": true
+    },
+    {
+      "id": "A19",
+      "accion": "releer R1 con el token del dueño",
+      "esperado": "intacto",
+      "http": 200,
+      "estado": "intacto",
+      "ok": true
+    }
+  ],
+  "veredicto": "SI"
+}

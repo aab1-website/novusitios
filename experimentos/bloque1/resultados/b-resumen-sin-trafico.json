@@ -1,0 +1,218 @@
+{
+  "fecha": "2026-12-19T05:40:49.868Z",
+  "ttlMs": 5000,
+  "repeticiones": [
+    {
+      "rep": 1,
+      "instancias": 3,
+      "maximo": 4076,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 2,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 3,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 4,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 5,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 1,
+      "proporcion429": 0
+    },
+    {
+      "rep": 6,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 7,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 8,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 9,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 10,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 11,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 12,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 13,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 14,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 15,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 16,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 17,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 1,
+      "proporcion429": 0
+    },
+    {
+      "rep": 18,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 19,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    },
+    {
+      "rep": 20,
+      "instancias": 3,
+      "maximo": 0,
+      "viejasTarde": 0,
+      "regresiones": 0,
+      "discrepancias": 0,
+      "reinicios": 0,
+      "proporcion429": 0
+    }
+  ],
+  "p50": 0,
+  "p95": 0,
+  "maximo": 4076,
+  "viejasTarde": 0,
+  "regresiones": 0,
+  "discrepancias": 0,
+  "reinicios": 2,
+  "reintentos429": 0,
+  "proporcion429": 0,
+  "repeticionesMarcadas429": [],
+  "veredicto": "SI",
+  "host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app"
+}

@@ -1,0 +1,996 @@
+{
+  "fecha": "2026-12-19T05:32:58.006Z",
+  "c1": {
+    "a": {
+      "v8": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "2",
+              "x-exp-leido-en": "1797658378251",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-cache": "MISS",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-stale-time": "30",
+              "cache-control": "s-maxage=30, stale-while-revalidate=270"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:32:58.317Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "2",
+              "x-exp-leido-en": "1797658378251",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-cache": "HIT",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-stale-time": "30",
+              "cache-control": "s-maxage=30, stale-while-revalidate=270"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:32:58.317Z"
+          }
+        ],
+        "cacheControl": [
+          "s-maxage=30, stale-while-revalidate=270"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "b424c224": 1,
+          "dca6aa4f": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v1": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "1",
+              "x-exp-leido-en": "1797658379481",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:03.629Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "1",
+              "x-exp-leido-en": "1797658379481",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:03.629Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "dca6aa4f": 1,
+          "b424c224": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v2": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "3",
+              "x-exp-leido-en": "1797658384646",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:08.004Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "2",
+              "x-exp-leido-en": "1797658385419",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:08.368Z"
+          }
+        ],
+        "cacheControl": [
+          "public, s-maxage=30"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "b424c224": 1,
+          "dca6aa4f": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v3": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "3",
+              "x-exp-leido-en": "1797658390736",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:12.245Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "4",
+              "x-exp-leido-en": "1797658391454",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:12.604Z"
+          }
+        ],
+        "cacheControl": [
+          "public, s-maxage=30"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "dca6aa4f": 1,
+          "b424c224": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v4": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "5",
+              "x-exp-leido-en": "1797658396512",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:16.559Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "5",
+              "x-exp-leido-en": "1797658396512",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:16.559Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "b424c224": 1,
+          "dca6aa4f": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v5": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "4",
+              "x-exp-leido-en": "1797658397561",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:20.805Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "4",
+              "x-exp-leido-en": "1797658397561",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+              "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-a",
+            "hash": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+            "render": "2026-12-19T05:33:20.805Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "dca6aa4f": 1,
+          "b424c224": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      }
+    },
+    "b": {
+      "v8": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "c7c0ca18",
+              "x-exp-lecturas": "7",
+              "x-exp-leido-en": "1797658409277",
+              "x-exp-proceso": "1f5ef06a-d663-4aad-9f7c-bfa481a79af2",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-cache": "MISS",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-stale-time": "30",
+              "cache-control": "s-maxage=30, stale-while-revalidate=270"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:29.365Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "8",
+              "x-exp-leido-en": "1797658409768",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-cache": "STALE",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-stale-time": "30",
+              "cache-control": "s-maxage=30, stale-while-revalidate=270"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:32:50.650Z"
+          }
+        ],
+        "cacheControl": [
+          "s-maxage=30, stale-while-revalidate=270"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "c7c0ca18": 1,
+          "b424c224": 2,
+          "dca6aa4f": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v1": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "c7c0ca18",
+              "x-exp-lecturas": "7",
+              "x-exp-leido-en": "1797658409277",
+              "x-exp-proceso": "1f5ef06a-d663-4aad-9f7c-bfa481a79af2",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:33.615Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "8",
+              "x-exp-leido-en": "1797658409768",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:33.955Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "c7c0ca18": 1,
+          "b424c224": 1,
+          "dca6aa4f": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v2": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "c7c0ca18",
+              "x-exp-lecturas": "8",
+              "x-exp-leido-en": "1797658415352",
+              "x-exp-proceso": "1f5ef06a-d663-4aad-9f7c-bfa481a79af2",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:37.836Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "7",
+              "x-exp-leido-en": "1797658418167",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:38.216Z"
+          }
+        ],
+        "cacheControl": [
+          "public, s-maxage=30"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "c7c0ca18": 1,
+          "dca6aa4f": 1,
+          "b424c224": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v3": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "c7c0ca18",
+              "x-exp-lecturas": "9",
+              "x-exp-leido-en": "1797658421325",
+              "x-exp-proceso": "1f5ef06a-d663-4aad-9f7c-bfa481a79af2",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:42.043Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "10",
+              "x-exp-leido-en": "1797658420580",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:42.384Z"
+          }
+        ],
+        "cacheControl": [
+          "public, s-maxage=30"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "c7c0ca18": 1,
+          "b424c224": 1,
+          "dca6aa4f": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v4": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "c7c0ca18",
+              "x-exp-lecturas": "9",
+              "x-exp-leido-en": "1797658421325",
+              "x-exp-proceso": "1f5ef06a-d663-4aad-9f7c-bfa481a79af2",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:46.229Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "8",
+              "x-exp-leido-en": "1797658423760",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:46.566Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "c7c0ca18": 1,
+          "dca6aa4f": 1,
+          "b424c224": 1
+        },
+        "estados": [
+          200
+        ]
+      },
+      "v5": {
+        "muestras": [
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "b424c224",
+              "x-exp-lecturas": "11",
+              "x-exp-leido-en": "1797658425836",
+              "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:50.405Z"
+          },
+          {
+            "http": 200,
+            "cabeceras": {
+              "x-exp-error": "false",
+              "x-exp-host": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "x-exp-instancia": "dca6aa4f",
+              "x-exp-lecturas": "9",
+              "x-exp-leido-en": "1797658428997",
+              "x-exp-proceso": "b9f962dd-8fb6-4acf-8dd0-52c039f8476f",
+              "x-exp-puntero": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+              "x-exp-xfh": "cliente-b---exp-riesgo-wd6qko5vla-ue.a.run.app",
+              "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+              "x-nextjs-stale-time": "300",
+              "x-nextjs-prerender": "1",
+              "x-nextjs-postponed": "1",
+              "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+            },
+            "tenant": "demo-b",
+            "hash": "9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2",
+            "render": "2026-12-19T05:33:50.817Z"
+          }
+        ],
+        "cacheControl": [
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "b424c224": 1,
+          "dca6aa4f": 1,
+          "c7c0ca18": 1
+        },
+        "estados": [
+          200
+        ]
+      }
+    },
+    "base": {
+      "v8": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          null
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      },
+      "v1": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          null
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      },
+      "v2": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          null
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      },
+      "v3": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "cache-control": "public, s-maxage=30",
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          "public, s-maxage=30"
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      },
+      "v4": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          null
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      },
+      "v5": {
+        "muestras": [
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          },
+          {
+            "http": 404,
+            "cabeceras": {
+              "vary": "Accept-Encoding"
+            },
+            "tenant": null,
+            "hash": null,
+            "render": null
+          }
+        ],
+        "cacheControl": [
+          null
+        ],
+        "renderizadosDistintosPorInstancia": {
+          "?": 1
+        },
+        "estados": [
+          404
+        ]
+      }
+    }
+  },
+  "c3": {
+    "a/v8": true,
+    "a/v1": true,
+    "a/v2": true,
+    "a/v3": true,
+    "a/v4": true,
+    "a/v5": true,
+    "b/v8": true,
+    "b/v1": true,
+    "b/v2": true,
+    "b/v3": true,
+    "b/v4": true,
+    "b/v5": true
+  },
+  "c4": {
+    "a": {
+      "/_t/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/": 404,
+      "/_t/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/ [x-exp-marca inventada]": 404,
+      "/%5Ft/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/": 404,
+      "/%5Ft/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/ [x-exp-marca inventada]": 404,
+      "/%5ft/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/": 404,
+      "/%5ft/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/ [x-exp-marca inventada]": 404,
+      "/_t/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1": 308,
+      "/_t/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1 [x-exp-marca inventada]": 308,
+      "/sitio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/": 404,
+      "/sitio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/ [x-exp-marca inventada]": 404,
+      "/%73itio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/": 404,
+      "/%73itio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/ [x-exp-marca inventada]": 404,
+      "/Sitio-Interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/": 404,
+      "/Sitio-Interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/ [x-exp-marca inventada]": 404,
+      "/%2573itio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/": 404,
+      "/%2573itio-interno/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/ [x-exp-marca inventada]": 404,
+      "/exp-estatica/": 404,
+      "/exp-estatica/ [x-exp-marca inventada]": 404
+    },
+    "b": {
+      "/_t/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/": 404,
+      "/_t/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/ [x-exp-marca inventada]": 404,
+      "/%5Ft/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/": 404,
+      "/%5Ft/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/ [x-exp-marca inventada]": 404,
+      "/%5ft/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/": 404,
+      "/%5ft/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1/ [x-exp-marca inventada]": 404,
+      "/_t/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1": 308,
+      "/_t/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/v1 [x-exp-marca inventada]": 308,
+      "/sitio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/": 404,
+      "/sitio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/ [x-exp-marca inventada]": 404,
+      "/%73itio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/": 404,
+      "/%73itio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/ [x-exp-marca inventada]": 404,
+      "/Sitio-Interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/": 404,
+      "/Sitio-Interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/ [x-exp-marca inventada]": 404,
+      "/%2573itio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/": 404,
+      "/%2573itio-interno/demo-a/9910a1d66e024c7cc7ffbfaad1ec58d10bd5f336c6fdc9e8b16bf3e5bbda4aa2/ [x-exp-marca inventada]": 404,
+      "/exp-estatica/": 404,
+      "/exp-estatica/ [x-exp-marca inventada]": 404
+    },
+    "base": {
+      "/_t/demo-a/semilla/v1/": 404,
+      "/_t/demo-a/semilla/v1/ [x-exp-marca inventada]": 404,
+      "/%5Ft/demo-a/semilla/v1/": 404,
+      "/%5Ft/demo-a/semilla/v1/ [x-exp-marca inventada]": 404,
+      "/%5ft/demo-a/semilla/v1/": 404,
+      "/%5ft/demo-a/semilla/v1/ [x-exp-marca inventada]": 404,
+      "/_t/demo-a/semilla/v1": 308,
+      "/_t/demo-a/semilla/v1 [x-exp-marca inventada]": 308,
+      "/sitio-interno/demo-a/semilla/": 404,
+      "/sitio-interno/demo-a/semilla/ [x-exp-marca inventada]": 404,
+      "/%73itio-interno/demo-a/semilla/": 404,
+      "/%73itio-interno/demo-a/semilla/ [x-exp-marca inventada]": 404,
+      "/Sitio-Interno/demo-a/semilla/": 404,
+      "/Sitio-Interno/demo-a/semilla/ [x-exp-marca inventada]": 404,
+      "/%2573itio-interno/demo-a/semilla/": 404,
+      "/%2573itio-interno/demo-a/semilla/ [x-exp-marca inventada]": 404,
+      "/exp-estatica/": 404,
+      "/exp-estatica/ [x-exp-marca inventada]": 404,
+      "/v1/": 404,
+      "/v1/ [x-exp-marca inventada]": 404
+    }
+  },
+  "c5": {
+    "http": 307,
+    "cabeceras": {
+      "x-exp-error": "false",
+      "x-exp-host": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+      "x-exp-instancia": "b424c224",
+      "x-exp-lecturas": "7",
+      "x-exp-leido-en": "1797658408905",
+      "x-exp-proceso": "9495c822-6edc-48e4-a3d6-631796bd875f",
+      "x-exp-puntero": "63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2",
+      "x-exp-xfh": "cliente-a---exp-riesgo-wd6qko5vla-ue.a.run.app",
+      "x-nextjs-rewritten-path": "/_t/demo-a/63dc88788785a573349209ff26f2b6c4dc8858422dbd7082c9be2a424fad32d2/v1/"
+    }
+  },
+  "respuestas": {
+    "c1_cache": false,
+    "c2_smaxage30": {
+      "v8": false,
+      "v1": false,
+      "v2": false,
+      "v3": true,
+      "v4": false,
+      "v5": false
+    },
+    "c3_sin_swr": {
+      "v8": true,
+      "v1": true,
+      "v2": true,
+      "v3": true,
+      "v4": true,
+      "v5": true
+    },
+    "c4_dominios": true,
+    "c4_404": true
+  }
+}
