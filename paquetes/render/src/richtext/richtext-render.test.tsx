@@ -198,3 +198,53 @@ describe("RichText y el plazo de devolución", () => {
     expect(html).toContain("<code>15</code>");
   });
 });
+
+describe("RichText: el marcador del plazo nunca queda visible", () => {
+  const inputs = ["## Plazo {{returnWindow}} días\n\nTexto", "Plazo {{returnWindow}}\n===", "```\n{{returnWindow}}\n```"];
+
+  it("con «pending» reemplaza encabezados y bloques de código por el aviso", () => {
+    for (const text of inputs) {
+      const html = render(text, PENDING);
+      expect(html, text).toContain(`<p data-return-window="pending">${PENDING_TEXT}</p>`);
+      expect(html, text).not.toContain("returnWindow}}");
+      expect(html, text).not.toMatch(/<h[34]|<pre/);
+    }
+    expect(render("## Plazo {{returnWindow}} días\n\nTexto", PENDING)).toBe(
+      `<div class="prosa"><p data-return-window="pending">${PENDING_TEXT}</p><p>Texto</p></div>`,
+    );
+  });
+
+  it("con un número sustituye el marcador en encabezados y bloques de código", () => {
+    expect(render(inputs[0] ?? "", WITH_NUMBER)).toBe('<div class="prosa"><h3>Plazo 15 días</h3><p>Texto</p></div>');
+    expect(render(inputs[1] ?? "", WITH_NUMBER)).toBe('<div class="prosa"><h3>Plazo 15</h3></div>');
+    expect(render(inputs[2] ?? "", WITH_NUMBER)).toBe('<div class="prosa"><pre><code>15</code></pre></div>');
+  });
+
+  it("aplana un encabezado con el marcador partido por el formato", () => {
+    expect(render("# a {{return*W*indow}}", { ...WITH_NUMBER, returnWindow: 3 })).toBe('<div class="prosa"><h3>a 3</h3></div>');
+    expect(render("# a {{return*W*indow}}", PENDING)).toContain('data-return-window="pending"');
+  });
+
+  it("propiedad: ningún texto aceptado deja el marcador ni inventa un número con «pending»", () => {
+    const fixtureTexts: string[] = [];
+    collectTexts(demoSiteA, fixtureTexts);
+    collectTexts(demoSiteB, fixtureTexts);
+    const corpus = [...LITERAL_CORPUS, ...fixtureTexts, ...generatedCorpus(20000)];
+    let accepted = 0;
+    for (const text of corpus) {
+      if (!schema.safeParse(text).success) continue;
+      accepted += 1;
+      for (const legal of [PENDING, WITH_NUMBER]) {
+        const html = render(text, legal);
+        expect(html.includes("{{returnWindow}}") || html.includes("returnWindow}}"), JSON.stringify(text)).toBe(false);
+      }
+      // El aviso de prueba no tiene dígitos: todo número visible (fuera de las etiquetas) ya estaba en el texto.
+      // Se descartan las etiquetas (h3, h4) y las entidades numéricas que React escribe al escapar comillas.
+      const visible = render(text, PENDING).replace(/<[^>]*>/g, "").replace(/&#x?[0-9a-f]+;/gi, "");
+      for (const digits of visible.match(/\d+/g) ?? []) {
+        expect(text.includes(digits), JSON.stringify(text)).toBe(true);
+      }
+    }
+    expect(accepted).toBeGreaterThan(9689);
+  }, 60_000);
+});

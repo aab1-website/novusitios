@@ -20,49 +20,76 @@ function replaceMarker(value: string, replacement: string): string {
   return value.split(RETURN_WINDOW_MARKER).join(replacement);
 }
 
-function walk(node: Nodes, legal: ReturnWindowLegal): void {
-  if (!("children" in node)) {
-    // Texto, código en línea y bloque de código: solo con un número se sustituye el marcador.
-    if (legal.returnWindow !== "pending" && (node.type === "text" || node.type === "inlineCode" || node.type === "code")) {
-      node.value = replaceMarker(node.value, String(legal.returnWindow));
-    }
-    return;
-  }
+function pendingParagraph(legal: ReturnWindowLegal): Paragraph {
+  const replacement: Paragraph = {
+    type: "paragraph",
+    children: [{ type: "text", value: legal.returnWindowPendingText }],
+  };
+  PENDING_PARAGRAPHS.add(replacement);
+  return replacement;
+}
+
+/**
+ * Paso estructural. Un `paragraph`, un `heading` o un `code` cuyo texto plano contiene el marcador:
+ * - con «pending» se reemplaza entero por el párrafo del aviso del comercio;
+ * - con un número, un `paragraph` o `heading` con el marcador partido por el formato se aplana a texto plano.
+ * El aplanado pierde el formato y los enlaces de ese nodo (negrita, cursiva, enlaces): es el costo de no dejar nunca
+ * el marcador visible.
+ */
+function transformStructure(node: Nodes, legal: ReturnWindowLegal): void {
+  if (!("children" in node)) return;
   const children = node.children as Nodes[];
   for (let i = 0; i < children.length; i += 1) {
     const child = children[i];
     if (child === undefined) continue;
-    if (child.type === "paragraph" && containsMarker(child)) {
+    const replaceable = child.type === "paragraph" || child.type === "heading" || child.type === "code";
+    if (replaceable && containsMarker(child)) {
       if (legal.returnWindow === "pending") {
-        // Un párrafo con el marcador se reemplaza entero: nunca se inventa un número ni se deja una frase cortada.
-        const replacement: Paragraph = {
-          type: "paragraph",
-          children: [{ type: "text", value: legal.returnWindowPendingText }],
-        };
-        PENDING_PARAGRAPHS.add(replacement);
-        children[i] = replacement;
+        // Nunca se inventa un número ni se deja una frase cortada.
+        children[i] = pendingParagraph(legal);
         continue;
       }
-      walk(child, legal);
-      // Si el marcador quedó partido entre nodos (por ejemplo, con énfasis en medio), se aplana a texto plano.
-      if (containsMarker(child)) {
-        child.children = [{ type: "text", value: replaceMarker(nodeToPlainText(child), String(legal.returnWindow)) }];
+      if (child.type !== "code") {
+        transformStructure(child, legal);
+        if (containsMarker(child)) {
+          child.children = [{ type: "text", value: replaceMarker(nodeToPlainText(child), String(legal.returnWindow)) }];
+        }
+        continue;
       }
-      continue;
     }
-    walk(child, legal);
+    transformStructure(child, legal);
   }
 }
 
 /**
- * Aplica el plazo de devolución a un árbol de Markdown, sin inventar nunca un número.
+ * Red de seguridad: recorre todos los nodos con `value` (texto, código en línea, bloque de código, HTML en crudo
+ * o cualquier otro) y elimina el marcador (con «pending») o lo sustituye por el número.
+ */
+function sweepValues(node: Nodes, legal: ReturnWindowLegal): void {
+  const replacement = legal.returnWindow === "pending" ? "" : String(legal.returnWindow);
+  if ("value" in node && typeof node.value === "string") {
+    (node as { value: string }).value = replaceMarker(node.value, replacement);
+  }
+  if ("children" in node) {
+    for (const child of node.children as Nodes[]) sweepValues(child, legal);
+  }
+}
+
+/**
+ * Aplica el plazo de devolución a un árbol de Markdown, sin inventar nunca un número ni dejar visible el marcador.
  * - Con un número: cada marcador `{{returnWindow}}` se sustituye por ese número.
- * - Con `"pending"`: todo párrafo que contenga el marcador se reemplaza entero por el aviso del comercio.
+ * - Con `"pending"`: todo párrafo, encabezado o bloque de código que contenga el marcador se reemplaza entero por
+ *   el aviso del comercio.
  * Modifica el árbol recibido y lo devuelve.
  */
 export function applyReturnWindowToTree(tree: Root, legal: ReturnWindowLegal): Root {
-  // PLAN: solo se tratan párrafos con el marcador; un encabezado o un bloque de código con el marcador, con
-  // «pending», conserva el texto literal (el esquema de texto simple y el bloque 6 deben rechazarlo).
-  walk(tree, legal);
+  if (legal.returnWindow === "pending") {
+    transformStructure(tree, legal);
+    sweepValues(tree, legal);
+  } else {
+    // Primero se sustituyen los marcadores completos (conservan el formato); los partidos se aplanan después.
+    sweepValues(tree, legal);
+    transformStructure(tree, legal);
+  }
   return tree;
 }
