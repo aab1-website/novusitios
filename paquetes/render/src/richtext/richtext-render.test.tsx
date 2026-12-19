@@ -1,9 +1,11 @@
 import { RICH_LINK_TARGET_REGEX, markdownLinkTargets, richText, type Site } from "@novusitios/esquema";
 import { LITERAL_CORPUS, collectTexts, demoSiteA, demoSiteB, generatedCorpus } from "@novusitios/esquema/fixtures";
+import type { Root } from "mdast";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RichText } from "./RichText.tsx";
+import { sweepValues } from "./returnWindow.ts";
 
 // Pruebas contra el intérprete real del render (mdast-util-from-markdown + traductor con lista blanca).
 
@@ -191,6 +193,38 @@ describe("RichText y el plazo de devolución", () => {
     const html = render("Devuelva dentro de {{returnWindow}} días.\n\n`{{returnWindow}}`", PENDING);
     expect(html).not.toMatch(/\b\d+\b/);
     expect(html).toContain(PENDING_TEXT);
+  });
+
+  it("con «pending» el HTML en crudo no deja marcador visible ni forma un número nuevo", () => {
+    const anidado = render("<div>\n{{{{returnWindow}}returnWindow}}\n</div>", PENDING);
+    expect(anidado).not.toContain("returnWindow");
+    expect(anidado).not.toContain("{{");
+    const unido = render("<div>1{{returnWindow}}5</div>", PENDING);
+    expect(unido).not.toContain("15");
+    expect(unido).not.toContain("returnWindow");
+  });
+
+  it("sweepValues repite el barrido hasta que no queda marcador (texto anidado)", () => {
+    const tree: Root = {
+      type: "root",
+      children: [{ type: "paragraph", children: [{ type: "text", value: "a{{{{returnWindow}}returnWindow}}b" }] }],
+    };
+    sweepValues(tree, PENDING);
+    expect(JSON.stringify(tree)).not.toContain("returnWindow");
+    expect(JSON.stringify(tree)).toContain("ab");
+    const conNumero: Root = {
+      type: "root",
+      children: [{ type: "paragraph", children: [{ type: "text", value: "a{{{{returnWindow}}returnWindow}}b" }] }],
+    };
+    sweepValues(conNumero, WITH_NUMBER);
+    expect(JSON.stringify(conNumero)).not.toContain("{{returnWindow}}");
+  });
+
+  it("sweepValues reemplaza un nodo html con el marcador por el aviso, con «pending»", () => {
+    const tree: Root = { type: "root", children: [{ type: "html", value: "<div>1{{returnWindow}}5</div>" }] };
+    sweepValues(tree, PENDING);
+    expect(JSON.stringify(tree)).toContain(PENDING_TEXT);
+    expect(JSON.stringify(tree)).not.toContain("15");
   });
 
   it("con un número también sustituye el marcador en código en línea y en bloques de código", () => {

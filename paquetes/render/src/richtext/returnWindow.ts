@@ -61,14 +61,34 @@ function transformStructure(node: Nodes, legal: ReturnWindowLegal): void {
   }
 }
 
+/** Quita o sustituye el marcador hasta que no quede ninguno: quitar una ocurrencia puede formar otra. */
+function replaceMarkerFully(value: string, replacement: string): string {
+  let result = value;
+  // Cada vuelta que cambia el valor lo acorta o lo mantiene sin ese marcador; la cota evita cualquier ciclo.
+  for (let i = 0; i <= value.length && result.includes(RETURN_WINDOW_MARKER); i += 1) {
+    result = replaceMarker(result, replacement);
+  }
+  return result;
+}
+
 /**
  * Red de seguridad: recorre todos los nodos con `value` (texto, código en línea, bloque de código, HTML en crudo
- * o cualquier otro) y elimina el marcador (con «pending») o lo sustituye por el número.
+ * o cualquier otro) y elimina el marcador (con «pending») o lo sustituye por el número, repitiendo hasta que no
+ * quede ninguno. Con «pending», un nodo `html` con el marcador se trata como un párrafo: se reemplaza entero por
+ * el aviso, para que quitar el marcador no una los trozos de alrededor (`1{{returnWindow}}5` no debe dar «15»).
  */
-function sweepValues(node: Nodes, legal: ReturnWindowLegal): void {
-  const replacement = legal.returnWindow === "pending" ? "" : String(legal.returnWindow);
+export function sweepValues(node: Nodes, legal: ReturnWindowLegal): void {
+  const pending = legal.returnWindow === "pending";
   if ("value" in node && typeof node.value === "string") {
-    (node as { value: string }).value = replaceMarker(node.value, replacement);
+    if (pending && node.type === "html" && node.value.includes(RETURN_WINDOW_MARKER)) {
+      const target = node as unknown as Record<string, unknown>;
+      delete target.value;
+      target.type = "paragraph";
+      target.children = [{ type: "text", value: legal.returnWindowPendingText }];
+      PENDING_PARAGRAPHS.add(node);
+      return;
+    }
+    (node as { value: string }).value = replaceMarkerFully(node.value, pending ? "" : String(legal.returnWindow));
   }
   if ("children" in node) {
     for (const child of node.children as Nodes[]) sweepValues(child, legal);
