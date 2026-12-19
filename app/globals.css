@@ -6,6 +6,8 @@
  * armazón los fija como variables `--t-*` en <html style>. Ver paquetes/render/src/theme.ts.
  */
 @theme inline {
+  /* Anula la paleta por defecto de Tailwind: todo color sale del tema del comercio. */
+  --color-*: initial;
   --color-background: var(--t-background);
   --color-text: var(--t-text);
   --color-ink: var(--t-ink);
@@ -40,7 +42,10 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
-  /* PLAN: el texto sobre el color primario usa `background` (no blanco fijo), como el par background-on-primary. */
+  /*
+   * PLAN: el texto sobre el color primario usa `background` (no blanco fijo), como el par
+   * background-on-primary. Vale en ::selection, en `.boton:hover` y en `.boton-solido`.
+   */
   ::selection {
     @apply bg-primary text-background;
   }
@@ -64,13 +69,14 @@
     @apply inline-flex items-center justify-center border border-primary bg-primary px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-background transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-40;
     border-radius: var(--t-radius);
   }
-  /* Se dibuja sobre fotos o franjas oscuras: su blanco es fijo, no del tema. */
+  /* Se dibuja sobre fotos o franjas oscuras: usa `background` del tema; al pasar el puntero, fondo `background` con texto `primary`. */
   .boton-claro {
-    @apply inline-flex items-center justify-center border border-white px-7 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition-colors hover:bg-white hover:text-primary;
+    @apply inline-flex items-center justify-center border border-background px-7 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-background transition-colors hover:bg-background hover:text-primary;
     border-radius: var(--t-radius);
   }
   .campo {
-    @apply w-full border-0 border-b border-line bg-transparent px-0 py-2 text-ink placeholder:text-text/70 focus:border-primary focus:outline-none focus:ring-0;
+    @apply w-full border-0 border-b border-line px-0 py-2 text-ink placeholder:text-text/70 focus:border-primary focus:outline-none focus:ring-0;
+    background-color: transparent;
   }
   .etiqueta {
     @apply text-[13px] text-text;
