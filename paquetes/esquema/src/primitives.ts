@@ -31,10 +31,13 @@ function hasControlChars(s: string, allowNewline: boolean): boolean {
   return false;
 }
 
+/** Forma única del enlace en línea `[texto](destino)`; el grupo 1 captura el destino. */
+const INLINE_LINK_SOURCE = "\\[[^\\[\\]\\n]*\\]\\(([^)\\n]*)\\)";
+
 /** Destinos `](destino)` de los enlaces con formato de un texto, en orden de aparición. */
 export function markdownLinkTargets(text: string): string[] {
   const targets: string[] = [];
-  const re = /\]\(([^)]*)\)/g;
+  const re = new RegExp(INLINE_LINK_SOURCE, "g");
   let m: RegExpExecArray | null = re.exec(text);
   while (m !== null) {
     targets.push(m[1] ?? "");
@@ -66,7 +69,12 @@ export function richText(max: number): z.ZodString {
     .refine((s) => !/<[A-Za-z!/?]/.test(s), { message: "No se admite HTML" })
     .refine((s) => !s.includes("!["), { message: "No se admiten imágenes dentro del texto" })
     .refine((s) => !/https?:\/\/|www\./i.test(s), { message: "No se admiten direcciones externas" })
-    .refine((s) => !/^\s*\[[^\]]+\]:\s/m.test(s), { message: "No se admiten definiciones de enlace" })
+    .refine((s) => !/\b(mailto|tel|sms|xmpp|javascript|data|vbscript):/i.test(s), {
+      message: "No se admiten enlaces a correos, teléfonos ni esquemas externos; use los datos de contacto",
+    })
+    .refine((s) => !/[[\]]/.test(s.replace(new RegExp(INLINE_LINK_SOURCE, "g"), "")), {
+      message: "Solo se admiten enlaces con la forma [texto](/ruta/)",
+    })
     .refine((s) => markdownLinkTargets(s).every((t) => RICH_LINK_TARGET_REGEX.test(t)), {
       message: "Los enlaces solo pueden apuntar a una dirección interna terminada en «/», con ancla opcional",
     });

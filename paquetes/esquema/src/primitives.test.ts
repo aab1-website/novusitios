@@ -69,6 +69,27 @@ describe("richText", () => {
     expect(ok(s, "[a](/x)")).toBe(false);
     expect(ok(s, "[a]: /x/ definición")).toBe(false);
   });
+  it("rechaza enlaces por referencia, corchetes sueltos y esquemas externos", () => {
+    const bad = [
+      "[llamar][r]\n\n[r]:tel:59170000009",
+      "[escribir][r]\n\n> [r]: mailto:otro@malo.example",
+      "[r]\n\n- [r]: //malo.example/",
+      "[x][a\\]b]\n\n[a\\]b]: javascript:alert(1)",
+      "[x][r]\n\n[r]:javascript:alert(1)",
+      "[a][r]\n\n[r]:/product/x/",
+      "mailto:otro@malo.example",
+      "llame a tel:59170000009",
+      "un [corchete suelto",
+      "otro ] suelto",
+      '[a](/x/ "t")',
+    ];
+    for (const t of bad) expect(ok(s, t), t).toBe(false);
+  });
+  it("acepta varios enlaces, el marcador y correos como texto simple", () => {
+    expect(ok(s, "dos [a](/x/) y [b](/y/z/)")).toBe(true);
+    expect(ok(s, "plazo {{returnWindow}}")).toBe(true);
+    expect(ok(s, "escriba a alguien@demo-a.example")).toBe(true);
+  });
   it("rechaza espacios en los bordes, controles distintos de \\n, NFD y vacío", () => {
     expect(ok(s, " a")).toBe(false);
     expect(ok(s, "a\r\nb")).toBe(false);

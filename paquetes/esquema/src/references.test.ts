@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoSiteA, demoSiteB } from "./fixtures/index.ts";
+import { parseSite } from "./parse.ts";
 import { validateSiteReferences } from "./references.ts";
 import type { Site } from "./site.ts";
 import { SiteSchema } from "./site.ts";
@@ -155,6 +156,10 @@ describe("R7b: enlaces dentro de textos con formato", () => {
     const site = mutate(demoSiteB, (s) => setContactText(s, "[a](/product/x/)"));
     const issue = issueAt(site, "/pages/1/blocks/0/body");
     expect(issue?.message).toBe("La dirección no existe en este sitio: /product/x/");
+  });
+  it("en B, un enlace por referencia queda rechazado por parseSite", () => {
+    const site = mutate(demoSiteB, (s) => setContactText(s, "[a][r]\n\n[r]:/product/x/"));
+    expect(parseSite(site).ok).toBe(false);
   });
   it("en A, el ancla «cuidados» de /materiales/ es válida y «nada» no", () => {
     const base = (body: string) =>
