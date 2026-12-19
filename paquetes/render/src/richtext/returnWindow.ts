@@ -4,6 +4,9 @@ import { nodeToPlainText } from "./plainText.ts";
 
 export type ReturnWindowLegal = Pick<Site["legal"], "returnWindow" | "returnWindowPendingText">;
 
+/** Profundidad máxima del árbol que se recorre y se dibuja; más abajo el nodo se aplana a texto. */
+export const MAX_TREE_DEPTH = 16;
+
 /** Párrafos que sustituyeron al original por el aviso de plazo pendiente (los dibuja con `data-return-window`). */
 const PENDING_PARAGRAPHS = new WeakSet<object>();
 
@@ -36,12 +39,17 @@ function pendingParagraph(legal: ReturnWindowLegal): Paragraph {
  * El aplanado pierde el formato y los enlaces de ese nodo (negrita, cursiva, enlaces): es el costo de no dejar nunca
  * el marcador visible.
  */
-function transformStructure(node: Nodes, legal: ReturnWindowLegal): void {
+function transformStructure(node: Nodes, legal: ReturnWindowLegal, depth = 0): void {
   if (!("children" in node)) return;
   const children = node.children as Nodes[];
   for (let i = 0; i < children.length; i += 1) {
     const child = children[i];
     if (child === undefined) continue;
+    if (depth + 1 > MAX_TREE_DEPTH && "children" in child) {
+      // Tope de profundidad: el nodo se aplana a texto (el marcador lo retira después `sweepValues`).
+      children[i] = { type: "text", value: nodeToPlainText(child) };
+      continue;
+    }
     const replaceable = child.type === "paragraph" || child.type === "heading" || child.type === "code";
     if (replaceable && containsMarker(child)) {
       if (legal.returnWindow === "pending") {
@@ -50,14 +58,14 @@ function transformStructure(node: Nodes, legal: ReturnWindowLegal): void {
         continue;
       }
       if (child.type !== "code") {
-        transformStructure(child, legal);
+        transformStructure(child, legal, depth + 1);
         if (containsMarker(child)) {
           child.children = [{ type: "text", value: replaceMarker(nodeToPlainText(child), String(legal.returnWindow)) }];
         }
         continue;
       }
     }
-    transformStructure(child, legal);
+    transformStructure(child, legal, depth + 1);
   }
 }
 
@@ -77,21 +85,25 @@ function replaceMarkerFully(value: string, replacement: string): string {
  * quede ninguno. Con «pending», un nodo `html` con el marcador se trata como un párrafo: se reemplaza entero por
  * el aviso, para que quitar el marcador no una los trozos de alrededor (`1{{returnWindow}}5` no debe dar «15»).
  */
-export function sweepValues(node: Nodes, legal: ReturnWindowLegal): void {
+export function sweepValues(root: Nodes, legal: ReturnWindowLegal): void {
   const pending = legal.returnWindow === "pending";
-  if ("value" in node && typeof node.value === "string") {
-    if (pending && node.type === "html" && node.value.includes(RETURN_WINDOW_MARKER)) {
-      const target = node as unknown as Record<string, unknown>;
-      delete target.value;
-      target.type = "paragraph";
-      target.children = [{ type: "text", value: legal.returnWindowPendingText }];
-      PENDING_PARAGRAPHS.add(node);
-      return;
+  // Pila explícita: un árbol muy profundo no debe desbordar la pila de llamadas.
+  const stack: Nodes[] = [root];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if ("value" in node && typeof node.value === "string") {
+      if (pending && node.type === "html" && node.value.includes(RETURN_WINDOW_MARKER)) {
+        const target = node as unknown as Record<string, unknown>;
+        delete target.value;
+        target.type = "paragraph";
+        target.children = [{ type: "text", value: legal.returnWindowPendingText }];
+        PENDING_PARAGRAPHS.add(node);
+        continue;
+      }
+      (node as { value: string }).value = replaceMarkerFully(node.value, pending ? "" : String(legal.returnWindow));
     }
-    (node as { value: string }).value = replaceMarkerFully(node.value, pending ? "" : String(legal.returnWindow));
-  }
-  if ("children" in node) {
-    for (const child of node.children as Nodes[]) sweepValues(child, legal);
+    if ("children" in node) {
+      for (const child of node.children as Nodes[]) stack.push(child);
+    }
   }
 }
 

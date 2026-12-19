@@ -1,4 +1,4 @@
-import { RICH_LINK_TARGET_REGEX, markdownLinkTargets, richText, type Site } from "@novusitios/esquema";
+import { RICH_LINK_TARGET_REGEX, markdownLinkTargets, richText, richTextComplexityIssue, type Site } from "@novusitios/esquema";
 import { LITERAL_CORPUS, collectTexts, demoSiteA, demoSiteB, generatedCorpus } from "@novusitios/esquema/fixtures";
 import type { Root } from "mdast";
 import type { ReactNode } from "react";
@@ -311,6 +311,95 @@ describe("RichText: la rama de nodos desconocidos no produce etiquetas", () => {
       for (const legal of [PENDING, WITH_NUMBER]) {
         expect(violation(text, render(text, legal)), JSON.stringify(text)).toBeNull();
       }
+    }
+  });
+});
+
+describe("RichText: topes de análisis y de profundidad", () => {
+  function timed(text: string, legal = WITH_NUMBER): { html: string; ms: number } {
+    const t0 = performance.now();
+    const html = render(text, legal);
+    return { html, ms: performance.now() - t0 };
+  }
+
+  const finding: Record<string, string> = {
+    "citas anidadas": `${">".repeat(4500)} a`,
+    "listas anidadas": `${"- ".repeat(4500)}a`,
+    "listas anidadas (3999)": `${"- ".repeat(3999)}a`,
+    "asteriscos": `${"*".repeat(20000)}a${"*".repeat(9999)}`,
+    "énfasis alternado": `${"_*".repeat(14999)}a`,
+    "citas muy largas": `${">".repeat(30000)} a`,
+  };
+  for (const [name, text] of Object.entries(finding)) {
+    it(`el texto del hallazgo «${name}» se dibuja en menos de 1 s, como texto plano`, () => {
+      const { html, ms } = timed(text);
+      expect(ms).toBeLessThan(1000);
+      expect(violation(text, html)).toBeNull();
+      expect(html.startsWith('<div class="prosa"><p>')).toBe(true);
+    });
+  }
+
+  it("un texto de más de 30 000 caracteres se dibuja como texto plano", () => {
+    const text = `**negrita** ${"x".repeat(30001)}`;
+    const html = render(text);
+    expect(html).toBe(`<div class="prosa"><p>${text}</p></div>`);
+  });
+
+  it("un texto plano por tope conserva la regla del plazo", () => {
+    const text = `${">".repeat(5000)} plazo {{returnWindow}} días`;
+    const pending = render(text, PENDING);
+    expect(pending).toContain('data-return-window="pending"');
+    expect(pending).toContain(PENDING_TEXT);
+    expect(pending).not.toContain("returnWindow");
+    const withNumber = render(text, WITH_NUMBER);
+    expect(withNumber).toContain("plazo 15 días");
+    expect(withNumber).not.toContain("returnWindow");
+  });
+
+  it("una anidación de más de 16 niveles que pasa los topes del esquema no desborda y se aplana", () => {
+    const text = Array.from({ length: 40 }, (_, i) => `${"  ".repeat(i)}- nivel ${i}`).join("\n");
+    expect(schema.safeParse(text).success).toBe(true);
+    const html = render(text);
+    expect(violation(text, html)).toBeNull();
+    expect(count(html, "<ul>")).toBeLessThanOrEqual(8);
+    expect(html).toContain("nivel 0");
+    expect(html).toContain("nivel 39");
+  });
+
+  it("la cursiva y la negrita anidadas muy hondo no desbordan", () => {
+    const text = `${"*a **b ".repeat(10)}fin`;
+    expect(() => render(text)).not.toThrow();
+  });
+
+  const lists: Record<string, string> = {
+    "1. 1. 1. 1.": "1. 1. 1. 1. a\n",
+    "> > - -": "> > - - a\n",
+    "tres niveles": "- a\n  - b\n    - c\n",
+  };
+  for (const [name, unit] of Object.entries(lists)) {
+    it(`listas «${name}» repetidas hasta 30 000 caracteres: texto plano en menos de 3 s`, () => {
+      const text = unit.repeat(Math.ceil(30000 / unit.length)).slice(0, 30000);
+      const { html, ms } = timed(text);
+      expect(ms).toBeLessThan(3000);
+      expect(html.startsWith('<div class="prosa"><p>')).toBe(true);
+      expect(violation(text, html)).toBeNull();
+    });
+    it(`listas «${name}» dentro del tope se analizan en menos de 3 s a 30 000 caracteres`, () => {
+      const markers = unit.split(/[>\-.)]/).length; // cota gruesa; se comprueba abajo con el propio tope
+      const repeats = Math.floor(1900 / Math.max(markers, 1));
+      const text = `${unit.repeat(repeats)}\n${"Texto normal de relleno en un parrafo.\n\n".repeat(900)}`.slice(0, 30000);
+      expect(richTextComplexityIssue(text)).toBeNull();
+      const { ms } = timed(text);
+      expect(ms).toBeLessThan(3000);
+    });
+  }
+
+  it("el patrón de énfasis alternado en rachas de 32 se dibuja en menos de 3 s a 20 000 y a 30 000", () => {
+    for (const n of [20000, 30000]) {
+      const text = "*_".repeat(16).concat("a").repeat(Math.ceil(n / 33)).slice(0, n);
+      const { ms } = timed(text);
+      console.info(`énfasis alternado a ${n}: ${Math.round(ms)} ms`);
+      expect(ms).toBeLessThan(3000);
     }
   });
 });
