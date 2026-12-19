@@ -33,15 +33,16 @@ export const BODY_WEIGHT: Readonly<Record<Theme["bodyWeight"], string>> = Object
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 
-function safeColor(value: string): string {
-  if (!HEX_COLOR.test(value)) throw new RangeError("Color de tema inválido: use #rrggbb en minúsculas");
+function safeColor(value: unknown): string {
+  // Un objeto con `toString()` o un arreglo no deben pasar por la conversión implícita a texto.
+  if (typeof value !== "string" || !HEX_COLOR.test(value)) throw new RangeError("Color de tema inválido: use #rrggbb en minúsculas");
   return value;
 }
 
-function lookup<K extends string>(table: Readonly<Record<K, string>>, key: K): string {
+function lookup<K extends string>(table: Readonly<Record<K, string>>, key: unknown): string {
   // Una clave fuera de la tabla (datos sin validar) no puede producir texto libre.
-  if (!Object.prototype.hasOwnProperty.call(table, key)) throw new RangeError("Valor de tema desconocido");
-  return table[key];
+  if (typeof key !== "string" || !Object.prototype.hasOwnProperty.call(table, key)) throw new RangeError("Valor de tema desconocido");
+  return table[key as K];
 }
 
 /** Las 14 variables `--t-*` que el armazón fija en `<html style>`. */

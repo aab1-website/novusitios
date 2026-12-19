@@ -56,6 +56,14 @@ describe("themeCssVars", () => {
     expect(() => themeCssVars(hostile)).toThrow(RangeError);
   });
 
+  it("rechaza un valor que no sea texto aunque se convierta a uno válido", () => {
+    const objectColor = { toString: () => "#aabbcc" } as unknown as string;
+    const colors = { ...demoSiteA.theme.colors, text: objectColor };
+    expect(() => themeCssVars({ ...demoSiteA.theme, colors })).toThrow(RangeError);
+    const arrayRadius = ["soft"] as unknown as typeof demoSiteA.theme.radius;
+    expect(() => themeCssVars({ ...demoSiteA.theme, radius: arrayRadius })).toThrow(RangeError);
+  });
+
   it("las tablas están congeladas", () => {
     for (const table of [FONT_STACKS, RADIUS, DENSITY, BODY_WEIGHT]) expect(Object.isFrozen(table)).toBe(true);
   });
