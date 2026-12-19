@@ -1,0 +1,84 @@
+@import "tailwindcss";
+@source "../paquetes/render/src";
+
+/*
+ * Los colores, la tipografía y el radio no se escriben aquí: salen de `site.theme` y el
+ * armazón los fija como variables `--t-*` en <html style>. Ver paquetes/render/src/theme.ts.
+ */
+@theme inline {
+  --color-background: var(--t-background);
+  --color-text: var(--t-text);
+  --color-ink: var(--t-ink);
+  --color-primary: var(--t-primary);
+  --color-primary-dark: var(--t-primary-dark);
+  --color-primary-soft: var(--t-primary-soft);
+  --color-surface: var(--t-surface);
+  --color-accent: var(--t-accent);
+  --color-line: var(--t-line);
+  --color-success: var(--t-success);
+  --font-sans: var(--t-font);
+}
+
+@theme {
+  --tracking-amplio: 0.25em;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background font-sans text-[15px] leading-relaxed text-text antialiased;
+    font-weight: var(--t-body-weight);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-primary font-light;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  /* PLAN: el texto sobre el color primario usa `background` (no blanco fijo), como el par background-on-primary. */
+  ::selection {
+    @apply bg-primary text-background;
+  }
+}
+
+@layer components {
+  .contenedor {
+    @apply mx-auto w-full max-w-[1200px] px-5 md:px-8;
+  }
+  .seccion {
+    padding-block: calc(4rem * var(--t-density));
+  }
+  .titulo-seccion {
+    @apply text-center text-[26px] uppercase tracking-wide text-primary md:text-[30px];
+  }
+  .boton {
+    @apply inline-flex items-center justify-center border border-primary px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary transition-colors hover:bg-primary hover:text-background disabled:cursor-not-allowed disabled:opacity-40;
+    border-radius: var(--t-radius);
+  }
+  .boton-solido {
+    @apply inline-flex items-center justify-center border border-primary bg-primary px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-background transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-40;
+    border-radius: var(--t-radius);
+  }
+  /* Se dibuja sobre fotos o franjas oscuras: su blanco es fijo, no del tema. */
+  .boton-claro {
+    @apply inline-flex items-center justify-center border border-white px-7 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition-colors hover:bg-white hover:text-primary;
+    border-radius: var(--t-radius);
+  }
+  .campo {
+    @apply w-full border-0 border-b border-line bg-transparent px-0 py-2 text-ink placeholder:text-text/70 focus:border-primary focus:outline-none focus:ring-0;
+  }
+  .etiqueta {
+    @apply text-[13px] text-text;
+  }
+  .prosa p {
+    @apply mb-4;
+  }
+  .prosa ul {
+    @apply mb-4 list-disc pl-5;
+  }
+}
