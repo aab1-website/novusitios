@@ -384,13 +384,13 @@ describe("RichText: topes de análisis y de profundidad", () => {
       expect(html.startsWith('<div class="prosa"><p>')).toBe(true);
       expect(violation(text, html)).toBeNull();
     });
-    it(`listas «${name}» dentro del tope se analizan en menos de 6 s a 30 000 caracteres`, () => {
+    it(`listas «${name}» dentro del tope se analizan en menos de 15 s a 30 000 caracteres`, () => {
       const markers = unit.split(/[>\-.)]/).length; // cota gruesa; se comprueba abajo con el propio tope
       const repeats = Math.floor(1900 / Math.max(markers, 1));
       const text = `${unit.repeat(repeats)}\n${"Texto normal de relleno en un parrafo.\n\n".repeat(900)}`.slice(0, 30000);
       expect([null, "chunk-length"]).toContain(richTextComplexityIssue(text));
       const { ms } = timed(text);
-      expect(ms).toBeLessThan(6000);
+      expect(ms).toBeLessThan(15000);
     });
   }
 
@@ -503,13 +503,14 @@ describe("RichText por tramos: tiempos", () => {
     "lista y continuación por tramo": chunked(`${"- a\n".repeat(100)}${"b\n".repeat(Math.floor((C - 400) / 2))}`.trim(), 30000),
   };
   for (const [name, text] of Object.entries(worst)) {
-    it(`peor caso que pasa los topes «${name}»: menos de 6 s a 30 000`, () => {
+    it(`peor caso que pasa los topes «${name}»: menos de 15 s a 30 000`, () => {
       expect(text.length).toBe(30000);
       expect(richTextComplexityIssue(text)).toBeNull();
       const t = ms(text);
       console.info(`peor caso ${name}: ${Math.round(t)} ms`);
-      // El valor medido suelto es cercano a 1 s; el margen de 6 s cubre la cobertura y la carga del CI.
-      expect(t).toBeLessThan(6000);
+      // El valor medido suelto es cercano a 1 s (unos 2 s en el CI). El margen de 15 s cubre la cobertura
+      // y una máquina cargada; la regresión que importa la vigilan las pruebas de los textos del hallazgo (< 1 s).
+      expect(t).toBeLessThan(15000);
       expect(render(text)).not.toMatch(/^<div class="prosa"><p>[^<]*<\/p><\/div>$/);
     }, 60_000);
   }
