@@ -1,0 +1,75 @@
+# @novusitios/esquema
+
+Paquete de workspace, sin Next ni Firebase, que define el sitio de un comercio como datos tipados: tipos zod,
+JSON canónico y su hash, tabla de clases de parámetros y migración de versión del esquema.
+
+## Propósito
+
+- Una sola definición del sitio (esquema v1) que valida y que describe sus propias rutas.
+- Un identificador de contenido estable: el SHA-256 del JSON canónico.
+- Una clase por cada ruta del esquema, comprobada por una prueba, para decidir quién aprueba cada cambio.
+- Un mecanismo de migración para cuando el esquema cambie de versión.
+
+Puntos de entrada (`exports`, apuntan al `.ts`, sin paso de compilación):
+
+| Entrada | Contenido |
+|---|---|
+| `@novusitios/esquema` | Esquema, validación, JSON canónico, clases, rutas y migraciones. Puro: no importa `node:crypto`. |
+| `@novusitios/esquema/hash` | `sha256Hex`, `hashSite`, `mediaRefFromBytes` (usa `node:crypto`). |
+| `@novusitios/esquema/fixtures` | Dos sitios de prueba ficticios y `fakeMediaRef`. |
+
+## Reglas canónicas
+
+`canonicalJson` es un subconjunto de RFC 8785 que solo admite enteros:
+
+- Claves ordenadas por unidades de código UTF-16, sin espacios.
+- Solo objetos planos, arreglos, textos, enteros seguros y booleanos.
+- Rechaza `null`, `undefined` en arreglos, números no enteros, enteros fuera del rango seguro, textos que no
+  están en NFC, sustitutos UTF-16 sueltos y anidación de más de 64 niveles (esto corta también los ciclos).
+- Una propiedad con valor `undefined` se omite, igual que si faltara.
+- Nunca normaliza en silencio; `parseSite` normaliza a NFC antes de validar.
+- El hash es SHA-256 del JSON canónico en UTF-8, en hexadecimal minúsculo y sin prefijo.
+- El esquema valida en vez de transformar y no admite `null`: «pendiente» se escribe `"pending"`.
+
+## Clases de parámetros
+
+Cada ruta del esquema tiene una clase: `free`, `protected` o `locked`. La tabla es `PATH_CLASS_RULES`
+(`src/classes.ts`):
+
+- Las rutas no se escriben a mano: `schemaPathPatterns()` las enumera desde el JSON Schema del sitio.
+- `*` coincide con un segmento; un `**` final coincide con el nodo y todos sus descendientes.
+- Si varias reglas coinciden, gana la más restrictiva.
+- `classOfPath(puntero)` devuelve la clase más restrictiva entre la ruta y todos sus descendientes;
+  `classOfChange(punteros)` la más restrictiva entre varias rutas.
+- Una ruta que no existe lanza `UnknownSchemaPathError`.
+- La prueba «ninguna ruta sin clase» falla si un campo nuevo del esquema no tiene regla, si una regla no
+  coincide con nada o si existe la regla comodín `/**`. Al agregar un campo, agregue también su regla.
+- Las reglas de aprobación de cada clase no están aquí: son del bloque 5.
+
+## Direcciones por comercio
+
+Cada comercio elige las direcciones de tienda, carrito, pago, búsqueda, producto, categoría y confirmación del
+pedido en el objeto `routes` (clase `protected`). Las cuatro primeras son direcciones fijas; las otras tres son
+prefijos, que atienden `prefijo + slug + "/"`. `matchSystemRoute` resuelve una dirección contra esas rutas.
+
+Reglas de convivencia con las páginas de contenido y entre las propias rutas (R4, R7 y R14) en
+`src/references.ts`. La plataforma se reserva `/api/` y `/health/`.
+
+## Cómo agregar una versión del esquema
+
+1. Suba `CURRENT_SCHEMA_VERSION` y agregue la versión a `SUPPORTED_SCHEMA_VERSIONS` (`src/site.ts`), y ajuste
+   el esquema y las reglas de `PATH_CLASS_RULES`.
+2. Escriba una `Migration` `{ from, to, description, migrate }` y agréguela a `SITE_MIGRATIONS`
+   (`src/migrations.ts`). `migrate` recibe una copia y debe devolver el documento con `schemaVersion === to`.
+3. Pruebe la migración con documentos de la versión anterior (vea el ejemplo ficticio v1 a v2 en
+   `src/migrations.test.ts`): no debe mutar la entrada, debe dar el mismo hash en dos corridas y la salida debe
+   validar con el esquema nuevo.
+4. `parseAnyVersion` migra y valida; `parseSite` solo acepta la versión vigente.
+
+Cambiar `canonicalJson` cambia todos los identificadores de revisión: los vectores de `canonical.test.ts` lo impiden.
+
+## Nota de construcción de la imagen
+
+El `Dockerfile` copia el `package.json` de cada paquete antes de `pnpm install --frozen-lockfile`. Cada paquete
+nuevo de `paquetes/` necesita su propia línea `COPY paquetes/<nombre>/package.json paquetes/<nombre>/`; sin ella,
+la imagen no instala sus dependencias y `next build` falla al revisar tipos.

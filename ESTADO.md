@@ -21,6 +21,22 @@ Informe: `docs/experimentos/bloque1.md`. Las tres pruebas dieron sí; ninguna ob
 
 Decisiones que quedan para los bloques 4 y 5: la cuenta de cómputo por defecto puede sobrescribir en Firestore; la ventana de `stale-while-revalidate` de 270 s en la CDN.
 
+## Fase 0, bloque 2: esquema del sitio (`@novusitios/esquema`)
+
+Plan en cuatro PR seguidos; el paquete no depende de Next ni de Firebase.
+
+- [x] PR A: paquete base con zod (PR 9, fusionado).
+- [ ] PR B: JSON canónico y hash SHA-256 (pendiente de fusión).
+- [ ] PR C: tipos del sitio v1 y datos de prueba ficticios (pendiente de fusión).
+- [ ] PR D: clases de parámetros y migración de versión, con la documentación del paquete (pendiente de fusión).
+
+Decisiones tomadas:
+
+- DP1: los cambios de contacto, redes sociales y pie de página los aprueban el comercio y el operador.
+- DP2: el esquema incluye los 17 bloques, también los que el sitio de referencia no usa.
+- DP3: cada comercio elige las direcciones de tienda, producto, categoría, carrito y pago.
+- DP4: la búsqueda y la confirmación del pedido también llevan dirección propia por comercio.
+
 ## Medición del esfuerzo
 
 Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revisar) y horas de sesión de agentes.
@@ -29,6 +45,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 |---|---|---|---|---|
 | 0 | 2026-12-18 | 2026-12-18 | sin registrar | sin registrar |
 | 1 | 2026-12-19 | | sin registrar | sin registrar |
+| 2 | 2026-12-19 | | sin registrar | sin registrar |
 
 ## Pendientes con fecha
 

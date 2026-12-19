@@ -6,3 +6,5 @@ poder llevar un arreglo de un proyecto al otro.
 | Pieza en este repositorio | Proyecto de origen | Ruta de origen | Commit de origen | Qué se adaptó |
 |---|---|---|---|---|
 | `Dockerfile`, `.dockerignore`, `.gitignore`, `tsconfig.json`, `eslint.config.mjs`, `next.config.ts`, `app/health/route.ts` | Walisuma-Site | mismas rutas | `ed9d7b7` | Instalación con pnpm; sin `sharp`; sin datos del cliente |
+| Regla del NIT en `NitSchema` (`paquetes/esquema/src/primitives.ts`) | NovuTienda | `paquetes/nucleo/src/formatos/nit.ts` | `32a9e4ec` | Solo la expresión |
+| Estructura de los bloques del esquema (`paquetes/esquema/src/blocks.ts`) | Walisuma-Site | `lib/content/sitio.ts`, `components/`, `app/` | `ed9d7b7` | Solo referencia de estructura; sin código ni contenido |
