@@ -25,7 +25,7 @@ export const demoSiteB: Site = {
       primaryDark: "#13425a",
       primarySoft: "#dcebf2",
       surface: "#f1efe9",
-      accent: "#d98a2b",
+      accent: "#b8731f",
       line: "#d6d9d6",
       success: "#2b7a4b",
     },
