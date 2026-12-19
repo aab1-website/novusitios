@@ -13,6 +13,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 # La versión de pnpm es la de `packageManager` en package.json.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY paquetes/esquema/package.json paquetes/esquema/
+COPY paquetes/render/package.json paquetes/render/
 RUN corepack enable && corepack prepare --activate
 
 FROM base AS compilacion
