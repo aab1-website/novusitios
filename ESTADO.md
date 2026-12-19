@@ -17,7 +17,7 @@ Informe: `docs/experimentos/bloque1.md`. Las tres pruebas dieron sí; ninguna ob
 - [x] (a) Crear sin modificar por base de Firestore: sí, 19 de 19 casos.
 - [x] (b) Puntero con memoria corta y 3 instancias: sí, 4,5 s como máximo en 20 cambios.
 - [x] (c) Reescritura por dominio con caché y plazo de CDN: sí, con la ruta interna sin guion bajo.
-- [ ] Borrar los recursos temporales de staging.
+- [x] Borrar los recursos temporales de staging (hecho y comprobado el 2026-12-19). Quedó la imagen de prueba `exp-riesgo` en el almacén de imágenes: las etiquetas inmutables impiden borrarla.
 
 Decisiones que quedan para los bloques 4 y 5: la cuenta de cómputo por defecto puede sobrescribir en Firestore; la ventana de `stale-while-revalidate` de 270 s en la CDN.
 
@@ -26,8 +26,8 @@ Decisiones que quedan para los bloques 4 y 5: la cuenta de cómputo por defecto 
 Plan en cuatro PR seguidos; el paquete no depende de Next ni de Firebase.
 
 - [x] PR A: paquete base con zod (PR 9, fusionado).
-- [ ] PR B: JSON canónico y hash SHA-256 (pendiente de fusión).
-- [ ] PR C: tipos del sitio v1 y datos de prueba ficticios (pendiente de fusión).
+- [x] PR B: JSON canónico y hash SHA-256 (PR 10, fusionado).
+- [x] PR C: tipos del sitio v1 y datos de prueba ficticios (PR 11, fusionado). La revisión halló dos formas de colar enlaces externos en el texto con formato; se cerró con una prueba contra un intérprete CommonMark.
 - [ ] PR D: clases de parámetros y migración de versión, con la documentación del paquete (pendiente de fusión).
 
 Decisiones tomadas:
