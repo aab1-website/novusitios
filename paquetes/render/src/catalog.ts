@@ -93,8 +93,10 @@ export type PageData = {
   view: PageView;
 };
 
-/** Datos de una página que no depende del catálogo. */
-export const emptyPageData: PageData = Object.freeze({ rootCategories: [], featured: new Map<string, CatalogProduct[]>(), view: Object.freeze({ kind: "none" as const }) });
+/** Datos de una página que no depende del catálogo: un objeto nuevo en cada llamada, sin estado compartido que alguien pueda mutar. */
+export function emptyPageData(): PageData {
+  return { rootCategories: [], featured: new Map<string, CatalogProduct[]>(), view: { kind: "none" } };
+}
 
 /** Productos de las categorías raíz, sin repetir. */
 async function rootProducts(catalog: CatalogReader, categories: readonly CatalogCategory[]): Promise<CatalogProduct[]> {

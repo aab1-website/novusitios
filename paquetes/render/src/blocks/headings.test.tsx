@@ -11,7 +11,7 @@ import { BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
 
-const DATA: PageData = emptyPageData;
+const DATA: PageData = emptyPageData();
 const catalogOf = (site: Site) => (site === demoSiteB ? demoCatalogB : demoCatalogA);
 const ctxFor = (site: Site): RenderContext => ({ site, media: nullMediaResolver, env: "staging", currentPath: "" });
 

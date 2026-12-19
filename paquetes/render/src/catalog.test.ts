@@ -84,7 +84,12 @@ describe("loadPageData: vistas de la tienda", () => {
 
   it("el carrito y el pago no cargan nada", async () => {
     expect((await loadPageData(demoSiteA, route("cart"), demoCatalogA)).view).toEqual({ kind: "none" });
-    expect(emptyPageData.view).toEqual({ kind: "none" });
+    expect(emptyPageData().view).toEqual({ kind: "none" });
+    // Cada llamada devuelve objetos propios: mutar uno no afecta a otro.
+    const a = emptyPageData();
+    a.rootCategories.push(cat("x"));
+    expect(emptyPageData().featured).not.toBe(a.featured);
+    expect(emptyPageData().rootCategories).toEqual([]);
   });
 
   it("los destacados salen de los SKU encontrados, en el orden pedido, sin repetir ni inventar", async () => {

@@ -1,20 +1,34 @@
-import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
+import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
 import type { RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { obtenerSitioActual } from "@/lib/sitio/fuente";
 
 export const instant = false;
 
-async function resolveRequest(params: PageProps<"/[[...ruta]]">["params"]) {
-  const { ruta } = await params;
-  const path = pathFromSegments(ruta);
+/**
+ * Carga los datos de la página una sola vez por petición: `generateMetadata` y `Page` la llaman con la misma ruta (cadena o nulo)
+ * y comparten el resultado. `cache` de React vive solo durante la petición y se indexa por argumentos primitivos; no hay
+ * estado de módulo ni `'use cache'` (los datos del comercio no se comparten entre peticiones).
+ */
+const loadRequest = cache(async (path: string | null) => {
   const current = await obtenerSitioActual();
   const requested = resolveRenderable(current.site, path);
   const data = await loadPageData(current.site, requested, current.catalog);
   // Un producto o una categoría que el catálogo no tiene se dibujan como «no encontrado».
   return { ...current, data, resolution: settleResolution(requested, data) };
+});
+
+async function resolveRequest(params: PageProps<"/[[...ruta]]">["params"]) {
+  const { ruta } = await params;
+  return loadRequest(pathFromSegments(ruta));
 }
+
+/** Resultados de una búsqueda, por texto ya normalizado (cadena): una sola carga por petición. */
+const loadSearch = cache(async (query: string) => {
+  const { site, catalog } = await obtenerSitioActual();
+  return loadPageData(site, { kind: "system", key: "search" }, catalog, query);
+});
 
 export async function generateMetadata({ params }: PageProps<"/[[...ruta]]">): Promise<Metadata> {
   const { site, env, data, resolution } = await resolveRequest(params);
@@ -24,8 +38,7 @@ export async function generateMetadata({ params }: PageProps<"/[[...ruta]]">): P
 /** Resultados de la búsqueda: leen `?q=` (texto no confiable, que `loadPageData` normaliza) dentro de `<Suspense>`. */
 async function SearchResults({ searchParams, ctx }: { searchParams: PageProps<"/[[...ruta]]">["searchParams"]; ctx: RenderContext }) {
   const { q } = await searchParams;
-  const { site, catalog } = await obtenerSitioActual();
-  const data = await loadPageData(site, { kind: "system", key: "search" }, catalog, q);
+  const data = await loadSearch(normalizeSearchQuery(q));
   if (data.view.kind !== "search") return null;
   return <SearchBody ctx={ctx} query={data.view.query} results={data.view.results} />;
 }

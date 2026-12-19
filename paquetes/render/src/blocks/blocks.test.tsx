@@ -365,7 +365,7 @@ describe("D2: cobertura de los 17 tipos", () => {
   });
 
   it("categories y featuredProducts se omiten con un catálogo vacío y se dibujan con el ficticio (E1)", () => {
-    const empty = renderToStaticMarkup(<BlockRenderer page={pageOf([example("categories"), example("featuredProducts"), example("text")])} ctx={ctxFor(demoSiteA)} data={emptyPageData} />);
+    const empty = renderToStaticMarkup(<BlockRenderer page={pageOf([example("categories"), example("featuredProducts"), example("text")])} ctx={ctxFor(demoSiteA)} data={emptyPageData()} />);
     expect(empty).not.toContain('data-block="categories"');
     expect(empty).not.toContain('data-block="featuredProducts"');
     expect(empty).not.toContain("Categorías");

@@ -73,7 +73,7 @@ describe("resolveRenderable", () => {
   it("producto y categoría se resuelven como ruta de sistema y se confirman con el catálogo", () => {
     const product = resolveRenderable(demoSiteA, "/product/chal-demo/");
     expect(product).toEqual({ kind: "system", key: "productPrefix", slug: "chal-demo" });
-    expect(settleResolution(product, emptyPageData)).toEqual(product);
+    expect(settleResolution(product, emptyPageData())).toEqual(product);
     expect(settleResolution(product, { view: { kind: "missing" } })).toEqual({ kind: "notFound" });
     const category = resolveRenderable(demoSiteA, "/product-category/chales/");
     expect(settleResolution(category, { view: { kind: "missing" } })).toEqual({ kind: "notFound" });

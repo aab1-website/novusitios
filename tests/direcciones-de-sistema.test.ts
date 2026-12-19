@@ -59,3 +59,27 @@ describe("direcciones de sistema escritas a mano (C1)", () => {
     expect(findHardcodedRoutes(files, forbiddenLiterals())).toEqual([]);
   });
 });
+
+/** Archivos que importan el módulo de moneda (`currency`), por `archivo:línea`. */
+export function findCurrencyImports(files: Record<string, string>): string[] {
+  const found: string[] = [];
+  for (const [file, content] of Object.entries(files)) {
+    content.split("\n").forEach((line, index) => {
+      if (/\bfrom\s+["'][^"']*\/currency(?:\.ts)?["']/.test(line)) found.push(`${file}:${index + 1}`);
+    });
+  }
+  return found;
+}
+
+describe("los componentes no calculan montos (el precio llega ya formateado)", () => {
+  it("la prueba detecta una importación sembrada", () => {
+    expect(findCurrencyImports({ "x.tsx": 'import { formatBobCents } from "../currency.ts";' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'import { a } from "../catalog.ts";' })).toEqual([]);
+  });
+
+  it("ningún archivo de blocks/, system/, shop/ ni layout/ importa currency", () => {
+    const files = Object.fromEntries(Object.entries(viewFiles()).filter(([file]) => /^paquetes\/render\/src\/(?:blocks|system|shop|layout)\//.test(file)));
+    expect(Object.keys(files).length).toBeGreaterThan(10);
+    expect(findCurrencyImports(files)).toEqual([]);
+  });
+});
