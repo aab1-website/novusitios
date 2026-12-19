@@ -46,6 +46,78 @@ export function markdownLinkTargets(text: string): string[] {
   return targets;
 }
 
+/**
+ * Topes del texto con formato. El intérprete CommonMark es superlineal con la anidación y con las rachas de
+ * delimitadores, y el dibujo recorre el árbol de forma recursiva: un texto que los supere se rechaza en el esquema
+ * y, si llegara igual al render, se dibuja como texto plano.
+ */
+export const RICH_TEXT_LIMITS = Object.freeze({ maxBlockDepth: 4, maxDelimiterRun: 32, maxDelimiterCount: 2000, maxBlockMarkerCount: 2000, maxRenderLength: 30000 });
+
+function isBlankOrEnd(text: string, index: number): boolean {
+  if (index >= text.length) return true;
+  const c = text.charCodeAt(index);
+  return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d;
+}
+
+/** Posición siguiente al marcador de bloque (cita o viñeta o número de lista) que empieza en `index`, o -1. */
+function blockMarkerEnd(text: string, index: number): number {
+  const c = text.charCodeAt(index);
+  if (c === 0x3e) return index + 1; // «>»
+  if ((c === 0x2d || c === 0x2a || c === 0x2b) && isBlankOrEnd(text, index + 1)) return index + 1; // «-», «*», «+»
+  if (c >= 0x30 && c <= 0x39) {
+    let k = index;
+    while (k < text.length && k - index <= 9 && text.charCodeAt(k) >= 0x30 && text.charCodeAt(k) <= 0x39) k += 1;
+    const d = text.charCodeAt(k);
+    if (k - index <= 9 && (d === 0x2e || d === 0x29) && isBlankOrEnd(text, k + 1)) return k + 1; // «N.» o «N)»
+  }
+  return -1;
+}
+
+/**
+ * Detecta la complejidad que cuelga el intérprete: más de `maxBlockDepth` marcadores de bloque seguidos al inicio
+ * de una línea («block-depth»), una racha de más de `maxDelimiterRun` caracteres «*» o «_» («delimiter-run») o más de
+ * `maxDelimiterCount` de esos caracteres en todo el texto («delimiter-count») o más de
+ * `maxBlockMarkerCount` marcadores de bloque al inicio de línea en todo el texto («block-marker-count»). Un «*» de
+ * lista cuenta en ambos totales: son controles independientes y conservadores.
+ * Recorrido lineal de caracteres, sin expresiones regulares.
+ */
+export function richTextComplexityIssue(text: string): "block-depth" | "delimiter-run" | "delimiter-count" | "block-marker-count" | null {
+  const n = text.length;
+  let run = 0;
+  let count = 0;
+  for (let i = 0; i < n; i += 1) {
+    const c = text.charCodeAt(i);
+    if (c === 0x2a || c === 0x5f) {
+      run += 1;
+      count += 1;
+      if (count > RICH_TEXT_LIMITS.maxDelimiterCount) return "delimiter-count";
+      if (run > RICH_TEXT_LIMITS.maxDelimiterRun) return "delimiter-run";
+    } else {
+      run = 0;
+    }
+  }
+  let lineStart = 0;
+  let markers = 0;
+  while (lineStart <= n) {
+    let j = lineStart;
+    let depth = 0;
+    for (;;) {
+      while (j < n && (text.charCodeAt(j) === 0x20 || text.charCodeAt(j) === 0x09)) j += 1;
+      const next = j < n ? blockMarkerEnd(text, j) : -1;
+      if (next < 0) break;
+      depth += 1;
+      markers += 1;
+      if (markers > RICH_TEXT_LIMITS.maxBlockMarkerCount) return "block-marker-count";
+      if (depth > RICH_TEXT_LIMITS.maxBlockDepth) return "block-depth";
+      j = next;
+    }
+    // Se salta el resto de la línea.
+    while (j < n && text.charCodeAt(j) !== 0x0a && text.charCodeAt(j) !== 0x0d) j += 1;
+    lineStart = j + 1;
+  }
+  return null;
+}
+
 /** Texto simple de 1 a `max` caracteres: sin espacios en los bordes, sin controles y en NFC. */
 export function plainText(max: number): z.ZodString {
   return z
@@ -77,6 +149,9 @@ export function richText(max: number): z.ZodString {
     })
     .refine((s) => markdownLinkTargets(s).every((t) => RICH_LINK_TARGET_REGEX.test(t)), {
       message: "Los enlaces solo pueden apuntar a una dirección interna terminada en «/», con ancla opcional",
+    })
+    .refine((s) => richTextComplexityIssue(s) === null, {
+      message: `Demasiada complejidad: máximo ${RICH_TEXT_LIMITS.maxBlockDepth} citas o listas seguidas en una línea, ${RICH_TEXT_LIMITS.maxDelimiterRun} «*» o «_» seguidos y ${RICH_TEXT_LIMITS.maxDelimiterCount} en todo el texto, y ${RICH_TEXT_LIMITS.maxBlockMarkerCount} marcadores de cita o lista en todo el texto`,
     });
 }
 
