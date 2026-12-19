@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import huellas from "./criterio3/huellas.json";
@@ -100,9 +100,11 @@ describe("criterio 3: ningún dato del comercio de referencia en el repositorio"
     const hits: string[] = [];
     for (const name of trackedFiles()) {
       const full = path.join(root, name);
-      if (statSync(full).size > MAX_FILE_BYTES) continue;
+      // Se lee una sola vez y se mide el buffer (evita consultar el tamaño y leer después).
+      const bytes = readFileSync(full);
+      if (bytes.length > MAX_FILE_BYTES) continue;
       const allowed = ALLOWED[name] ?? [];
-      const kinds = [...kindsFound(index, name, readFileSync(full))].filter((k) => !allowed.includes(k));
+      const kinds = [...kindsFound(index, name, bytes)].filter((k) => !allowed.includes(k));
       if (kinds.length > 0) hits.push(`${name}: ${kinds.join(", ")}`);
     }
     expect(hits).toEqual([]);
