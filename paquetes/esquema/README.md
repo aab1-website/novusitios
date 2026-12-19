@@ -86,6 +86,8 @@ Lo cumple `@novusitios/render` (`paquetes/render/src/richtext/RichText.tsx`), qu
 
 La prueba `paquetes/render/src/richtext/richtext-render.test.tsx` repite, contra ese intérprete y con el mismo corpus (`src/fixtures/richtext-corpus.ts`), la comprobación de arriba: todo texto que `richText` acepta produce solo `href` internos ya validados, ninguna imagen ni atributo extra y ninguna etiqueta fuera de la lista. Quien use otro intérprete para dibujar este texto debe mantener esa prueba contra el intérprete que use.
 
+Topes de complejidad: `richText` rechaza más de 4 citas o listas seguidas al inicio de una línea, rachas de más de 32 «*» o «_», más de 2 000 de esos caracteres en total y más de 2 000 marcadores de cita o lista en total (`RICH_TEXT_LIMITS` y `richTextComplexityIssue`, en `src/primitives.ts`). El motivo es de disponibilidad: el intérprete CommonMark se vuelve muy lento, o la recursión desborda la pila, con anidación o delimitadores repetidos en cantidad. El dibujo aplica los mismos topes y, además, no analiza un texto de más de 30 000 caracteres ni anida más de 16 niveles: en esos casos lo dibuja como texto plano. Quien dibuje este texto con otro intérprete debe aplicar topes equivalentes.
+
 ## Nota de construcción de la imagen
 
 El `Dockerfile` copia el `package.json` de cada paquete antes de `pnpm install --frozen-lockfile`. Cada paquete
