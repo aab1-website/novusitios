@@ -17,6 +17,8 @@ const SKIPPED = new Set(["pnpm-lock.yaml", "tests/criterio3/huellas.json"]);
 /**
  * PLAN: excepciones por archivo y tipo, no por archivo completo. Estos dos archivos nombran al proyecto de origen de las
  * piezas (requisito de CLAUDE.md) o comprueban que el estado no lo nombra; solo se tolera el tipo «name».
+ * - `docs/ORIGEN-DE-PIEZAS.md`: el documento de origen de piezas nombra el proyecto de origen por regla del repositorio.
+ * - `tests/estado.test.ts`: es una prueba anterior que afirma la ausencia del nombre, por lo que lo contiene.
  */
 const ALLOWED: Readonly<Record<string, readonly FingerprintKind[]>> = Object.freeze({
   "docs/ORIGEN-DE-PIEZAS.md": Object.freeze(["name"] as FingerprintKind[]),

@@ -6,6 +6,7 @@ import { obtenerSitioActual } from "@/lib/sitio/fuente";
 export async function GET(request: Request) {
   await connection();
   const { site, catalog } = await obtenerSitioActual();
+  // PLAN: el origen sale de la petición; en el bloque 4 se fija el dominio del comercio (dato del sitio), antes de cualquier producción.
   const origin = new URL(request.url).origin;
   const data = await loadSitemapData(catalog);
   return new Response(buildSitemapXml(site, data, origin), { headers: { "content-type": "application/xml; charset=utf-8" } });

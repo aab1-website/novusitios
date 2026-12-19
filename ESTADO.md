@@ -56,7 +56,7 @@ Decisiones tomadas:
 - El plazo pendiente es el aviso del comercio.
 - La copia del sitio de referencia queda fuera del repositorio.
 - La tienda solo se dibuja con catálogo ficticio.
-- El criterio 3 se comprueba con huellas.
+- El criterio 3 se comprueba con huellas SHA-256: 32 de texto y 170 de archivo.
 - La comparación visual se hace con fotos tapadas.
 
 ## Medición del esfuerzo
@@ -78,6 +78,10 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Cuatro dependencias indirectas quedaron en la versión anterior por tener menos de 7 días publicada la nueva (`enhanced-resolve` 5.27.2, `tldts` y `tldts-core` 7.6.7, `whatwg-url` 17.3.1): una re-resolución del lockfile las subirá; se resuelve al activar `minimumReleaseAge` con sus exclusiones | Baja | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar: revisar el tope con los textos legales reales en el PR de comparación (PR G) | Media | PR G del bloque 3 |
-| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4 | Media | Bloque 4 |
+| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: esperar al `proxy` del bloque 4 | Media | Bloque 4 |
+| El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Bloque 4 |
+| La cabecera no marca el enlace activo (`aria-current`) | Baja | Bloque 4 |
+| `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
+| El menú móvil no tiene prueba de interacción | Baja | PR F del bloque 3 |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
