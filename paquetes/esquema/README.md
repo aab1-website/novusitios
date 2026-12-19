@@ -78,11 +78,13 @@ El esquema solo admite enlaces en línea `[texto](/ruta/)` y rechaza HTML, todo 
 
 Qué garantiza hoy la prueba `src/richtext-commonmark.test.ts`: con un intérprete CommonMark puro (`micromark`, solo dependencia de pruebas, sin extensiones, sin HTML en crudo y sin protocolos peligrosos), todo texto que `richText` acepta, de un corpus literal, de los datos de prueba y de más de 20 000 textos generados con semilla fija, produce solo enlaces `href` internos que `markdownLinkTargets` ya validó, ninguna imagen ni `src`, y ninguna etiqueta que no sea de Markdown. El validador puede ser más estricto que el intérprete (por ejemplo, ante un corchete escapado o un código en línea), nunca más laxo.
 
-Sigue siendo requisito del bloque 3, que dibuja el texto:
+Lo cumple `@novusitios/render` (`paquetes/render/src/richtext/RichText.tsx`), que dibuja el texto con `mdast-util-from-markdown` sin extensiones ni opciones (CommonMark puro, sin GFM ni HTML en crudo) y un traductor con lista blanca que produce elementos de React, sin inyectar HTML en cadena:
 
-- Usar un intérprete conforme a CommonMark. La garantía de arriba vale solo para CommonMark.
-- NO activar GFM (autoenlaces de `www.` o de direcciones sueltas, tablas, etc.) ni el HTML en crudo: un correo o una dirección escritos como texto simple no deben convertirse en enlace.
-- Mantener la prueba contra el intérprete que se use en el render, no solo contra `micromark`.
+- Un `link` solo produce enlace si su destino cumple `RICH_LINK_TARGET_REGEX`, y su único atributo es `href`; si no, queda el texto.
+- `html`, `image`, referencias, definiciones y cualquier nodo desconocido se dibujan como texto plano escapado, nunca como una etiqueta.
+- Las direcciones y los correos escritos como texto simple no se convierten en enlace.
+
+La prueba `paquetes/render/src/richtext/richtext-render.test.tsx` repite, contra ese intérprete y con el mismo corpus (`src/fixtures/richtext-corpus.ts`), la comprobación de arriba: todo texto que `richText` acepta produce solo `href` internos ya validados, ninguna imagen ni atributo extra y ninguna etiqueta fuera de la lista. Quien use otro intérprete para dibujar este texto debe mantener esa prueba contra el intérprete que use.
 
 ## Nota de construcción de la imagen
 
