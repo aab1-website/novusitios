@@ -8,7 +8,6 @@ import { crearMemoriaPuntero } from "@/lib/exp/puntero-cache";
  * (lo que va antes de «---» en el host) decide el tenant ficticio.
  */
 const TENANTS: Record<string, string> = { "cliente-a": "demo-a", "cliente-b": "demo-b" };
-const RUTA = /^\/(v1|v2|v3|v4|v5)\/$/;
 
 const ttl = Number(process.env.EXP_PUNTERO_TTL_MS ?? "5000");
 const memoria = crearMemoriaPuntero(leerPuntero, Number.isFinite(ttl) ? ttl : 5000);
@@ -22,47 +21,56 @@ function noEncontrado(): NextResponse {
   return new NextResponse("No encontrado", { status: 404 });
 }
 
+// Rutas internas que un cliente nunca debe pedir directamente (producción y diagnóstico).
+const INTERNAS = /^\/(_t|sitio-interno|exp-param-[^/]*|exp-estatica|_exp-f)(\/|$)/;
+// Variantes públicas y su destino interno.
+const DESTINOS: Record<string, (tenant: string, revision: string) => string> = {
+  v1: (t, r) => `/_t/${t}/${r}/v1/`,
+  v2: (t, r) => `/_t/${t}/${r}/v2/`,
+  v3: (t, r) => `/_t/${t}/${r}/v3/`,
+  v4: (t, r) => `/_t/${t}/${r}/v4/`,
+  v5: (t, r) => `/_t/${t}/${r}/v5/`,
+  v6: () => "/exp-estatica/",
+  v7: () => "/exp-estatica/",
+  v8: (t, r) => `/sitio-interno/${t}/${r}/`,
+};
+
+// Decodifica hasta que el valor deje de cambiar (cubre %73 y doble codificación) y pasa a minúsculas.
+function normalizar(ruta: string): string | null {
+  let actual = ruta;
+  for (let i = 0; i < 4; i++) {
+    let siguiente: string;
+    try {
+      siguiente = decodeURIComponent(actual);
+    } catch {
+      return null;
+    }
+    if (siguiente === actual) return actual.toLowerCase();
+    actual = siguiente;
+  }
+  return null;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  let decodificada: string;
-  try {
-    decodificada = decodeURIComponent(pathname).toLowerCase();
-  } catch {
+  // Diagnóstico explícito: sin proxy. Sin la variable, el bloqueo siguiente siempre aplica.
+  if (process.env.EXP_DIAG_SIN_PROXY === "1") return NextResponse.next();
+
+  const normalizada = normalizar(pathname);
+  if (normalizada === null) return noEncontrado();
+
+  if (INTERNAS.test(normalizada)) {
+    // Solo la segunda pasada de una reescritura propia, con la marca secreta, entra a una ruta interna.
+    if (request.headers.get(CABECERA_MARCA) === MARCA) return NextResponse.next();
     return noEncontrado();
   }
-  // Diagnóstico (rama de experimento): sin proxy, o rutas estáticas sin reescritura.
-  if (process.env.EXP_DIAG_SIN_PROXY === "1") return NextResponse.next();
-  if (pathname === "/exp-estatica/") return NextResponse.next();
-  if ((pathname.startsWith("/exp-param-") || pathname.startsWith("/_exp-f/"))) return NextResponse.next();
-  if (pathname === "/v6/" || pathname === "/v7/") {
-    const base = request.nextUrl.clone();
-    base.pathname = "/exp-estatica/";
-    if (pathname === "/v6/") {
-      const cab = new Headers(request.headers);
-      cab.set("x-exp-diag", "1");
-      return NextResponse.rewrite(base, { request: { headers: cab } });
-    }
-    return NextResponse.rewrite(base);
-  }
-  if (pathname === "/v8/") {
-    const t = TENANTS[(request.headers.get("host") ?? "").split("---")[0] ?? ""];
-    const l = t ? await memoria(t) : null;
-    if (!t || !l?.revision) return noEncontrado();
-    const d = request.nextUrl.clone();
-    d.pathname = `/exp-param-d/${t}/${l.revision}/`;
-    return NextResponse.rewrite(d);
-  }
-  const marcaEntrante = request.headers.get(CABECERA_MARCA);
-  if (marcaEntrante === MARCA && decodificada.startsWith("/_t/")) return NextResponse.next();
-  if (decodificada === "/_t" || decodificada.startsWith("/_t/")) return noEncontrado();
 
   const host = request.headers.get("host") ?? "";
-  const etiqueta = host.split("---")[0] ?? "";
-  const tenant = host.includes("---") ? TENANTS[etiqueta] : undefined;
+  const tenant = host.includes("---") ? TENANTS[host.split("---")[0] ?? ""] : undefined;
   if (!tenant) return noEncontrado();
 
-  const coincidencia = RUTA.exec(pathname);
+  const coincidencia = /^\/(v[1-8])\/$/.exec(pathname);
   if (!coincidencia) return noEncontrado();
   const variante = coincidencia[1];
 
@@ -70,8 +78,8 @@ export async function proxy(request: NextRequest) {
   if (!lectura.revision) return new NextResponse("Sin revisión publicada", { status: 503 });
 
   const destino = request.nextUrl.clone();
-  destino.pathname = `/_t/${tenant}/${lectura.revision}/${variante}/`;
-  // Se descarta siempre la cabecera entrante y se fija la marca propia para la segunda pasada.
+  destino.pathname = DESTINOS[variante](tenant, lectura.revision);
+  // La cabecera entrante se sustituye siempre por la marca propia, para la segunda pasada.
   const cabecerasInternas = new Headers(request.headers);
   cabecerasInternas.set(CABECERA_MARCA, MARCA);
   const respuesta = NextResponse.rewrite(destino, { request: { headers: cabecerasInternas } });

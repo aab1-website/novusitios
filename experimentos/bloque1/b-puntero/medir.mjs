@@ -20,7 +20,7 @@ const REPETICIONES = Number(process.env.EXP_REPETICIONES ?? 20);
 const BASE = "exp-publicacion";
 const TENANT = "demo-a";
 const host = new URL(URL_BASE).host;
-const url = `${URL_BASE.replace(/\/$/, "")}/v1/`;
+const url = `${URL_BASE.replace(/\/$/, "")}/v8/`;
 const esperar = (ms) => new Promise((f) => setTimeout(f, ms));
 
 async function fijar(tenant, revision) {

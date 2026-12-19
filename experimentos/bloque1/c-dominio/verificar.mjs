@@ -15,7 +15,7 @@ const destinos = {
   base: { url: process.env.EXP_URL_BASE, host: process.env.EXP_HOST_BASE, tenant: null, hash: null },
 };
 const idToken = process.env.EXP_ID_TOKEN;
-const variantes = ["v1", "v2", "v3", "v4", "v5"];
+const variantes = ["v8", "v1", "v2", "v3", "v4", "v5"];
 const esperar = (ms) => new Promise((f) => setTimeout(f, ms));
 
 // Se usa node:http(s) porque fetch (undici) ignora la cabecera Host fijada a mano.
@@ -91,10 +91,18 @@ for (const [nombre, d] of Object.entries(destinos)) {
     `/%5Ft/demo-a/${hashPrueba}/v1/`,
     `/%5ft/demo-a/${hashPrueba}/v1/`,
     `/_t/demo-a/${hashPrueba}/v1`,
+    `/sitio-interno/demo-a/${hashPrueba}/`,
+    `/%73itio-interno/demo-a/${hashPrueba}/`,
+    `/Sitio-Interno/demo-a/${hashPrueba}/`,
+    `/%2573itio-interno/demo-a/${hashPrueba}/`,
+    "/exp-estatica/",
   ];
   if (nombre === "base") rutas.push("/v1/");
   salida.c4[nombre] = {};
-  for (const r of rutas) salida.c4[nombre][r] = (await pedir(d, r)).http;
+  for (const r of rutas) {
+    salida.c4[nombre][r] = (await pedir(d, r)).http;
+    salida.c4[nombre][`${r} [x-exp-marca inventada]`] = (await pedir(d, r, { "x-exp-marca": "inventada" })).http;
+  }
   // C5: solicitud RSC sobre v1
   if (nombre === "a") {
     const rsc = await pedir(d, "/v1/", { RSC: "1" });
@@ -112,7 +120,7 @@ salida.respuestas = {
   c3_sin_swr: Object.fromEntries(todos.map(([v, r]) => [v, r.cacheControl.every((cc) => !swr(cc))])),
   c4_dominios: Object.values(salida.c3).length > 0 && Object.values(salida.c3).every(Boolean),
   c4_404: Object.entries(salida.c4).every(([, rutas]) =>
-    Object.entries(rutas).every(([r, http]) => (r.endsWith("/v1") && r.startsWith("/_t") ? true : http === 404)),
+    Object.entries(rutas).every(([r, http]) => (/^\/_t\/[^[]*\/v1(?: \[|$)/.test(r) && !r.includes("/v1/") ? [308, 404].includes(http) : http === 404)),
   ),
 };
 mkdirSync(join(aqui, "..", "resultados"), { recursive: true });
