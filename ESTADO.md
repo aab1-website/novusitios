@@ -81,6 +81,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: esperar al `proxy` del bloque 4 | Media | Bloque 4 |
 | El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Bloque 4 |
 | La cabecera no marca el enlace activo (`aria-current`) | Baja | Bloque 4 |
+| Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Bloque 4 |
+| Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Bloque 4 |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
 | El menú móvil no tiene prueba de interacción | Baja | PR F del bloque 3 |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
