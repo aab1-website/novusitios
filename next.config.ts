@@ -26,8 +26,11 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   cacheComponents: true,
+  cacheLife: { exp30: { stale: 30, revalidate: 30, expire: 300 } },
   async headers() {
     return [
+      { source: "/v3", headers: [{ key: "Cache-Control", value: "public, s-maxage=30" }] },
+      { source: "/v3/", headers: [{ key: "Cache-Control", value: "public, s-maxage=30" }] },
       {
         source: "/:path*",
         headers: [
