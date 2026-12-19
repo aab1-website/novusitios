@@ -29,8 +29,9 @@ function count(html: string, needle: string): number {
 
 /** Devuelve el motivo del fallo del HTML dibujado para un texto aceptado, o null si cumple. */
 function violation(text: string, html: string): string | null {
-  if (/<img|src=|\bon\w+=|style=|<script|<iframe|<style/i.test(html)) return "imagen, script, estilo o manejador";
   for (const m of html.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)((?:\s[^>]*)?)>/g)) {
+    // Solo las etiquetas reales: el texto escapado (`&lt;img src=x&gt;`) es inofensivo.
+    if (/^<(?:img|script|iframe|style)|\s(?:src|style|on\w+)=/i.test(m[0])) return "imagen, script, estilo o manejador";
     const tag = (m[1] ?? "").toLowerCase();
     if (!ALLOWED_TAGS.has(tag)) return `etiqueta fuera de la lista: ${tag}`;
     const allowed = ALLOWED_ATTRIBUTES[tag] ?? [];
@@ -247,4 +248,23 @@ describe("RichText: el marcador del plazo nunca queda visible", () => {
     }
     expect(accepted).toBeGreaterThan(9689);
   }, 60_000);
+});
+
+describe("RichText: la rama de nodos desconocidos no produce etiquetas", () => {
+  const rejected = [
+    "<script>x</script>",
+    "![a](/x/)",
+    "[llamar][r]\n\n[r]: /nosotros/",
+    "<img src=x onerror=alert(1)>",
+    '<a href="javascript:alert(1)">x</a>',
+  ];
+
+  it("las entradas rechazadas por el esquema también cumplen etiquetas y atributos", () => {
+    for (const text of rejected) {
+      expect(schema.safeParse(text).success, JSON.stringify(text)).toBe(false);
+      for (const legal of [PENDING, WITH_NUMBER]) {
+        expect(violation(text, render(text, legal)), JSON.stringify(text)).toBeNull();
+      }
+    }
+  });
 });
