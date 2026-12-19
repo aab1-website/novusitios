@@ -43,8 +43,8 @@ Decisiones tomadas:
 
 Plan en siete PR.
 
-- [ ] PR A: variables del tema y estilos base (en revisión, PR 14).
-- [ ] PR B: pendiente.
+- [x] PR A: variables del tema y estilos base (PR 14, fusionado).
+- [ ] PR B: texto con formato y plazo de devolución (en revisión, PR 15). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
 - [ ] PR C: pendiente.
 - [ ] PR D: pendiente.
 - [ ] PR E: pendiente.
@@ -78,5 +78,4 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Cuatro dependencias indirectas quedaron en la versión anterior por tener menos de 7 días publicada la nueva (`enhanced-resolve` 5.27.2, `tldts` y `tldts-core` 7.6.7, `whatwg-url` 17.3.1): una re-resolución del lockfile las subirá; se resuelve al activar `minimumReleaseAge` con sus exclusiones | Baja | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
-| Bloque 3: el intérprete de Markdown del texto con formato no debe activar autoenlaces (GFM) ni HTML en crudo, y debe haber una prueba de ello | Alta | Antes de cerrar el bloque 3 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |

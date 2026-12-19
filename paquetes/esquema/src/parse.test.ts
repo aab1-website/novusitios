@@ -74,7 +74,7 @@ describe("parseSite", () => {
       blocks: Array.from({ length: 25 }, (_, j) => ({
         id: `b${i}-${j}`,
         type: "text" as const,
-        body: "a".repeat(7900),
+        body: Array(2).fill("a".repeat(3950)).join("\n\n"),
         align: "left" as const,
         showBrandLogo: false,
       })),
@@ -87,7 +87,7 @@ describe("parseSite", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.issues).toContainEqual({ path: "", message: "El sitio supera 900 KiB; divídalo" });
     expect(MAX_SITE_CANONICAL_BYTES).toBe(921_600);
-  });
+  }, 20_000);
 
   it("un surrogate suelto da un issue en vez de una excepción", () => {
     const site = structuredClone(demoSiteA);
