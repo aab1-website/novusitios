@@ -31,6 +31,28 @@ export async function proxy(request: NextRequest) {
   } catch {
     return noEncontrado();
   }
+  // Diagnóstico (rama de experimento): sin proxy, o rutas estáticas sin reescritura.
+  if (process.env.EXP_DIAG_SIN_PROXY === "1") return NextResponse.next();
+  if (pathname === "/exp-estatica/") return NextResponse.next();
+  if ((pathname.startsWith("/exp-param-") || pathname.startsWith("/_exp-f/"))) return NextResponse.next();
+  if (pathname === "/v6/" || pathname === "/v7/") {
+    const base = request.nextUrl.clone();
+    base.pathname = "/exp-estatica/";
+    if (pathname === "/v6/") {
+      const cab = new Headers(request.headers);
+      cab.set("x-exp-diag", "1");
+      return NextResponse.rewrite(base, { request: { headers: cab } });
+    }
+    return NextResponse.rewrite(base);
+  }
+  if (pathname === "/v8/") {
+    const t = TENANTS[(request.headers.get("host") ?? "").split("---")[0] ?? ""];
+    const l = t ? await memoria(t) : null;
+    if (!t || !l?.revision) return noEncontrado();
+    const d = request.nextUrl.clone();
+    d.pathname = `/exp-param-d/${t}/${l.revision}/`;
+    return NextResponse.rewrite(d);
+  }
   const marcaEntrante = request.headers.get(CABECERA_MARCA);
   if (marcaEntrante === MARCA && decodificada.startsWith("/_t/")) return NextResponse.next();
   if (decodificada === "/_t" || decodificada.startsWith("/_t/")) return noEncontrado();
