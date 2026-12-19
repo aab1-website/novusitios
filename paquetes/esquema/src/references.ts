@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { LINK_TYPES } from "./links.ts";
 import { toJsonPointer } from "./pointer.ts";
 import type { SchemaIssue } from "./parse.ts";
-import { markdownLinkTargets } from "./primitives.ts";
+import { RESERVED_ANCHORS, markdownLinkTargets } from "./primitives.ts";
 import {
   LINKABLE_SYSTEM_ROUTES,
   SYSTEM_ROUTE_KEYS,
@@ -198,6 +198,7 @@ export function validateSiteReferences(site: SiteData): SchemaIssue[] {
     const seen = new Set<string>();
     anchors.forEach((a, j) => {
       if (a === undefined) return;
+      if (RESERVED_ANCHORS.includes(a)) add(["pages", i, "blocks", j, "anchor"], "El ancla está reservada por la página y no se puede usar en un bloque");
       if (seen.has(a)) add(["pages", i, "blocks", j, "anchor"], "El ancla está repetida en la página");
       seen.add(a);
     });

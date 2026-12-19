@@ -18,6 +18,9 @@ const SOCIAL_URL: Readonly<Record<Extract<Link, { type: "social" }>["network"], 
   tiktok: (user: string) => `https://www.tiktok.com/@${user}`,
 });
 
+/** Destino inerte («sin enlace»): `SiteLink` no lo enlaza y dibuja solo un `<span>` con el contenido. */
+export const INERT_LINK: ResolvedLink = Object.freeze({ href: "", external: false });
+
 /** Destino de un enlace del esquema. Los datos ya validados por el esquema no admiten otros caracteres. */
 export function linkHref(link: Link): ResolvedLink {
   switch (link.type) {
@@ -29,7 +32,16 @@ export function linkHref(link: Link): ResolvedLink {
       return { href: `tel:+${link.number}`, external: true };
     case "email":
       return { href: `mailto:${link.address}`, external: true };
-    case "social":
-      return { href: SOCIAL_URL[link.network](link.user), external: true };
+    case "social": {
+      // Una red desconocida (dato que se saltó el esquema) no produce enlace.
+      const build = Object.prototype.hasOwnProperty.call(SOCIAL_URL, link.network) ? SOCIAL_URL[link.network] : undefined;
+      return build === undefined ? INERT_LINK : { href: build(link.user), external: true };
+    }
+    default: {
+      // Un tipo desconocido (dato que se saltó el esquema) no produce enlace ni lanza.
+      const unknownLink: never = link;
+      void unknownLink;
+      return INERT_LINK;
+    }
   }
 }

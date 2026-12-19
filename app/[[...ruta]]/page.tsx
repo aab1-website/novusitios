@@ -18,14 +18,14 @@ export async function generateMetadata({ params }: PageProps<"/[[...ruta]]">): P
 
 export default async function Page({ params }: PageProps<"/[[...ruta]]">) {
   const { site, catalog, media, env, resolution } = await resolveRequest(params);
-  const ctx = { site, media, env, currentPath: "" };
+  // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
   // PLAN: decidido el 2026-12-19, una dirección inexistente responde 200 con `noindex` (lo da `pageMetadata`) y se dibuja
   // aquí, completa y dentro del diseño del sitio, porque `notFound()` en la página deja un cuerpo vacío que solo se pinta en
   // el cliente. Al llegar el `proxy` del bloque 4 se vuelve a `notFound()` con 404 real.
   if (resolution.kind === "notFound") return <NotFoundContent ctx={ctx} />;
-  // Se cargan los datos de la página aunque este PR solo dibuje bloques vacíos: fija el contrato con el PR D.
-  await loadPageData(site, resolution, catalog);
-  if (resolution.kind === "page") return <BlockRenderer blocks={resolution.page.blocks} />;
+  const data = await loadPageData(site, resolution, catalog);
+  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} />;
   // PLAN: dibujo provisional; el PR E dibuja las vistas de tienda.
   const title = systemPageTitle(ctx, resolution.key);
   if (title === null) return <NotFoundContent ctx={ctx} />; // inalcanzable: `resolveRenderable` ya lo descarta

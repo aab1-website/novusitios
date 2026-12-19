@@ -1,7 +1,8 @@
-import type { Site } from "@novusitios/esquema";
+import { RESERVED_ANCHORS, type Site } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import type { CatalogCategory } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
 import { nullMediaResolver, type MediaResolver } from "../media.tsx";
@@ -55,6 +56,20 @@ describe("Header", () => {
     expect(none).not.toContain("aria-current");
   });
 
+  it("un enlace inerte (sin destino) nunca se marca como página activa", () => {
+    // Un tipo de enlace desconocido (dato que se saltó el esquema) se resuelve al destino inerte.
+    const inertItem = { id: "nav-inert", label: "Sin enlace", link: { type: "bogus" }, children: [] } as unknown as Site["navigation"][number];
+    const site: Site = { ...demoSiteA, navigation: [...demoSiteA.navigation, inertItem] };
+    const html = renderToStaticMarkup(<Header ctx={ctxFor(site, "/nosotros/")} categories={[]} />);
+    expect(html).toContain("Sin enlace");
+    expect(html.split('aria-current="page"').length - 1).toBe(1);
+    // El destino inerte se dibuja como `<span>`, que no lleva `aria-current` pero sí el subrayado de la página activa.
+    const end = html.indexOf(">Sin enlace<");
+    expect(end).toBeGreaterThan(-1);
+    const inertSpan = html.slice(html.lastIndexOf("<span", end), end + 1);
+    expect(inertSpan).not.toContain("underline");
+  });
+
   it("con archivos de logotipo dibuja el claro y el oscuro", () => {
     const site: Site = { ...demoSiteA, brand: { ...demoSiteA.brand, logoOnDark: demoSiteA.brand.logoOnLight } };
     const html = renderToStaticMarkup(<Header ctx={ctxFor(site, "", fileMedia)} categories={[]} />);
@@ -71,6 +86,11 @@ describe("Footer", () => {
     for (const location of demoSiteA.locations) expect(html).toContain(location.name);
     expect(html).toContain('href="mailto:hola@demo-a.example"');
     expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("el pie muestra los teléfonos de cada ubicación", () => {
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
+    expect(html).toContain('href="tel:+59122000001"');
   });
 
   it("sin `showLocations` no dibuja ubicaciones", () => {
@@ -106,5 +126,17 @@ describe("Breadcrumbs, SkipLink y HeaderSpacer", () => {
 
   it("el espaciador es decorativo", () => {
     expect(renderToStaticMarkup(<HeaderSpacer />)).toContain('aria-hidden="true"');
+  });
+});
+
+describe("armazón: anclas reservadas", () => {
+  /** Los `id` fijos que escribe el armazón en su código (literales `id="..."`). */
+  const fixedIds = (file: string): string[] => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/\bid="([^"]+)"/g)].map((m) => m[1] ?? "");
+
+  it("todo `id` fijo de `app/layout.tsx` y de `HeaderClient.tsx` está en RESERVED_ANCHORS, y cada reservada se usa", () => {
+    const ids = [...fixedIds("../../../../app/layout.tsx"), ...fixedIds("./HeaderClient.tsx")];
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(RESERVED_ANCHORS, id).toContain(id);
+    for (const reserved of RESERVED_ANCHORS) expect(ids, reserved).toContain(reserved);
   });
 });
