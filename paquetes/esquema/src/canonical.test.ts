@@ -134,3 +134,53 @@ describe("propiedades", () => {
     expect(out).not.toMatch(/\s/);
   });
 });
+
+describe("regresiones", () => {
+  it("conserva una clave __proto__ propia venida de JSON.parse", () => {
+    const input: unknown = JSON.parse('{"__proto__":{"x":1},"a":1}');
+    expect(canonicalJson(input)).toBe('{"__proto__":{"x":1},"a":1}');
+  });
+
+  it("rechaza Infinity como número no entero", () => {
+    expect(catchError(() => canonicalJson({ a: Infinity })).code).toBe("NON_INTEGER_NUMBER");
+  });
+
+  it("rechaza -(2**53) como entero inseguro", () => {
+    expect(catchError(() => canonicalJson({ a: -(2 ** 53) })).code).toBe("UNSAFE_INTEGER");
+  });
+
+  it("ordena las claves numéricas como texto (unidades de código UTF-16)", () => {
+    expect(canonicalJson({ "10": 1, "9": 1, "1": 1, a: 1 })).toBe('{"1":1,"10":1,"9":1,"a":1}');
+  });
+
+  it("rechaza 65 objetos anidados con TOO_DEEP", () => {
+    let value: unknown = {};
+    for (let i = 1; i < 65; i += 1) value = { a: value };
+    expect(catchError(() => canonicalJson(value)).code).toBe("TOO_DEEP");
+  });
+
+  it("corta un ciclo de objetos con TOO_DEEP", () => {
+    const a: Record<string, unknown> = {};
+    a.self = a;
+    expect(catchError(() => canonicalJson(a)).code).toBe("TOO_DEEP");
+  });
+
+  it("corta un ciclo de arreglos con TOO_DEEP", () => {
+    const a: unknown[] = [];
+    a.push(a);
+    expect(catchError(() => canonicalJson(a)).code).toBe("TOO_DEEP");
+  });
+
+  it("rechaza un sustituto suelto en una clave", () => {
+    const error = catchError(() => canonicalJson({ "\uD800": 1 }));
+    expect(error.code).toBe("LONE_SURROGATE");
+  });
+
+  it("rechaza instancias de clase y objetos con prototipo propio", () => {
+    class Point {
+      x = 1;
+    }
+    expect(catchError(() => canonicalJson(new Point())).code).toBe("UNSUPPORTED_TYPE");
+    expect(catchError(() => canonicalJson(Object.create({}))).code).toBe("UNSUPPORTED_TYPE");
+  });
+});
