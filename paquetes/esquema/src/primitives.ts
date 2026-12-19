@@ -66,10 +66,10 @@ export function richText(max: number): z.ZodString {
     .refine((s) => s === s.trim(), { message: MSG_TRIM })
     .refine((s) => !hasControlChars(s, true), { message: "Sin caracteres de control (solo se admite el salto de línea)" })
     .refine((s) => s === s.normalize("NFC"), { message: MSG_NFC })
-    .refine((s) => !/<[A-Za-z!/?]/.test(s), { message: "No se admite HTML" })
+    .refine((s) => !/<\S/.test(s), { message: "No se admite HTML ni un «<» pegado a otro texto; escriba un espacio después de «<»" })
     .refine((s) => !s.includes("!["), { message: "No se admiten imágenes dentro del texto" })
     .refine((s) => !/https?:\/\/|www\./i.test(s), { message: "No se admiten direcciones externas" })
-    .refine((s) => !/\b(mailto|tel|sms|xmpp|javascript|data|vbscript):/i.test(s), {
+    .refine((s) => !/\b(mailto|tel|sms|xmpp|javascript|data|vbscript):(?!\s|$)/i.test(s), {
       message: "No se admiten enlaces a correos, teléfonos ni esquemas externos; use los datos de contacto",
     })
     .refine((s) => !/[[\]]/.test(s.replace(new RegExp(INLINE_LINK_SOURCE, "g"), "")), {

@@ -85,6 +85,24 @@ describe("richText", () => {
     ];
     for (const t of bad) expect(ok(s, t), t).toBe(false);
   });
+  it("rechaza todo «<» pegado a texto, incluidos los autoenlaces", () => {
+    const bad = [
+      "<1x@malo.example>",
+      "<+59170000009@malo.example>",
+      "<_x@malo.example>",
+      "<.x@malo.example>",
+      "<a@malo.example>",
+      "<https://malo.example>",
+      "<script>",
+      "<!-- x -->",
+      "tel:59170000009",
+      "MAILTO:a@b.example",
+    ];
+    for (const t of bad) expect(ok(s, t), t).toBe(false);
+  });
+  it("acepta etiquetas con dos puntos seguidas de espacio y un «<» aislado", () => {
+    for (const t of ["Tel: 70000001", "SMS: 70000001", "Data: 2026", "Precio < 100 Bs", "a < b"]) expect(ok(s, t), t).toBe(true);
+  });
   it("acepta varios enlaces, el marcador y correos como texto simple", () => {
     expect(ok(s, "dos [a](/x/) y [b](/y/z/)")).toBe(true);
     expect(ok(s, "plazo {{returnWindow}}")).toBe(true);
