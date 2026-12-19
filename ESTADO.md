@@ -85,5 +85,6 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Bloque 4 |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
 | El menú móvil no tiene prueba de interacción | Baja | PR F del bloque 3 |
+| Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR G del bloque 3 (comparación visual) |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |

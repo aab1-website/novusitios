@@ -8,8 +8,9 @@ import { HeaderClient, type HeaderNavItem } from "./HeaderClient.tsx";
 
 export type HeaderProps = { ctx: RenderContext; categories: readonly CatalogCategory[] };
 
-/** El enlace activo se calcula en el servidor con la dirección recibida; «/» solo coincide consigo misma. */
+/** El enlace activo se calcula en el servidor con la dirección recibida; «/» solo coincide consigo misma y un destino inerte («») nunca es activo. */
 function isActive(href: string, currentPath: string): boolean {
+  if (href === "") return false;
   return href === "/" ? currentPath === "/" : currentPath.startsWith(href);
 }
 

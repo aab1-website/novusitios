@@ -56,6 +56,20 @@ describe("Header", () => {
     expect(none).not.toContain("aria-current");
   });
 
+  it("un enlace inerte (sin destino) nunca se marca como página activa", () => {
+    // Un tipo de enlace desconocido (dato que se saltó el esquema) se resuelve al destino inerte.
+    const inertItem = { id: "nav-inert", label: "Sin enlace", link: { type: "bogus" }, children: [] } as unknown as Site["navigation"][number];
+    const site: Site = { ...demoSiteA, navigation: [...demoSiteA.navigation, inertItem] };
+    const html = renderToStaticMarkup(<Header ctx={ctxFor(site, "/nosotros/")} categories={[]} />);
+    expect(html).toContain("Sin enlace");
+    expect(html.split('aria-current="page"').length - 1).toBe(1);
+    // El destino inerte se dibuja como `<span>`, que no lleva `aria-current` pero sí el subrayado de la página activa.
+    const end = html.indexOf(">Sin enlace<");
+    expect(end).toBeGreaterThan(-1);
+    const inertSpan = html.slice(html.lastIndexOf("<span", end), end + 1);
+    expect(inertSpan).not.toContain("underline");
+  });
+
   it("con archivos de logotipo dibuja el claro y el oscuro", () => {
     const site: Site = { ...demoSiteA, brand: { ...demoSiteA.brand, logoOnDark: demoSiteA.brand.logoOnLight } };
     const html = renderToStaticMarkup(<Header ctx={ctxFor(site, "", fileMedia)} categories={[]} />);
