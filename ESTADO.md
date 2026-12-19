@@ -44,7 +44,7 @@ Decisiones tomadas:
 Plan en siete PR.
 
 - [ ] PR A: variables del tema y estilos base (en revisión, PR 14).
-- [x] PR B: texto con formato y plazo de devolución (implementado, pendiente de fusión). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
+- [ ] PR B: texto con formato y plazo de devolución (en revisión). Cierra el pendiente del intérprete de Markdown (sin GFM ni HTML en crudo, con prueba): «PR B del bloque 3».
 - [ ] PR C: pendiente.
 - [ ] PR D: pendiente.
 - [ ] PR E: pendiente.
