@@ -4,9 +4,12 @@ import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { demoCatalogA, demoCatalogB } from "../fixtures/index.ts";
-import { emptyPageData, loadPageData, type PageData } from "../catalog.ts";
+import { emptyCatalog, emptyPageData, loadPageData, type CatalogCategory, type CatalogProduct, type CatalogReader, type PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
 import { nullMediaResolver } from "../media.tsx";
+import { resolveRenderable, settleResolution } from "../resolve.ts";
+import { SystemView } from "../system/SystemView.tsx";
+import { NotFoundContent } from "../system/NotFoundContent.tsx";
 import { BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
@@ -134,4 +137,55 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
     expect(() => expectValidSequence(headingLevels("<h1>a</h1><h3>b</h3>"), "x")).toThrow();
     expect(() => expectValidSequence(headingLevels("<h3>b</h3><h1>a</h1>"), "x")).toThrow();
   });
+});
+
+/** Catálogo propio de la prueba: una categoría con productos, otra existente sin productos y un producto sin categoría. */
+const category = (slug: string): CatalogCategory => ({ slug, name: `Categoría ${slug}`, parentSlug: null, description: null, image: null });
+const product = (slug: string, categorySlugs: string[]): CatalogProduct => ({ slug, name: `Producto ${slug}`, sku: slug.toUpperCase(), priceLabel: "Bs 1,00", inStock: true, categorySlugs, images: [] });
+const PRODUCTS = [product("uno", ["llena"]), product("dos", ["llena"]), product("tres", ["llena"]), product("huerfano", [])];
+const SAMPLE: CatalogReader = {
+  rootCategories: async () => [category("llena"), category("vacia")],
+  categoryBySlug: async (slug) => (slug === "llena" || slug === "vacia" ? category(slug) : null),
+  productsByCategory: async (slug) => PRODUCTS.filter((p) => p.categorySlugs.includes(slug)),
+  productBySlug: async (slug) => PRODUCTS.find((p) => p.slug === slug) ?? null,
+  productsBySkus: async () => [],
+  search: async (q) => PRODUCTS.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())),
+};
+
+/** Dibuja la ruta como la página: resolver, cargar, confirmar y dibujar; devuelve los niveles de título y lo que se dibujó. */
+async function drawSystem(site: Site, path: string, catalog: CatalogReader, q?: string): Promise<{ levels: number[]; kind: string }> {
+  const requested = resolveRenderable(site, path);
+  const data = await loadPageData(site, requested, catalog, q);
+  const resolution = settleResolution(requested, data);
+  const ctx = ctxFor(site);
+  if (resolution.kind === "system") return { levels: headingLevels(renderToStaticMarkup(<SystemView ctx={ctx} routeKey={resolution.key} data={data} />)), kind: data.view.kind };
+  return { levels: headingLevels(renderToStaticMarkup(<NotFoundContent ctx={ctx} />)), kind: resolution.kind };
+}
+
+describe("jerarquía de títulos de las vistas de tienda", () => {
+  for (const [name, site] of [["A", demoSiteA], ["B", demoSiteB]] as const) {
+    const routes = site.routes;
+    const cases: [string, string, CatalogReader, string | undefined, string][] = [
+      ["tienda con catálogo", routes.shop, SAMPLE, undefined, "shop"],
+      ["tienda con catálogo vacío", routes.shop, emptyCatalog, undefined, "shop"],
+      ["categoría con productos", `${routes.productCategoryPrefix}llena/`, SAMPLE, undefined, "category"],
+      ["categoría existente sin productos", `${routes.productCategoryPrefix}vacia/`, SAMPLE, undefined, "category"],
+      ["producto con relacionados", `${routes.productPrefix}uno/`, SAMPLE, undefined, "product"],
+      ["producto sin categoría", `${routes.productPrefix}huerfano/`, SAMPLE, undefined, "product"],
+      ["búsqueda con resultados", routes.search, SAMPLE, "producto", "search"],
+      ["búsqueda sin resultados", routes.search, SAMPLE, "zzz", "search"],
+      ["búsqueda sin q", routes.search, SAMPLE, undefined, "search"],
+      ["carrito", routes.cart, SAMPLE, undefined, "none"],
+      ["pago", routes.checkout, SAMPLE, undefined, "none"],
+      ["no encontrado", "/no-existe-nada/", SAMPLE, undefined, "notFound"],
+      ["producto inexistente (no encontrado)", `${routes.productPrefix}no-existe/`, SAMPLE, undefined, "notFound"],
+    ];
+    for (const [label, path, catalog, q, kind] of cases) {
+      it(`${name}: ${label}`, async () => {
+        const drawn = await drawSystem(site, path, catalog, q);
+        expect(drawn.kind).toBe(kind);
+        expectValidSequence(drawn.levels, `${name} ${label}`);
+      });
+    }
+  }
 });
