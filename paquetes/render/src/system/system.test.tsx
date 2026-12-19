@@ -7,7 +7,6 @@ import { nullMediaResolver } from "../media.tsx";
 import { ErrorContent } from "./ErrorContent.tsx";
 import { ErrorTextsProvider } from "./ErrorTextsProvider.tsx";
 import { NotFoundContent } from "./NotFoundContent.tsx";
-import { SystemPlaceholder, systemPageTitle } from "./SystemPlaceholder.tsx";
 
 const ctxFor = (site: Site): RenderContext => ({ site, media: nullMediaResolver, env: "staging", currentPath: "" });
 
@@ -47,19 +46,5 @@ describe("ErrorContent", () => {
   it("sin proveedor muestra los textos genéricos de la plataforma", () => {
     const html = renderToStaticMarkup(<ErrorContent retry={() => undefined} />);
     expect(html).toContain("No pudimos cargar esta página");
-  });
-});
-
-describe("SystemPlaceholder", () => {
-  it("el título sale de `systemPages` y las rutas con identificador no se dibujan aún", () => {
-    const ctx = ctxFor(demoSiteB);
-    expect(systemPageTitle(ctx, "shop")).toBe(demoSiteB.systemPages.shop.title);
-    expect(systemPageTitle(ctx, "cart")).toBe(demoSiteB.systemPages.cart.title);
-    expect(systemPageTitle(ctx, "checkout")).toBe(demoSiteB.systemPages.checkout.title);
-    expect(systemPageTitle(ctx, "search")).toBe(demoSiteB.systemPages.search.title);
-    for (const key of ["productPrefix", "productCategoryPrefix", "orderPrefix"] as const) expect(systemPageTitle(ctx, key)).toBeNull();
-    const html = renderToStaticMarkup(<SystemPlaceholder title="Título" routeKey="shop" />);
-    expect(html).toContain('data-system="shop"');
-    expect(html).toContain("<h1");
   });
 });

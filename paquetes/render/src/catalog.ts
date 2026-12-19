@@ -42,29 +42,140 @@ export const emptyCatalog: CatalogReader = Object.freeze({
   search: async () => [],
 });
 
-export type PageData = { rootCategories: CatalogCategory[] };
+/** Longitud máxima del texto de búsqueda que se usa y se muestra (en caracteres). */
+export const MAX_SEARCH_QUERY_LENGTH = 80;
+
+/** Productos que se muestran como relacionados en la ficha de un producto. */
+const MAX_RELATED_PRODUCTS = 4;
+
+/** Resultados que se dibujan como máximo para una búsqueda. */
+const MAX_SEARCH_RESULTS = 48;
+
+/** Unidades UTF-16 que se examinan como máximo: un múltiplo del máximo, para no recorrer una entrada de tamaño arbitrario. */
+const SEARCH_SCAN_UNITS = MAX_SEARCH_QUERY_LENGTH * 4;
 
 /**
- * Datos asíncronos de una página, cargados antes de dibujarla (los componentes son síncronos).
- * PLAN: en este PR solo se carga `rootCategories` (cabecera y mapa del sitio); el PR E lo completa con `q` y las vistas de tienda.
+ * Texto de búsqueda a partir del valor crudo de `?q=` (no confiable): toma el primer valor, lo acota antes de recorrerlo,
+ * quita los caracteres de formato Unicode (categoría Cf: marcas de dirección, anchos cero, BOM, guion blando),
+ * reemplaza los de control por un espacio, normaliza a NFC, compacta los espacios y acota la longitud a puntos de código.
+ * Nunca se arma una dirección con él; solo se muestra escapado y se consulta.
  */
-export async function loadPageData(_site: Site, _resolution: RouteResolution, catalog: CatalogReader): Promise<PageData> {
-  return { rootCategories: await catalog.rootCategories() };
+export function normalizeSearchQuery(raw: string | readonly string[] | undefined): string {
+  const first = typeof raw === "string" ? raw : (raw?.[0] ?? "");
+  let head = first.slice(0, SEARCH_SCAN_UNITS);
+  // Un corte que deja medio par sustituto al final deja un carácter huérfano: se descarta.
+  const last = head.charCodeAt(head.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
+  let clean = "";
+  for (const ch of head.replace(/\p{Cf}/gu, "")) {
+    const code = ch.codePointAt(0) ?? 0;
+    clean += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch;
+  }
+  return Array.from(clean.normalize("NFC").replace(/\s+/g, " ").trim())
+    .slice(0, MAX_SEARCH_QUERY_LENGTH)
+    .join("")
+    .trim();
 }
 
-export type SitemapData = { categories: CatalogCategory[]; products: CatalogProduct[] };
+/** Lo que una vista de tienda necesita del catálogo, ya cargado. `missing`: el producto o la categoría no existen. */
+export type PageView =
+  | { kind: "none" }
+  | { kind: "missing" }
+  | { kind: "shop"; categories: CatalogCategory[]; products: CatalogProduct[] }
+  | { kind: "category"; category: CatalogCategory; products: CatalogProduct[] }
+  | { kind: "product"; product: CatalogProduct; category: CatalogCategory | null; related: CatalogProduct[] }
+  | { kind: "search"; query: string; results: CatalogProduct[] };
 
-/**
- * Categorías raíz y los productos de cada una, sin repetir.
- * PLAN: el puerto no tiene un listado completo; el mapa del sitio usa las categorías raíz y sus productos hasta que el bloque 4 lo defina.
- */
-export async function loadSitemapData(catalog: CatalogReader): Promise<SitemapData> {
-  const categories = (await catalog.rootCategories()).filter((c) => ROUTE_SLUG_REGEX.test(c.slug));
+export type PageData = {
+  rootCategories: CatalogCategory[];
+  /** Productos de cada bloque `featuredProducts` de la página (por id de bloque): solo los SKU encontrados, en orden. */
+  featured: ReadonlyMap<string, CatalogProduct[]>;
+  view: PageView;
+};
+
+/** Datos de una página que no depende del catálogo: un objeto nuevo en cada llamada, sin estado compartido que alguien pueda mutar. */
+export function emptyPageData(): PageData {
+  return { rootCategories: [], featured: new Map<string, CatalogProduct[]>(), view: { kind: "none" } };
+}
+
+/** Productos de las categorías raíz, sin repetir. */
+async function rootProducts(catalog: CatalogReader, categories: readonly CatalogCategory[]): Promise<CatalogProduct[]> {
   const bySlug = new Map<string, CatalogProduct>();
   for (const category of categories) {
     for (const product of await catalog.productsByCategory(category.slug)) {
       if (!bySlug.has(product.slug)) bySlug.set(product.slug, product);
     }
   }
-  return { categories, products: [...bySlug.values()] };
+  return [...bySlug.values()];
+}
+
+/** Solo los SKU pedidos que el catálogo devolvió, en el orden pedido y sin repetir. */
+function pickSkus(skus: readonly string[], found: readonly CatalogProduct[]): CatalogProduct[] {
+  const picked: CatalogProduct[] = [];
+  for (const sku of skus) {
+    const product = found.find((p) => p.sku === sku);
+    if (product !== undefined && !picked.includes(product)) picked.push(product);
+  }
+  return picked;
+}
+
+async function loadView(resolution: RouteResolution, catalog: CatalogReader, rootCategories: CatalogCategory[], q: string | readonly string[] | undefined): Promise<PageView> {
+  if (resolution.kind !== "system") return { kind: "none" };
+  switch (resolution.key) {
+    case "shop":
+      return { kind: "shop", categories: rootCategories, products: await rootProducts(catalog, rootCategories) };
+    case "productCategoryPrefix": {
+      const slug = resolution.slug;
+      const category = slug === undefined ? null : await catalog.categoryBySlug(slug);
+      return category === null ? { kind: "missing" } : { kind: "category", category, products: await catalog.productsByCategory(category.slug) };
+    }
+    case "productPrefix": {
+      const slug = resolution.slug;
+      const product = slug === undefined ? null : await catalog.productBySlug(slug);
+      if (product === null) return { kind: "missing" };
+      let category: CatalogCategory | null = null;
+      for (const categorySlug of product.categorySlugs) {
+        category = await catalog.categoryBySlug(categorySlug);
+        if (category !== null) break;
+      }
+      const siblings = category === null ? [] : await catalog.productsByCategory(category.slug);
+      return { kind: "product", product, category, related: siblings.filter((p) => p.slug !== product.slug).slice(0, MAX_RELATED_PRODUCTS) };
+    }
+    case "search": {
+      const query = normalizeSearchQuery(q);
+      return { kind: "search", query, results: query === "" ? [] : (await catalog.search(query)).slice(0, MAX_SEARCH_RESULTS) };
+    }
+    // PLAN: no existen pedidos en el bloque 3 (la confirmación se resuelve como «no encontrado» antes de llegar aquí).
+    case "orderPrefix":
+    case "cart":
+    case "checkout":
+      return { kind: "none" };
+  }
+}
+
+/**
+ * Datos asíncronos de una página, cargados antes de dibujarla (los componentes son síncronos): categorías raíz para la
+ * cabecera, los productos destacados de la página y lo que pide la vista de tienda. `q` es el valor crudo y no confiable de
+ * `?q=`; aquí se normaliza.
+ */
+export async function loadPageData(_site: Site, resolution: RouteResolution, catalog: CatalogReader, q?: string | readonly string[]): Promise<PageData> {
+  const rootCategories = await catalog.rootCategories();
+  const featured = new Map<string, CatalogProduct[]>();
+  if (resolution.kind === "page") {
+    for (const block of resolution.page.blocks) {
+      if (block.type === "featuredProducts") featured.set(block.id, pickSkus(block.skus, await catalog.productsBySkus(block.skus)));
+    }
+  }
+  return { rootCategories, featured, view: await loadView(resolution, catalog, rootCategories, q) };
+}
+
+export type SitemapData = { categories: CatalogCategory[]; products: CatalogProduct[] };
+
+/**
+ * Categorías raíz y los productos de cada una, sin repetir.
+ * PLAN: el puerto no tiene un listado completo; el mapa del sitio y la tienda usan las categorías raíz y sus productos hasta que el bloque 4 lo defina.
+ */
+export async function loadSitemapData(catalog: CatalogReader): Promise<SitemapData> {
+  const categories = (await catalog.rootCategories()).filter((c) => ROUTE_SLUG_REGEX.test(c.slug));
+  return { categories, products: await rootProducts(catalog, categories) };
 }

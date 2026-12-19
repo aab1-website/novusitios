@@ -2,15 +2,18 @@ import { BLOCK_TYPES, markdownLinkTargets, type Block, type BlockType, type Site
 import { demoSiteA, demoSiteB, fakeMediaRef } from "@novusitios/esquema/fixtures";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PageData } from "../catalog.ts";
+import { demoCatalogA } from "../fixtures/index.ts";
+import { emptyCatalog, emptyPageData, loadPageData, type PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
-import { linkHref } from "../links.ts";
+import { linkHref, systemHref } from "../links.ts";
 import { nullMediaResolver, type MediaResolver } from "../media.tsx";
 import { BLOCK_COMPONENTS, BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
 
-const DATA: PageData = { rootCategories: [] };
+// Datos de la página de A que tiene los bloques de tienda, con el catálogo ficticio (así los 17 tipos se dibujan).
+const PAGE_WITH_FEATURED = demoSiteA.pages.find((p) => p.blocks.some((b) => b.type === "featuredProducts"))!;
+const DATA: PageData = await loadPageData(demoSiteA, { kind: "page", page: PAGE_WITH_FEATURED }, demoCatalogA);
 const ctxFor = (site: Site, media: MediaResolver = nullMediaResolver, currentPath = ""): RenderContext => ({ site, media, env: "staging", currentPath });
 const fileMedia: MediaResolver = { resolve: (ref) => ({ src: `/archivos/${ref.slice(-4)}.png`, width: 200, height: 100, alt: "" }) };
 
@@ -72,9 +75,11 @@ function keyTexts(block: Block, site: Site): string[] {
       return site.legal.documents.filter((d) => d.kind === block.document).map((d) => d.title);
     case "faq":
       return [block.title, ...block.items.map((i) => i.question)].filter((t): t is string => t !== undefined);
-    case "image":
     case "categories":
+      return DATA.rootCategories.map((c) => c.name);
     case "featuredProducts":
+      return (DATA.featured.get(block.id) ?? []).flatMap((p) => [p.name, p.priceLabel]);
+    case "image":
       return [];
     default:
       return [];
@@ -113,6 +118,10 @@ function expectedHrefs(block: Block, site: Site): string[] {
       return locationPhones(site.locations.map((l) => l.id));
     case "faq":
       return block.items.flatMap((i) => markdownLinkTargets(i.answer).map(normalize));
+    case "categories":
+      return DATA.rootCategories.map((c) => normalize(systemHref(site.routes, "productCategoryPrefix", c.slug)));
+    case "featuredProducts":
+      return (DATA.featured.get(block.id) ?? []).map((p) => normalize(systemHref(site.routes, "productPrefix", p.slug)));
     case "legalDocument":
       return site.legal.documents.filter((d) => d.kind === block.document).flatMap((d) => markdownLinkTargets(d.body).map(normalize));
     default:
@@ -355,12 +364,34 @@ describe("D2: cobertura de los 17 tipos", () => {
     expect(draw([unknown], ctxFor(demoSiteA))).not.toContain("data-block");
   });
 
-  it("categories y featuredProducts son marcadores provisionales del PR E, sin título ni contenido visible", () => {
-    const html = draw([example("categories"), example("featuredProducts")], ctxFor(demoSiteA));
-    expect(count(html, /data-provisional="pr-e"/g)).toBe(2);
-    expect(html).toContain("hidden");
-    expect(html).not.toContain("Categorías");
-    expect(html).not.toContain("Productos destacados");
+  it("categories y featuredProducts se omiten con un catálogo vacío y se dibujan con el ficticio (E1)", () => {
+    const empty = renderToStaticMarkup(<BlockRenderer page={pageOf([example("categories"), example("featuredProducts"), example("text")])} ctx={ctxFor(demoSiteA)} data={emptyPageData()} />);
+    expect(empty).not.toContain('data-block="categories"');
+    expect(empty).not.toContain('data-block="featuredProducts"');
+    expect(empty).not.toContain("Categorías");
+    expect(empty).toContain('data-block="text"');
+    const drawn = draw([example("categories"), example("featuredProducts")], ctxFor(demoSiteA));
+    expect(drawn).toContain('data-block="categories"');
+    expect(drawn).toContain('data-block="featuredProducts"');
+    expect(drawn).not.toContain("data-provisional");
+  });
+
+  it("featuredProducts solo muestra los SKU encontrados (E3)", async () => {
+    const block = { ...example("featuredProducts"), skus: ["DEMO-001", "NO-EXISTE"] };
+    const data = await loadPageData(demoSiteA, { kind: "page", page: pageOf([block]) }, demoCatalogA);
+    const html = renderToStaticMarkup(<BlockRenderer page={pageOf([block])} ctx={ctxFor(demoSiteA)} data={data} />);
+    expect(count(html, /<article/g)).toBe(1);
+    expect(html).toContain("Bs 100,00");
+    const none = await loadPageData(demoSiteA, { kind: "page", page: pageOf([block]) }, emptyCatalog);
+    expect(renderToStaticMarkup(<BlockRenderer page={pageOf([block])} ctx={ctxFor(demoSiteA)} data={none} />)).not.toContain("data-block");
+  });
+
+  it("la disposición de las categorías: fila deslizante (carousel) o cuadrícula (grid)", () => {
+    const carousel = draw([{ ...example("categories"), layout: "carousel" }], ctxFor(demoSiteA));
+    expect(carousel).toContain("overflow-x-auto");
+    const grid = draw([{ ...example("categories"), layout: "grid" }], ctxFor(demoSiteA));
+    expect(grid).not.toContain("overflow-x-auto");
+    expect(grid).toContain("grid-cols-2");
   });
 });
 

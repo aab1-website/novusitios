@@ -26,19 +26,22 @@ afterEach(() => {
 });
 
 describe("obtenerSitioActual", () => {
-  it("por omisión devuelve el dato de prueba A, sin catálogo ni archivos", async () => {
+  it("por omisión devuelve el dato de prueba A con su catálogo ficticio, sin archivos", async () => {
     vi.stubEnv("NOVUSITIOS_DEMO_SITE", "");
     vi.stubEnv("APP_ENV", "staging");
     const current = await load();
     expect(current.site).toEqual(demoSiteA);
     expect(current.env).toBe("staging");
-    expect(await current.catalog.rootCategories()).toEqual([]);
+    expect((await current.catalog.rootCategories()).map((c) => c.slug)).toEqual(["chales", "mantas"]);
     expect(current.media.resolve(demoSiteA.brand.logoOnLight)).toBeNull();
-  });
+    // Límite explícito: es la primera importación de la fuente y con la máquina cargada agotó los 5 s por omisión (sola tarda 1,4 s).
+  }, 20_000);
 
   it("demo-b devuelve el dato de prueba B", async () => {
     vi.stubEnv("NOVUSITIOS_DEMO_SITE", "demo-b");
-    expect((await load()).site).toEqual(demoSiteB);
+    const current = await load();
+    expect(current.site).toEqual(demoSiteB);
+    expect((await current.catalog.rootCategories()).map((c) => c.slug)).toEqual(["tazas"]);
   });
 
   it("un valor de demo desconocido es un error", async () => {
@@ -65,6 +68,8 @@ describe("obtenerSitioActual", () => {
     const current = await load();
     expect(current.site).toEqual(demoSiteB);
     expect(current.env).toBe("local");
+    // Un sitio leído de archivo no hereda el catálogo ficticio de ningún dato de prueba.
+    expect(await current.catalog.rootCategories()).toEqual([]);
   });
 
   it("fuera de local el archivo de sitio se ignora", async () => {
