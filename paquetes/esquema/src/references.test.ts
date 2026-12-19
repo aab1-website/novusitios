@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoSiteA, demoSiteB } from "./fixtures/index.ts";
 import { parseSite } from "./parse.ts";
+import { RESERVED_ANCHORS } from "./primitives.ts";
 import { validateSiteReferences } from "./references.ts";
 import type { Site } from "./site.ts";
 import { SiteSchema } from "./site.ts";
@@ -249,6 +250,21 @@ describe("R9 a R13", () => {
       hero.anchor = "cuidados";
     });
     expect(paths(site)).toEqual(["/pages/2/blocks/3/anchor"]);
+  });
+  it("R12: un ancla reservada por el armazón se rechaza en cualquier bloque", () => {
+    for (const reserved of RESERVED_ANCHORS) {
+      const site = mutate(demoSiteA, (s) => {
+        const hero = page(s, "/materiales/").blocks[0];
+        if (hero?.type !== "hero") throw new Error("Se esperaba hero");
+        hero.anchor = reserved;
+      });
+      expect(paths(site), reserved).toEqual(["/pages/2/blocks/0/anchor"]);
+      expect(issueAt(site, "/pages/2/blocks/0/anchor")?.message).toContain("reservada");
+    }
+  });
+  it("RESERVED_ANCHORS está congelada y es la del armazón", () => {
+    expect(Object.isFrozen(RESERVED_ANCHORS)).toBe(true);
+    expect([...RESERVED_ANCHORS]).toEqual(["contenido", "menu-movil"]);
   });
   it("R13: teléfono, correo, SKU, red y documento duplicados", () => {
     expect(paths(mutate(demoSiteA, (s) => void (s.contact.phones[1]!.number = "59170000001")))).toContain("/contact/phones/1/number");

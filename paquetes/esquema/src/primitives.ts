@@ -274,6 +274,13 @@ export const InternalPathSchema = z
 
 export const AnchorSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "Ancla inválida");
 
+/**
+ * Anclas (`id` de HTML) que usa el armazón fijo de la página (contenido principal y menú móvil): un bloque no puede
+ * usarlas porque duplicaría el `id` del documento. La regla cruzada R12 las rechaza; una prueba del render vigila que
+ * los `id` fijos del armazón sean exactamente estos.
+ */
+export const RESERVED_ANCHORS: readonly string[] = Object.freeze(["contenido", "menu-movil"]);
+
 export const IsoDateSchema = z.iso.date();
 
 export const EmailSchema = z
