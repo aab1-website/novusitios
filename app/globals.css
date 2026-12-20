@@ -23,6 +23,14 @@
 
 @theme {
   --tracking-amplio: 0.25em;
+  /*
+   * Escala de los títulos de sección: 26 px en móvil y 30 px desde 768 px, para el título centrado y el editorial (junto a
+   * una imagen o a la izquierda) por igual. Un título nunca es más grande en móvil por estar alineado de otro modo.
+   */
+  --text-titulo: 26px;
+  --text-titulo-grande: 30px;
+  /* Tope del ancho de una imagen cuadrada (1:1) cuando ocupa una sola columna: sin él llenaría la pantalla. */
+  --container-imagen-cuadrada: 520px;
 }
 
 @layer base {
@@ -63,7 +71,7 @@
     padding-block: calc(3.5rem * var(--t-density));
   }
   .titulo-seccion {
-    @apply text-center text-[26px] uppercase tracking-wide text-primary md:text-[30px];
+    @apply text-center text-titulo uppercase tracking-wide text-primary md:text-titulo-grande;
   }
   .boton {
     @apply inline-flex items-center justify-center border border-primary px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary transition-colors hover:bg-primary hover:text-background disabled:cursor-not-allowed disabled:opacity-40;

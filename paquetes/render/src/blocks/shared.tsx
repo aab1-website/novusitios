@@ -10,10 +10,10 @@ import { IconClock, IconPin } from "../layout/icons.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
 
 /** Clase del título de sección (la misma de `.titulo-seccion`, sin forzar el centrado). */
-export const SECTION_TITLE_CLASS = "text-[26px] uppercase tracking-wide text-primary md:text-[30px]";
+export const SECTION_TITLE_CLASS = "text-titulo uppercase tracking-wide text-primary md:text-titulo-grande";
 
-/** Título editorial (junto a una imagen o sobre un texto a la izquierda): 30 px en todos los anchos y sin espaciado entre letras. */
-export const EDITORIAL_TITLE_CLASS = "text-[30px] uppercase text-primary";
+/** Título editorial (junto a una imagen o sobre un texto a la izquierda): la misma escala que el centrado, sin espaciado entre letras. */
+export const EDITORIAL_TITLE_CLASS = "text-titulo uppercase text-primary md:text-titulo-grande";
 
 /** Alineación del texto, con clases literales para que Tailwind las genere. */
 export const TEXT_ALIGN_CLASSES = Object.freeze({ left: "text-left", center: "text-center", right: "text-right" });

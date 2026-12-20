@@ -261,10 +261,10 @@ describe("D1: casos límite", () => {
     const right = draw([{ ...mediaText, imageSide: "right", textAlign: "right", imageAspect: "1:1" }], ctxFor(demoSiteA));
     expect(right).toContain("order-first md:order-none");
     expect(right).toContain("text-center md:text-right");
-    expect(right).toContain("max-w-[520px]");
+    expect(right).toContain("max-w-imagen-cuadrada");
     const left = draw([{ ...mediaText, imageSide: "left", textAlign: "left", imageAspect: "4:3" }], ctxFor(demoSiteA));
     expect(left).not.toContain("order-first");
-    expect(left).not.toContain("max-w-[520px]");
+    expect(left).not.toContain("max-w-imagen-cuadrada");
   });
 
   it("contact: el nombre de la ubicación se omite si repite el de la marca y los horarios llevan su rótulo", () => {

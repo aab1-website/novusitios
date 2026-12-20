@@ -13,7 +13,7 @@ const STACKED_RIGHT_CLASS = "text-center md:text-right";
  */
 export function MediaText({ block, ctx, headingLevel }: BlockProps<"mediaText">): ReactElement {
   const image = (
-    <div className={`mx-auto w-full ${block.imageAspect === "1:1" ? "max-w-[520px]" : ""} ${block.imageSide === "right" ? "order-first md:order-none" : ""}`}>
+    <div className={`mx-auto w-full ${block.imageAspect === "1:1" ? "max-w-imagen-cuadrada" : ""} ${block.imageSide === "right" ? "order-first md:order-none" : ""}`}>
       <MediaImage image={block.image} aspect={block.imageAspect} sizes="(min-width:768px) 50vw, 100vw" ctx={ctx} />
     </div>
   );

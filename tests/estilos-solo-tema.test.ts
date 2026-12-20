@@ -32,6 +32,17 @@ describe("estilos: todo color sale del tema", () => {
   });
 });
 
+describe("estilos: escala de títulos y tope de imagen", () => {
+  it("las utilidades con nombre existen y llevan los valores de la escala", async () => {
+    const css = await build(["text-titulo", "md:text-titulo-grande", "max-w-imagen-cuadrada"]);
+    expect(css).toMatch(/\.text-titulo\s*\{[^}]*font-size:\s*var\(--text-titulo\)/);
+    expect(css).toContain("--text-titulo: 26px");
+    expect(css).toContain("--text-titulo-grande: 30px");
+    expect(css).toMatch(/\.max-w-imagen-cuadrada\s*\{[^}]*max-width:\s*var\(--container-imagen-cuadrada\)/);
+    expect(css).toContain("--container-imagen-cuadrada: 520px");
+  });
+});
+
 describe("globals.css (fuente)", () => {
   it("no escribe colores fijos", () => {
     expect(source).not.toMatch(/#[0-9a-f]{3,8}\b/i);
