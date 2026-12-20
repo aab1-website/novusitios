@@ -4,26 +4,22 @@ import type { Site } from "@novusitios/esquema";
 import { demoSiteB } from "@novusitios/esquema/fixtures";
 import {
   BlockRenderer,
+  DocumentShell,
   ErrorContent,
-  ErrorTextsProvider,
-  Footer,
-  Header,
   NotFoundContent,
   SearchPage,
-  SkipLink,
   SystemView,
   loadPageData,
   nullMediaResolver,
   pageMetadata,
   resolveRenderable,
   settleResolution,
-  themeCssVars,
   type CatalogReader,
   type MediaResolver,
   type RenderContext,
 } from "@novusitios/render";
 import { demoCatalogA, demoCatalogB } from "@novusitios/render/fixtures";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 export const fileMedia: MediaResolver = {
@@ -33,21 +29,14 @@ export const fileMedia: MediaResolver = {
 export const catalogOf = (site: Site): CatalogReader => (site === demoSiteB ? demoCatalogB : demoCatalogA);
 export const ctxFor = (site: Site, media: MediaResolver = nullMediaResolver): RenderContext => ({ site, media, env: "staging", currentPath: "" });
 
-/** Documento completo como lo arma `app/layout.tsx`: idioma, variables del tema, enlace de salto, cabecera, contenido y pie. */
+/** Documento completo como lo arma `app/layout.tsx`: el mismo `DocumentShell` de la aplicación, con el título que Next llevaría a `<head>`. */
 export function documentOf(site: Site, title: string, ctx: RenderContext, categories: Awaited<ReturnType<CatalogReader["rootCategories"]>>, children: ReactNode): string {
   const html = renderToStaticMarkup(
-    <html lang={site.seo.locale} style={themeCssVars(site.theme) as CSSProperties}>
-      <body className="flex min-h-screen flex-col">
-        {/* React lo lleva a <head>, como hace Next con `generateMetadata`. */}
-        <title>{title}</title>
-        <SkipLink />
-        <Header ctx={ctx} categories={categories} />
-        <main id="contenido" className="flex-1">
-          <ErrorTextsProvider texts={site.systemPages.error}>{children}</ErrorTextsProvider>
-        </main>
-        <Footer ctx={ctx} />
-      </body>
-    </html>,
+    <DocumentShell ctx={ctx} categories={categories}>
+      {/* React lo lleva a <head>, como hace Next con `generateMetadata`. */}
+      <title>{title}</title>
+      {children}
+    </DocumentShell>,
   );
   return `<!DOCTYPE html>${html}`;
 }
@@ -73,7 +62,7 @@ export async function viewsOf(site: Site, media: MediaResolver = nullMediaResolv
 
   for (const page of site.pages) {
     const data = await loadPageData(site, { kind: "page", page }, catalog);
-    views.push({ label: `página ${page.path}`, html: documentOf(site, titleOf(page.path), { ...ctx, currentPath: page.path }, categories, <BlockRenderer page={page} ctx={{ ...ctx, currentPath: page.path }} data={data} />) });
+    views.push({ label: `página ${page.path}`, html: documentOf(site, titleOf(page.path), ctx, categories, <BlockRenderer page={page} ctx={ctx} data={data} />) });
   }
 
   const routes = site.routes;

@@ -11,6 +11,7 @@ export { Header, type HeaderProps } from "./layout/Header.tsx";
 export { Footer } from "./layout/Footer.tsx";
 export { Breadcrumbs, type Crumb } from "./layout/Breadcrumbs.tsx";
 export { SkipLink } from "./layout/SkipLink.tsx";
+export { DocumentShell, type DocumentShellProps } from "./layout/DocumentShell.tsx";
 export { HeaderSpacer } from "./layout/HeaderSpacer.tsx";
 export { NotFoundContent } from "./system/NotFoundContent.tsx";
 export { ErrorContent } from "./system/ErrorContent.tsx";

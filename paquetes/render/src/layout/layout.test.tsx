@@ -133,8 +133,8 @@ describe("armazón: anclas reservadas", () => {
   /** Los `id` fijos que escribe el armazón en su código (literales `id="..."`). */
   const fixedIds = (file: string): string[] => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/\bid="([^"]+)"/g)].map((m) => m[1] ?? "");
 
-  it("todo `id` fijo de `app/layout.tsx` y de `HeaderClient.tsx` está en RESERVED_ANCHORS, y cada reservada se usa", () => {
-    const ids = [...fixedIds("../../../../app/layout.tsx"), ...fixedIds("./HeaderClient.tsx")];
+  it("todo `id` fijo de `DocumentShell.tsx` y de `HeaderClient.tsx` está en RESERVED_ANCHORS, y cada reservada se usa", () => {
+    const ids = [...fixedIds("./DocumentShell.tsx"), ...fixedIds("./HeaderClient.tsx")];
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) expect(RESERVED_ANCHORS, id).toContain(id);
     for (const reserved of RESERVED_ANCHORS) expect(ids, reserved).toContain(reserved);
