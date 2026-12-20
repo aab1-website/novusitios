@@ -8,12 +8,12 @@ import type { BlockProps } from "./types.ts";
 const STACKED_RIGHT_CLASS = "text-center md:text-right";
 
 /**
- * Imagen y texto en dos columnas; el lado de la imagen es el del dato (el orden del documento sigue al visual en dos
- * columnas). En una sola columna la imagen va siempre arriba, sea cual sea su lado.
+ * Imagen y texto en dos columnas; el lado de la imagen es el del dato y el orden del documento sigue al visual,
+ * también en una sola columna (imagen a la izquierda: arriba; a la derecha: abajo).
  */
 export function MediaText({ block, ctx, headingLevel }: BlockProps<"mediaText">): ReactElement {
   const image = (
-    <div className={`mx-auto w-full ${block.imageAspect === "1:1" ? "max-w-imagen-cuadrada" : ""} ${block.imageSide === "right" ? "order-first md:order-none" : ""}`}>
+    <div className={`mx-auto w-full ${block.imageAspect === "1:1" ? "max-w-imagen-cuadrada" : ""}`}>
       <MediaImage image={block.image} aspect={block.imageAspect} sizes="(min-width:768px) 50vw, 100vw" ctx={ctx} />
     </div>
   );

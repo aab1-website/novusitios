@@ -256,10 +256,10 @@ describe("D1: casos límite", () => {
     expect(right.indexOf("Quiénes somos")).toBeLessThan(right.indexOf("data-media-placeholder"));
   });
 
-  it("mediaText: en una columna la imagen va arriba, el texto a la derecha se centra y la imagen 1:1 tiene tope", () => {
+  it("mediaText: en una columna sigue el orden del documento, el texto a la derecha se centra y la imagen 1:1 tiene tope", () => {
     const mediaText = example("mediaText");
     const right = draw([{ ...mediaText, imageSide: "right", textAlign: "right", imageAspect: "1:1" }], ctxFor(demoSiteA));
-    expect(right).toContain("order-first md:order-none");
+    expect(right).not.toContain("order-first");
     expect(right).toContain("text-center md:text-right");
     expect(right).toContain("max-w-imagen-cuadrada");
     const left = draw([{ ...mediaText, imageSide: "left", textAlign: "left", imageAspect: "4:3" }], ctxFor(demoSiteA));

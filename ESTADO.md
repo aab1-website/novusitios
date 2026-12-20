@@ -59,7 +59,7 @@ Decisiones tomadas:
 - La tienda solo se dibuja con catálogo ficticio.
 - El criterio 3 se comprueba con huellas SHA-256: 34 de texto y 170 de archivo.
 - La comparación visual se hace con fotos tapadas.
-- Diseño base de imagen y texto: en una columna la imagen de `mediaText` va arriba, sea cual sea su lado.
+- Diseño base de imagen y texto: en una columna se sigue el orden del documento (imagen a la izquierda: arriba; a la derecha: abajo), como en lo publicado.
 - Diseño base de imagen y texto: el texto alineado a la derecha se centra por debajo de 768 px.
 - Diseño base de contacto: cada ubicación se agrupa con sus teléfonos y horarios.
 - Diseño base del texto: ningún color de texto lleva transparencia (lo vigila una prueba).
