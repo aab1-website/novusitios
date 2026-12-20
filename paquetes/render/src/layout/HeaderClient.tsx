@@ -27,30 +27,40 @@ export type HeaderClientProps = {
 
 const ACTIVE = "underline decoration-1 underline-offset-[6px]";
 
+/** Alto del logotipo del diseño base; el ancho sale de la proporción del archivo. */
+const LOGO_HEIGHT = "h-[38px] w-auto md:h-[44px]";
+
 function Logo({ logoLight, logoDark, brandName }: Pick<HeaderClientProps, "logoLight" | "logoDark" | "brandName">): ReactNode {
-  // Sin archivo de logotipo, la marca se escribe como texto y hereda el color de la cabecera.
+  // Sin archivo de logotipo, la marca se escribe como texto: ocupa el ancho de su contenido y hereda el color de la cabecera.
   if (logoLight === null) {
-    // El recuadro ocupa lo mismo que un logotipo, para que la cabecera no cambie al subir el archivo.
     return (
-      <span data-brand="" className="flex h-[38px] w-[130px] items-center md:h-[44px] md:w-[150px]">
-        <span className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">{brandName}</span>
+      <span data-brand="" className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">
+        {brandName}
       </span>
     );
   }
   return (
-    <span data-brand="" className="relative block h-[38px] w-[130px] md:h-[44px] md:w-[150px]">
+    <span data-brand="" className="block">
       {/* Sobre una imagen (cabecera transparente) se usa el logotipo claro, si existe. */}
       <Image
         src={logoLight.src}
         alt={brandName}
-        fill
+        width={logoLight.width}
+        height={logoLight.height}
         priority
         unoptimized
-        sizes="150px"
-        className={`object-contain ${logoDark === null ? "" : "[body:has([data-heroe])_header:not([data-solida])_&]:hidden"}`}
+        className={`${LOGO_HEIGHT} ${logoDark === null ? "" : "[body:has([data-heroe])_header:not([data-solida])_&]:hidden"}`}
       />
       {logoDark !== null && (
-        <Image src={logoDark.src} alt="" fill priority unoptimized sizes="150px" className="hidden object-contain [body:has([data-heroe])_header:not([data-solida])_&]:block" />
+        <Image
+          src={logoDark.src}
+          alt=""
+          width={logoDark.width}
+          height={logoDark.height}
+          priority
+          unoptimized
+          className={`hidden ${LOGO_HEIGHT} [body:has([data-heroe])_header:not([data-solida])_&]:block`}
+        />
       )}
     </span>
   );

@@ -146,6 +146,17 @@ describe("Footer", () => {
     for (const location of demoSiteA.locations) expect(html).not.toContain(location.name);
   });
 
+  it("la marca no reserva un recuadro fijo: texto a su ancho e imagen con alto fijo y ancho automático", () => {
+    const brandTag = (html: string): string => /<[a-z]+ data-brand=""[^>]*>/.exec(html)?.[0] ?? "";
+    for (const html of [renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />), renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA)} categories={[]} />)]) {
+      expect(brandTag(html)).not.toMatch(/\bw-\[|\bh-\[|aspect-/);
+    }
+    for (const html of [renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA, "", fileMedia)} />), renderToStaticMarkup(<Header ctx={ctxFor(demoSiteA, "", fileMedia)} categories={[]} />)]) {
+      expect(html).toMatch(/<img[^>]*class="[^"]*\bw-auto\b/);
+      expect(html).not.toMatch(/<img[^>]*class="[^"]*\bw-\[/);
+    }
+  });
+
   it("con archivo de logotipo lo usa; sin él, escribe la marca", () => {
     expect(renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA, "", fileMedia)} />)).toContain("<img");
     expect(renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />)).not.toContain("<img");

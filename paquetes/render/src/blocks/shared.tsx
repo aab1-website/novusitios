@@ -46,25 +46,24 @@ export function FillImage({ image, sizes, priority, ctx }: { image: ImageRef; si
   );
 }
 
-/** Anchos del logotipo del comercio, con clases literales para que Tailwind las genere. */
-export const BRAND_WIDTH_CLASSES = Object.freeze({ standard: "w-[200px]", wide: "w-[220px]" });
+/** Alto del logotipo del comercio en el diseño base, con clases literales para que Tailwind las genere. El ancho sale de la proporción del archivo. */
+export const BRAND_HEIGHT_CLASSES = Object.freeze({ standard: "h-[59px]", wide: "h-[65px]" });
 
 /**
- * Logotipo del comercio, o su nombre escrito si aún no hay archivo. Sin archivo se reserva el recuadro de un logotipo
- * (proporción 300 por 88) para que la página no cambie de alto al subirlo.
+ * Logotipo del comercio, o su nombre escrito si aún no hay archivo. El nombre escrito ocupa el ancho de su contenido;
+ * la imagen, el alto fijo del diseño con el ancho que le corresponde por su proporción.
  */
-export function BrandMark({ ctx, className, width = "standard" }: { ctx: RenderContext; className?: string; width?: keyof typeof BRAND_WIDTH_CLASSES }): ReactNode {
+export function BrandMark({ ctx, className, width = "standard" }: { ctx: RenderContext; className?: string; width?: keyof typeof BRAND_HEIGHT_CLASSES }): ReactNode {
   const { brand } = ctx.site;
   const logo = ctx.media.resolve(brand.logoOnLight);
-  const widthClass = BRAND_WIDTH_CLASSES[width];
   if (logo === null) {
     return (
-      <span data-brand="" className={`flex aspect-[300/88] items-center justify-center ${widthClass} ${className ?? ""}`}>
-        <span className="block text-[15px] font-semibold uppercase tracking-[0.2em] text-primary">{brand.name}</span>
+      <span data-brand="" className={`block w-fit text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>
+        {brand.name}
       </span>
     );
   }
-  return <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`h-auto ${widthClass} ${className ?? ""}`} />;
+  return <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`w-auto max-w-full ${BRAND_HEIGHT_CLASSES[width]} ${className ?? ""}`} />;
 }
 
 type Location = Site["locations"][number];

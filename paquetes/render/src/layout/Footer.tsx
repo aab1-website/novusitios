@@ -52,12 +52,12 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
       <div className="contenedor grid gap-10 py-14 text-center md:grid-cols-4 md:items-start">
         <div className="flex justify-center md:justify-start">
           {logo === null ? (
-            // Sin archivo se reserva el alto de un logotipo típico para que el pie no cambie al subirlo.
-            <span data-brand="" className="flex h-[50px] w-[170px] items-center justify-center md:justify-start">
-              <span className="text-[15px] font-semibold uppercase tracking-[0.2em] text-background">{brand.name}</span>
+            // Sin archivo, la marca se escribe como texto y ocupa el ancho de su contenido.
+            <span data-brand="" className="text-[15px] font-semibold uppercase tracking-[0.2em] text-background">
+              {brand.name}
             </span>
           ) : (
-            <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className="h-auto w-[170px]" />
+            <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className="h-[50px] w-auto max-w-full" />
           )}
         </div>
         <nav aria-label={PLATFORM_TEXTS.footerNav}>
