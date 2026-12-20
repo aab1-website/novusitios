@@ -50,7 +50,7 @@ Plan en siete PR.
 - [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
 - [x] PR F: accesibilidad y segundo tema (PR 19, fusionado): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos, un armazón de documento único (`DocumentShell`), Escape y foco en el menú móvil, botón de pausa del carrusel y la guía del paquete de render.
 - [x] PR G: comparación con el sitio de referencia (PR 20, fusionado). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Primera comparación (2026-12-19): 0 de 27 combinaciones (9 páginas por 3 anchos) dentro de la tolerancia de 0,5 %.
-- [ ] PR de ajuste visual del bloque 3 (en revisión, rama `fix/render-ajuste-visual`): corrige en el render pie, texto con formato, espaciado de imagen y texto, contacto y alineación en una columna; la marca también se tapa en la comparación. Medición final (tras la revisión: sin transparencia en el texto, marca sin recuadro fijo, contacto agrupado por ubicación): 10 de 27 combinaciones con la misma altura y 8 de 27 dentro de 0,5 % de píxeles (antes del ajuste 0); con ambas condiciones, 8 de 27. La baja frente a la primera medición del ajuste (14) es la regla general y la accesibilidad: la marca en texto ya no reserva el alto de un logotipo y el pie conserva el texto de derechos con contraste suficiente. Quedan fuera la portada (tira de categorías, bloque 4), la política de devolución (primer párrafo reemplazado por el aviso), «Quiénes somos» (relleno de la última sección) y el aviso del formulario deshabilitado en contacto.
+- [ ] PR de ajuste visual del bloque 3 (en revisión, rama `fix/render-ajuste-visual`): corrige en el render texto con formato, espaciado de imagen y texto, contacto agrupado por ubicación y alineación en una columna; la marca también se tapa en la comparación. Alcance recortado por decisión del dueño (2026-12-20): el pie y el logotipo quedan como estaban en lo publicado, porque el diseño nuevo del pie perdía datos de comercios con varias sedes y la marca con alto fijo podía deformar logotipos. Medición final: 5 de 27 combinaciones dentro de 0,5 % de píxeles, ninguna con la misma altura (antes del ajuste, 0 y 0); la diferencia de altura que queda en la mayoría es el pie, distinto del de la referencia.
 
 Decisiones tomadas:
 
@@ -61,6 +61,8 @@ Decisiones tomadas:
 - La comparación visual se hace con fotos tapadas.
 - Diseño base de imagen y texto: en una columna la imagen de `mediaText` va arriba, sea cual sea su lado.
 - Diseño base de imagen y texto: el texto alineado a la derecha se centra por debajo de 768 px.
+- Diseño base de contacto: cada ubicación se agrupa con sus teléfonos y horarios.
+- Diseño base del texto: ningún color de texto lleva transparencia (lo vigila una prueba).
 
 ### Cómo correr la comparación (PR G)
 
@@ -107,5 +109,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
 | Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo); pendiente de que el propietario la descarte | Baja | Propietario |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
+| Pie distinto del de la referencia (columnas, rótulo de horarios y altura menor en la referencia) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
+| Teléfono repetido en el pie (enlace general y número dentro de la ubicación) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
+| Un mismo número en dos ubicaciones se ve dos veces | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
 | Diferencias visuales que quedan tras el ajuste (relleno de «Quiénes somos», portada, política, aviso del formulario): aceptarlas por escrito o asignarlas al bloque 4 | Baja | Propietario |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
