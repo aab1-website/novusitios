@@ -12,6 +12,9 @@ export const CURRENT_SCHEMA_VERSION = 1 as const;
 /** Versiones del esquema que el paquete sabe leer. */
 export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
 
+/** Único idioma admitido; el `<html lang>` del armazón sale de aquí. */
+export const SITE_LOCALE = "es-BO" as const;
+
 const L = TEXT_LIMITS;
 
 export const BrandSchema = z.strictObject({
@@ -83,7 +86,7 @@ export const SeoSchema = z.strictObject({
   defaultTitle: plainText(L.seoTitle),
   defaultDescription: plainText(L.seoDescription),
   shareImage: MediaRefSchema.optional(),
-  locale: z.literal("es-BO"),
+  locale: z.literal(SITE_LOCALE),
 });
 
 const NavChildSchema = z.strictObject({ id: IdSchema, label: plainText(L.label), link: InternalLinkSchema });

@@ -75,6 +75,10 @@ describe("R4: páginas y rutas de sistema", () => {
     const site = mutate(demoSiteA, (s) => void (s.pages[1]!.path = "/api/x/"));
     expect(issueAt(site, "/pages/1/path")?.message).toBe("La dirección está reservada por la plataforma");
   });
+  it("rechaza una página en la ruta interna reservada", () => {
+    const site = mutate(demoSiteA, (s) => void (s.pages[1]!.path = "/sitio-interno/x/"));
+    expect(issueAt(site, "/pages/1/path")?.message).toBe("La dirección está reservada por la plataforma");
+  });
   it("rechaza una dirección igual a una ruta fija", () => {
     const site = mutate(demoSiteA, (s) => void (s.pages[1]!.path = "/tienda/"));
     expect(issueAt(site, "/pages/1/path")?.message).toBe("La dirección ya la usa la página de sistema «shop»");
