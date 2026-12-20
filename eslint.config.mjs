@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Datos del comercio de referencia (solo en el equipo, ignorados por git): no se analizan.
+    ".referencia/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

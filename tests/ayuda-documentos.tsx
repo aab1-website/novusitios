@@ -85,7 +85,8 @@ export async function viewsOf(site: Site, media: MediaResolver = nullMediaResolv
 
   for (const page of site.pages) {
     const data = await loadPageData(site, { kind: "page", page }, catalog);
-    views.push({ label: `página ${page.path}`, html: documentOf(site, titleOf(page.path), ctx, categories, <BlockRenderer page={page} ctx={ctx} data={data} />) });
+    // Como `app/[[...ruta]]/page.tsx`: el contenido conoce la dirección de su página; la cabecera (layout) usa "".
+    views.push({ label: `página ${page.path}`, html: documentOf(site, titleOf(page.path), ctx, categories, <BlockRenderer page={page} ctx={{ ...ctx, currentPath: page.path }} data={data} />) });
   }
 
   const routes = site.routes;

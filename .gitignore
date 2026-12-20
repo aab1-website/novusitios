@@ -62,3 +62,9 @@ secrets.tfvars
 .gitleaksignore
 # la plantilla de variables sí se versiona (debe ir después de .env.*)
 !.env.example
+
+# comparación con el sitio de referencia: datos del comercio de referencia, solo en el equipo (repositorio público)
+/.referencia/
+# resultados de Playwright
+/test-results/
+/playwright-report/

@@ -38,6 +38,9 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    ".referencia",
+    "test-results",
+    "playwright-report"
   ]
 }
