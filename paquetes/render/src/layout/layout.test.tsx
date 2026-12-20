@@ -68,7 +68,8 @@ describe("Header", () => {
     const end = html.indexOf(">Sin enlace<");
     expect(end).toBeGreaterThan(-1);
     const inertSpan = html.slice(html.lastIndexOf("<span", end), end + 1);
-    expect(inertSpan).not.toContain("underline");
+    // El subrayado de la página activa no se aplica; el de `hover:` es solo del puntero y se ignora.
+    expect(inertSpan.replaceAll(/hover:underline[\w-]*(?:-\[[^\]]*\])?/g, "")).not.toContain("underline");
   });
 
   it("con archivos de logotipo dibuja el claro y el oscuro", () => {
@@ -82,7 +83,8 @@ describe("Header", () => {
 describe("Footer", () => {
   it("dibuja los enlaces del pie, las ubicaciones y los derechos", () => {
     const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
-    for (const link of demoSiteA.footer.links) expect(html).toContain(link.label);
+    // Un enlace general de teléfono se omite si una ubicación ya muestra ese número (véase la prueba de teléfonos).
+    for (const link of demoSiteA.footer.links) if (link.link.type !== "phone") expect(html).toContain(link.label);
     expect(html).toContain(`© ${demoSiteA.footer.copyright}`);
     for (const location of demoSiteA.locations) expect(html).toContain(location.name);
     expect(html).toContain('href="mailto:hola@demo-a.example"');
@@ -94,12 +96,41 @@ describe("Footer", () => {
     expect(html).toContain('href="tel:+59122000001"');
   });
 
-  it("el teléfono que el pie ya enlaza no se repite dentro de la ubicación", () => {
+  it("cada número se lee una sola vez: visible y enlazado en su ubicación, sin repetirlo en el enlace general", () => {
+    const count = (html: string, text: string): number => html.split(text).length - 1;
+    // El número ya está en una ubicación: el enlace general del pie se omite.
     const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
-    expect(html.split('href="tel:+59122000001"').length - 1).toBe(1);
+    expect(count(html, "+591 2 2000001")).toBe(1);
+    expect(count(html, 'href="tel:+59122000001"')).toBe(1);
+    expect(html).not.toContain(">Teléfono<");
+    // Sin enlace general el resultado es el mismo.
     const site: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, links: demoSiteA.footer.links.filter((l) => l.link.type !== "phone") } };
     const without = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);
-    expect(without.split('href="tel:+59122000001"').length - 1).toBe(1);
+    expect(count(without, "+591 2 2000001")).toBe(1);
+    expect(count(without, 'href="tel:+59122000001"')).toBe(1);
+  });
+
+  it("un teléfono del enlace general que ninguna ubicación muestra aparece con su número visible", () => {
+    const site: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, links: [{ id: "foot-phone", label: "Teléfono", link: { type: "phone", number: "59170000001" } }] } };
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);
+    expect(html.split("+591 70000001").length - 1).toBe(1);
+    expect(html.split('href="tel:+59170000001"').length - 1).toBe(1);
+    expect(html).not.toContain(">Teléfono<");
+    // Un número que no está en los contactos se muestra tal cual.
+    const unknown: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, links: [{ id: "foot-phone", label: "Teléfono", link: { type: "phone", number: "59170000009" } }] } };
+    expect(renderToStaticMarkup(<Footer ctx={ctxFor(unknown)} />)).toContain(">59170000009<");
+  });
+
+  it("toda ubicación se dibuja, también la que solo tiene nombre y teléfonos o solo horarios", () => {
+    const onlyPhones = { id: "loc-solo-tel", name: "Solo teléfono", hours: [], phoneIds: ["phone-1"] };
+    const onlyHours = { id: "loc-solo-hor", name: "Solo horario", hours: ["Lun a Vie 9:00 a 12:00"], phoneIds: [] };
+    const site: Site = { ...demoSiteA, locations: [onlyPhones, onlyHours], footer: { ...demoSiteA.footer, links: [], showLocations: true } };
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);
+    expect(html).toContain("Solo teléfono");
+    expect(html).toContain('href="tel:+59170000001"');
+    expect(html.split("+591 70000001").length - 1).toBe(1);
+    expect(html).toContain("Solo horario");
+    expect(html).toContain("Lun a Vie 9:00 a 12:00");
   });
 
   it("separa las direcciones de los horarios y rotula los horarios", () => {

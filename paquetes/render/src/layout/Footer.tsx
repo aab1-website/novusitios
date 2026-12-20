@@ -10,16 +10,28 @@ import { IconClock, IconPin } from "./icons.tsx";
 
 type Location = Site["locations"][number];
 
-/** Una ubicación va a la columna de horarios si tiene horarios o aviso; si no, su nombre acompaña a la dirección. */
+/** Una ubicación va a la columna de horarios si tiene horarios o aviso. */
 function hasSchedule(location: Location): boolean {
   return location.hours.length > 0 || location.note !== undefined;
 }
 
-/** Números de teléfono que el pie ya enlaza de forma general: no se repiten dentro de una ubicación. */
-function footerPhoneNumbers(site: Site): ReadonlySet<string> {
+/** Una ubicación sin horarios ni aviso, o con dirección o ciudad, va a la columna de direcciones: ninguna se pierde. */
+function inAddressColumn(location: Location): boolean {
+  return location.address !== undefined || location.city !== undefined || !hasSchedule(location);
+}
+
+/** Números de teléfono que el pie ya muestra dentro de una ubicación: el enlace general del pie no los repite. */
+function shownNumbers(site: Site, locations: readonly Location[]): ReadonlySet<string> {
   const numbers = new Set<string>();
-  for (const item of site.footer.links) if (item.link.type === "phone") numbers.add(item.link.number);
+  for (const location of locations) {
+    for (const id of location.phoneIds) for (const phone of site.contact.phones) if (phone.id === id) numbers.add(phone.number);
+  }
   return numbers;
+}
+
+/** Texto visible de un teléfono: el que el comercio escribió para ese número o, si no está en sus contactos, el número. */
+function phoneText(site: Site, number: string): string {
+  return site.contact.phones.find((p) => p.number === number)?.display ?? number;
 }
 
 /**
@@ -32,9 +44,9 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
   // El pie es oscuro: se prefiere el logotipo para fondo oscuro; sin archivo, la marca se escribe como texto.
   const logo = (brand.logoOnDark === undefined ? null : media.resolve(brand.logoOnDark)) ?? media.resolve(brand.logoOnLight);
   const locations = footer.showLocations ? site.locations : [];
-  const addressed = locations.filter((l) => l.address !== undefined || l.city !== undefined);
+  const addressed = locations.filter(inAddressColumn);
   const scheduled = locations.filter(hasSchedule);
-  const alreadyLinked = footerPhoneNumbers(site);
+  const shown = shownNumbers(site, locations);
   return (
     <footer className="bg-primary text-[13px] text-background">
       <div className="contenedor grid gap-10 py-14 text-center md:grid-cols-4 md:items-start">
@@ -51,11 +63,15 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
         <nav aria-label={PLATFORM_TEXTS.footerNav}>
           <ul className="space-y-2 text-[11px] uppercase tracking-[0.12em]">
             {footer.links.map((item) => {
+              // Cada número se lee una sola vez: el enlace general de un teléfono se omite si una ubicación del pie ya lo muestra;
+              // si no, muestra el número (no solo un rótulo).
+              if (item.link.type === "phone" && shown.has(item.link.number)) return null;
               const { href, external } = linkHref(item.link);
+              const label = item.link.type === "phone" ? phoneText(site, item.link.number) : item.label;
               return (
                 <li key={item.id}>
                   <SiteLink href={href} external={external} className="hover:underline">
-                    {item.label}
+                    {label}
                   </SiteLink>
                 </li>
               );
@@ -70,13 +86,13 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                 {!hasSchedule(location) && (
                   <>
                     <span className="text-background">{location.name}</span>
-                    <br />
+                    {(location.address !== undefined || location.city !== undefined) && <br />}
                   </>
                 )}
                 {location.address}
                 {location.address !== undefined && location.city !== undefined && <br />}
                 {location.city}
-                <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" omitNumbers={alreadyLinked} />
+                <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" />
               </p>
             ))}
           </div>
@@ -106,7 +122,7 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                   </>
                 )}
                 {location.address === undefined && location.city === undefined && (
-                  <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" omitNumbers={alreadyLinked} />
+                  <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" />
                 )}
               </p>
             ))}

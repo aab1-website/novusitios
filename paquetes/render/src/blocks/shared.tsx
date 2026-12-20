@@ -77,17 +77,12 @@ export function LocationPhones({
   location,
   ctx,
   linkClassName,
-  omitNumbers,
 }: {
   location: Location;
   ctx: RenderContext;
   linkClassName: string;
-  /** Números que ya se muestran en otro punto de la misma zona (p. ej. un enlace del pie): no se repiten. */
-  omitNumbers?: ReadonlySet<string>;
 }): ReactNode {
-  const phones = location.phoneIds
-    .flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id))
-    .filter((p) => omitNumbers === undefined || !omitNumbers.has(p.number));
+  const phones = location.phoneIds.flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id));
   if (phones.length === 0) return null;
   return (
     <>
