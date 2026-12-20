@@ -20,6 +20,8 @@ export const PLATFORM_TEXTS = Object.freeze({
   slideNext: "Diapositiva siguiente",
   slideGoTo: "Ir a la diapositiva",
   slideOf: "de",
+  carouselPause: "Pausar el avance automático",
+  carouselResume: "Reanudar el avance automático",
   formName: "Nombre (requerido)",
   formEmail: "Correo electrónico (requerido)",
   formPhone: "Teléfono",

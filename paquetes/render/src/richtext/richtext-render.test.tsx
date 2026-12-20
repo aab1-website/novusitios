@@ -134,16 +134,27 @@ describe("RichText ante textos que el esquema rechaza (defensa propia)", () => {
     expect(render("ver [aquí](https://malo.example)")).toBe('<div class="prosa"><p>ver aquí</p></div>');
   });
 
-  it("con headingBase 2 dibuja h2 y h3 (misma agrupación) y la lista blanca admite h2 solo entonces", () => {
+  it("con headingBase 2 dibuja h2 y h3 y la lista blanca admite h2 solo entonces", () => {
     const html = renderToStaticMarkup(<RichText text={"# a\n\n### b\n\n#### c"} legal={PENDING} headingBase={2} />) as string;
-    expect(html).toBe('<div class="prosa"><h2>a</h2><h2>b</h2><h3>c</h3></div>');
+    expect(html).toBe('<div class="prosa"><h2>a</h2><h3>b</h3><h3>c</h3></div>');
     expect(violation("", html, 2)).toBeNull();
     expect(violation("", html)).not.toBeNull();
   });
 
+  it("los encabezados hermanos conservan su nivel: el menor nivel visto va en la base y los más profundos, uno debajo", () => {
+    const levels = (text: string, headingBase: 2 | 3): string =>
+      [...(renderToStaticMarkup(<RichText text={text} legal={PENDING} headingBase={headingBase} />) as string).matchAll(/<h(\d)>/g)].map((m) => m[1]).join(",");
+    expect(levels("#### A\n\n#### B", 2)).toBe("2,2");
+    expect(levels("# A\n\n#### B\n\n# C\n\n### D", 2)).toBe("2,3,2,3");
+    expect(levels("## A\n\n### B\n\n### C", 2)).toBe("2,3,3");
+    expect(levels("### A\n\n## B\n\n### C", 2)).toBe("2,2,3");
+    expect(levels("#### A\n\n#### B", 3)).toBe("3,3");
+    expect(levels("# A\n\n#### B\n\n# C\n\n### D", 3)).toBe("3,4,3,4");
+  });
+
   it("traduce el formato admitido y limita los encabezados a h3 y h4", () => {
     expect(render("# a\n\n## b\n\n#### c\n\n###### d")).toBe(
-      '<div class="prosa"><h3>a</h3><h3>b</h3><h4>c</h4><h4>d</h4></div>',
+      '<div class="prosa"><h3>a</h3><h4>b</h4><h4>c</h4><h4>d</h4></div>',
     );
     const html = render("**a** *b* `c`\\\nd\n\n- x\n- y\n\n1. u\n2. v\n\n> q\n\n---\n\n    codigo <b>");
     for (const tag of ["<strong>a</strong>", "<em>b</em>", "<code>c</code>", "<br/>", "<ul>", "<ol>", "<blockquote>", "<hr/>"]) {

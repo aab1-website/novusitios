@@ -60,21 +60,41 @@ describe("direcciones de sistema escritas a mano (C1)", () => {
   });
 });
 
-/** Archivos que importan el módulo de moneda (`currency`), por `archivo:línea`. */
+/** Destino de un módulo `currency`: termina en `/currency`, `/currency.ts` o `/currency.js`, entre comillas. */
+const CURRENCY_SPEC = String.raw`["'][^"'\n]*\/currency(?:\.(?:ts|js))?["']`;
+
+/** Formas de traer el módulo: `from "…"`, `import "…"` sin `from`, `import("…")` y `require("…")`; los espacios y saltos de línea entre piezas valen (`\s`). */
+const CURRENCY_FORMS: readonly RegExp[] = Object.freeze([
+  new RegExp(String.raw`\bfrom\s+${CURRENCY_SPEC}`, "g"),
+  new RegExp(String.raw`\bimport\s+${CURRENCY_SPEC}`, "g"),
+  new RegExp(String.raw`\bimport\s*\(\s*${CURRENCY_SPEC}\s*\)`, "g"),
+  new RegExp(String.raw`\brequire\s*\(\s*${CURRENCY_SPEC}\s*\)`, "g"),
+]);
+
+/** Archivos que importan el módulo de moneda (`currency`), por `archivo:línea` (la línea donde empieza la forma, aunque esté partida en varias). */
 export function findCurrencyImports(files: Record<string, string>): string[] {
-  const found: string[] = [];
+  const found = new Set<string>();
   for (const [file, content] of Object.entries(files)) {
-    content.split("\n").forEach((line, index) => {
-      if (/\bfrom\s+["'][^"']*\/currency(?:\.ts)?["']/.test(line)) found.push(`${file}:${index + 1}`);
-    });
+    for (const form of CURRENCY_FORMS) {
+      for (const match of content.matchAll(form)) found.add(`${file}:${content.slice(0, match.index).split("\n").length}`);
+    }
   }
-  return found;
+  return [...found];
 }
 
 describe("los componentes no calculan montos (el precio llega ya formateado)", () => {
   it("la prueba detecta una importación sembrada", () => {
     expect(findCurrencyImports({ "x.tsx": 'import { formatBobCents } from "../currency.ts";' })).toEqual(["x.tsx:1"]);
     expect(findCurrencyImports({ "x.tsx": 'import { a } from "../catalog.ts";' })).toEqual([]);
+    expect(findCurrencyImports({ "x.tsx": 'import "../currency";' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": "import '../currency.ts'" })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'const m = await import("../currency.ts");' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'const m = require( "../currency" );' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": 'import("../catalog.ts"); require("./monedas");' })).toEqual([]);
+    expect(findCurrencyImports({ "x.tsx": 'import { a } from "../currency.js";' })).toEqual(["x.tsx:1"]);
+    expect(findCurrencyImports({ "x.tsx": "x\nconst m = await import(\n  \"../currency.ts\"\n);" })).toEqual(["x.tsx:2"]);
+    expect(findCurrencyImports({ "x.tsx": 'import {\n  a,\n} from\n  "../currency";' })).toEqual(["x.tsx:3"]);
+    expect(findCurrencyImports({ "x.tsx": 'require(\n"./currency.js"\n)' })).toEqual(["x.tsx:1"]);
   });
 
   it("ningún archivo de blocks/, system/, shop/ ni layout/ importa currency", () => {

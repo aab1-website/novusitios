@@ -56,18 +56,21 @@ const SEARCH_SCAN_UNITS = MAX_SEARCH_QUERY_LENGTH * 4;
 
 /**
  * Texto de búsqueda a partir del valor crudo de `?q=` (no confiable): toma el primer valor, lo acota antes de recorrerlo,
- * quita los caracteres de formato Unicode (categoría Cf: marcas de dirección, anchos cero, BOM, guion blando),
+ * quita los caracteres de formato Unicode (categoría Cf: marcas de dirección, anchos cero, BOM, guion blando)
+ * y los sustitutos sueltos (categoría Cs: mitades de par sin su pareja),
  * reemplaza los de control por un espacio, normaliza a NFC, compacta los espacios y acota la longitud a puntos de código.
  * Nunca se arma una dirección con él; solo se muestra escapado y se consulta.
  */
 export function normalizeSearchQuery(raw: string | readonly string[] | undefined): string {
-  const first = typeof raw === "string" ? raw : (raw?.[0] ?? "");
+  // El valor llega de la dirección y no es confiable: lo que no sea cadena (o lista cuyo primer valor no lo sea) cuenta como vacío.
+  const candidate: unknown = Array.isArray(raw) ? raw[0] : raw;
+  const first = typeof candidate === "string" ? candidate : "";
   let head = first.slice(0, SEARCH_SCAN_UNITS);
   // Un corte que deja medio par sustituto al final deja un carácter huérfano: se descarta.
   const last = head.charCodeAt(head.length - 1);
   if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
   let clean = "";
-  for (const ch of head.replace(/\p{Cf}/gu, "")) {
+  for (const ch of head.replace(/[\p{Cf}\p{Cs}]/gu, "")) {
     const code = ch.codePointAt(0) ?? 0;
     clean += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch;
   }

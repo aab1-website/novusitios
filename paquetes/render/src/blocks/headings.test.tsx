@@ -122,9 +122,42 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
       ["(f) preguntas frecuentes con título como primer bloque", pageOf([faq]), demoSiteA, "1,2,2"],
       ["(f) preguntas frecuentes con título tras héroe", pageOf([hero, faq]), demoSiteA, "1,2,3,3"],
       ["(f) preguntas frecuentes sin título", pageOf([faqUntitled]), demoSiteA, "1,2,2"],
-      ["cuerpo con ## y ###", pageOf([hero, { ...plain, id: "t-ab", body: "## A\n\n### B" }]), demoSiteA, "1,2,2"],
+      ["cuerpo con ## y ###", pageOf([hero, { ...plain, id: "t-ab", body: "## A\n\n### B" }]), demoSiteA, "1,2,3"],
     ];
-    for (const [label, page, site, expected] of proseCases) {
+    // Texto cuyo primer encabezado es de cuarto nivel: el primero sale siempre en la base, sin saltar un nivel.
+    const solo = "#### Solo\n\nx";
+    const plainSolo: Block = { ...plain, id: "t-solo", body: solo };
+    const titledSolo: Block = { ...titled, id: "t-titled-solo", body: solo };
+    const mediaSolo = { ...media, id: "m-solo", body: solo };
+    const mediaSoloUntitled = { ...mediaUntitled, id: "m-solo-2", body: solo };
+    const faqSolo: Block = { ...faqBlock, id: "f-solo", items: faqBlock.items.map((item) => ({ ...item, answer: solo })) };
+    const faqSoloUntitled: Block = { ...faqSolo, id: "f-solo-2", title: undefined };
+    const legalSoloSite: Site = {
+      ...demoSiteA,
+      legal: { ...demoSiteA.legal, documents: demoSiteA.legal.documents.map((d) => (d.kind === "returns" ? { ...d, body: solo } : d)) },
+    };
+    const soloCases: [string, Page, Site, string][] = [
+      ["#### Solo: texto sin título como primer bloque", pageOf([plainSolo]), demoSiteA, "1,2"],
+      ["#### Solo: texto con título como primer bloque", pageOf([titledSolo]), demoSiteA, "1,2"],
+      ["#### Solo: héroe y texto sin título", pageOf([hero, plainSolo]), demoSiteA, "1,2"],
+      ["#### Solo: héroe y texto con título", pageOf([hero, titledSolo]), demoSiteA, "1,2,3"],
+      ["#### Solo: mediaText con título como primer bloque", pageOf([mediaSolo]), demoSiteA, "1,2"],
+      ["#### Solo: mediaText con título tras héroe", pageOf([hero, mediaSolo]), demoSiteA, "1,2,3"],
+      ["#### Solo: mediaText sin título", pageOf([mediaSoloUntitled]), demoSiteA, "1,2"],
+      ["#### Solo: documento legal como primer bloque", pageOf([legal]), legalSoloSite, "1,2"],
+      ["#### Solo: documento legal tras héroe", pageOf([hero, legal]), legalSoloSite, "1,2,3"],
+      ["#### Solo: preguntas frecuentes con título como primer bloque", pageOf([faqSolo]), demoSiteA, "1,2,2"],
+      ["#### Solo: preguntas frecuentes con título tras héroe", pageOf([hero, faqSolo]), demoSiteA, "1,2,3,3"],
+      ["#### Solo: preguntas frecuentes sin título", pageOf([faqSoloUntitled]), demoSiteA, "1,2,2"],
+      ["cuerpo con # y luego ####", pageOf([{ ...plain, id: "t-ab2", body: "# A\n\n#### B" }]), demoSiteA, "1,2,3"],
+      ["cuerpo con #### repetidos: nunca baja más de un nivel", pageOf([{ ...plain, id: "t-4x", body: "#### A\n\n#### B\n\n# C\n\n#### D" }]), demoSiteA, "1,2,2,2,3"],
+      // Hermanos conservan su nivel; el nivel más alto visto hasta ahora fija la base (casos del plan, base 2).
+      ["#### A y #### B son hermanos", pageOf([{ ...plain, id: "t-h1", body: "#### A\n\n#### B" }]), demoSiteA, "1,2,2"],
+      ["# A, #### B, # C, ### D", pageOf([{ ...plain, id: "t-h2", body: "# A\n\n#### B\n\n# C\n\n### D" }]), demoSiteA, "1,2,3,2,3"],
+      ["## A, ### B, ### C", pageOf([{ ...plain, id: "t-h3", body: "## A\n\n### B\n\n### C" }]), demoSiteA, "1,2,3,3"],
+      ["### A, ## B, ### C", pageOf([{ ...plain, id: "t-h4", body: "### A\n\n## B\n\n### C" }]), demoSiteA, "1,2,2,3"],
+    ];
+    for (const [label, page, site, expected] of [...proseCases, ...soloCases]) {
       it(label, () => {
         const levels = headingLevels(drawPage(page, site));
         expectValidSequence(levels, label);
