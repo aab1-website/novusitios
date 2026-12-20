@@ -100,7 +100,7 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
           <ul className="flex items-center gap-9 text-[11px] font-normal uppercase tracking-[0.12em]">
             {items.map((item) => (
               <li key={item.id} className="group relative">
-                <SiteLink href={item.href} className={`inline-block py-7 hover:underline hover:underline-offset-[6px] ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
+                <SiteLink href={item.href} className={`inline-block py-7 hover:underline hover:decoration-dotted hover:underline-offset-[6px] ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
                   {item.label}
                 </SiteLink>
                 {item.children.length > 0 && (

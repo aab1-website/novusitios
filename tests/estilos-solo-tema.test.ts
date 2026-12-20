@@ -66,9 +66,10 @@ describe("globals.css (fuente)", () => {
  * La transparencia sigue permitida en bordes y divisorias (`border-…/NN`).
  */
 export function findTextTransparency(line: string): string[] {
-  if (/<Icon[A-Za-z]*\b/.test(line)) return [];
+  // Solo las etiquetas de icono quedan exentas; el resto de la línea se analiza.
+  const text = line.replaceAll(/<Icon[A-Za-z]*\b[^>]*>/g, "");
   const found: string[] = [];
-  for (const m of line.matchAll(/(?<![\w-])((?:[a-z-]+:)*)(text-[a-z-]+\/(?:\d+|\[[^\]]+\])|opacity-(?!0\b|100\b)(?:\d+|\[[^\]]+\]))/g)) {
+  for (const m of text.matchAll(/(?<![\w-])((?:[a-z-]+:)*)(text-[a-z-]+\/(?:\d+|\[[^\]]+\])|opacity-(?!0\b|100\b)(?:\d+|\[[^\]]+\]))/g)) {
     if (!m[1]!.split(":").includes("disabled")) found.push(m[0]);
   }
   return found;
@@ -89,6 +90,7 @@ describe("la transparencia no se aplica al texto", () => {
     expect(findTextTransparency('<p className="border-background/10 transition-opacity opacity-0 group-hover:opacity-100">')).toEqual([]);
     expect(findTextTransparency('<p className="disabled:opacity-40">')).toEqual([]);
     expect(findTextTransparency('<IconBag className="h-6 hover:opacity-70" />')).toEqual([]);
+    expect(findTextTransparency('<IconPin className="h-4" /><span className="opacity-60">x</span>')).toEqual(["opacity-60"]);
   });
 
   it("ningún archivo del render ni de la app aplica opacidad a un color de texto", () => {

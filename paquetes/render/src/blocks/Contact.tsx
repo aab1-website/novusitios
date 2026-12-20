@@ -8,8 +8,8 @@ import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
 import { BrandMark, hasCardContent, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
-/** Título del formulario: 26 px en todos los anchos. */
-const FORM_TITLE_CLASS = "text-[26px] uppercase text-primary";
+/** Título del formulario: la escala de títulos (26 px) en todos los anchos. */
+const FORM_TITLE_CLASS = "text-titulo uppercase text-primary";
 
 /** Formulario de contacto: solo se dibuja; el envío llega en el bloque 4. */
 function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">["block"]["form"]>; level: 1 | 2 | 3 }): ReactElement {
