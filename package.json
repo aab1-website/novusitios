@@ -9,7 +9,11 @@
     "start": "next start",
     "lint": "next typegen && eslint . && tsc --noEmit",
     "test": "vitest",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "referencia:rutas": "node scripts/referencia/rutas.mts",
+    "referencia:capturas": "playwright test --update-snapshots",
+    "referencia:comparar": "playwright test",
+    "criterio3:huellas": "node scripts/criterio3/huellas.mts"
   },
   "dependencies": {
     "@fontsource-variable/lora": "5.3.1",
