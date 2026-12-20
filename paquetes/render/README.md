@@ -23,10 +23,15 @@ Las rutas de Next viven en `app/` y la fuente de datos en `lib/sitio/fuente.ts`;
   o «no encontrado»). Las direcciones de tienda, producto, categoría, carrito, pago y búsqueda salen de `site.routes`
   (`systemHref`, `linkHref`); ninguna se escribe a mano (lo comprueba `tests/direcciones-de-sistema.test.ts`).
 - `SystemView`, `SearchPage` (`SearchShell` y `SearchBody`), `NotFoundContent`, `ErrorContent` y `ErrorTextsProvider`: vistas de sistema.
-- `Header`, `Footer`, `Breadcrumbs`, `SkipLink`, `HeaderSpacer`: piezas fijas del armazón.
+- `DocumentShell`: el armazón del documento (`<html lang>` con las variables del tema, enlace de salto, cabecera, `<main id="contenido">`
+  y pie). Lo usan `app/layout.tsx` (que sigue importando las fuentes y `globals.css`) y las pruebas de accesibilidad, de modo que
+  ambos dibujan el mismo documento. Una prueba falla si pierde el idioma, el enlace de salto o `<main>`.
+- `Header`, `Footer`, `Breadcrumbs`, `SkipLink`, `HeaderSpacer`: piezas fijas del armazón. El menú móvil se cierra con Escape y
+  devuelve el foco a su botón; el carrusel tiene un botón de pausa y reanudación del avance automático (WCAG 2.2.2).
 - `themeCssVars(site.theme)`: las 14 variables `--t-*` que el armazón fija en `<html style>`. Todo color sale del tema.
-- `RichText`: texto con formato (CommonMark puro, sin GFM ni HTML en crudo; sin `dangerouslySetInnerHTML`). Los encabezados nunca
-  bajan más de un nivel respecto del anterior y el primero sale en `headingBase`.
+- `RichText`: texto con formato (CommonMark puro, sin GFM ni HTML en crudo; sin `dangerouslySetInnerHTML`). El menor nivel de
+  encabezado visto en el texto sale en `headingBase` y los más profundos, un nivel por debajo: nunca hay salto y los hermanos
+  conservan su nivel.
 - `pageMetadata`, `buildRobotsTxt`, `buildSitemapXml`: metadatos, `robots.txt` y mapa del sitio.
 - `PLATFORM_TEXTS`: los textos genéricos de la plataforma («Saltar al contenido», «Agotado», …). Ninguno nombra a un cliente.
 
