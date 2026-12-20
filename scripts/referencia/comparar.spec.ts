@@ -38,6 +38,9 @@ function shotName(route: string, width: number): string {
 /** Modo de capturas de base (`pnpm run referencia:capturas`): solo ahí se envía el token, y solo al sitio de referencia. */
 const CAPTURE_MODE = process.env.REFERENCIA_MODO === "capturas";
 
+/** Tope de saltos internos que se siguen con el token antes de entregar la respuesta tal cual. */
+const MAX_SAME_ORIGIN_REDIRECTS = 10;
+
 test.beforeEach(async ({ context, baseURL }) => {
   const token = process.env.REFERENCIA_TOKEN;
   if (!CAPTURE_MODE || token === undefined || token === "" || baseURL === undefined) return;
@@ -56,12 +59,22 @@ test.beforeEach(async ({ context, baseURL }) => {
       return;
     }
     // `route.continue({ headers })` aplicaría el encabezado también a las redirecciones que inicie la petición,
-    // aunque salgan a otro origen. Por eso se pide sin seguir redirecciones y se entrega la respuesta tal cual:
-    // el navegador sigue el 30x por su cuenta y ese salto vuelve a pasar por este filtro de origen.
-    const response = await route.fetch({
-      headers: { ...request.headers(), authorization: `Bearer ${token}` },
-      maxRedirects: 0,
-    });
+    // aunque salgan a otro origen, y un salto que el navegador sigue por su cuenta ya no vuelve a pasar por aquí.
+    // Por eso las redirecciones se siguen a mano mientras se queden en el origen de la referencia (con el token)
+    // y, si una sale a otro origen, se entrega el 30x tal cual: el navegador la sigue sin token.
+    // Limitación: tras un salto interno la dirección del navegador queda en la URL pedida, no en la final.
+    const headers = { ...request.headers(), authorization: `Bearer ${token}` };
+    let url = request.url();
+    let response = await route.fetch({ url, headers, maxRedirects: 0 });
+    for (let hop = 0; hop < MAX_SAME_ORIGIN_REDIRECTS; hop += 1) {
+      const status = response.status();
+      const location = status >= 300 && status < 400 ? response.headers()["location"] : undefined;
+      if (location === undefined) break;
+      const next = new URL(location, url);
+      if (next.origin !== allowedOrigin) break;
+      url = next.href;
+      response = await route.fetch({ url, headers, maxRedirects: 0 });
+    }
     await route.fulfill({ response });
   });
 });
