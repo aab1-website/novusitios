@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { THEME_CONTRAST_PAIRS } from "./contrast.ts";
 import { demoSiteA } from "./fixtures/index.ts";
-import { HostnameSchema, TENANT_ID_REGEX, TenantConfigSchema, parseTenantConfig } from "./tenant.ts";
+import { HostnameSchema, RESERVED_TENANT_IDS, TENANT_ID_REGEX, TenantConfigSchema, isPlatformHost, parseTenantConfig } from "./tenant.ts";
 import { SITE_LOCALE } from "./site.ts";
 
 const valid = {
@@ -22,7 +22,7 @@ describe("TENANT_ID_REGEX", () => {
     for (const ok of ["demo-a", "a1b", "abc", "a".repeat(40), "a-b-c"]) expect(TENANT_ID_REGEX.test(ok), ok).toBe(true);
   });
   it("rechaza identificadores inválidos", () => {
-    for (const bad of ["a", "ab", "-a", "a-", "-ab", "a--b", "A-b", "a_b", "a b", "a.b", "a".repeat(41), "", "ñandú", "a1b\n"]) {
+    for (const bad of ["a", "ab", "-a", "a-", "-ab", "1ab", "123", "a--b", "A-b", "a_b", "a b", "a.b", "a".repeat(41), "", "ñandú", "a1b\n"]) {
       expect(TENANT_ID_REGEX.test(bad), JSON.stringify(bad)).toBe(false);
     }
   });
@@ -132,5 +132,23 @@ describe("TenantConfigSchema", () => {
   it("los mensajes están en español", () => {
     const msgs = issues({ ...valid, tenantId: "A" }).map((i) => i.message).join(" ");
     expect(msgs).toContain("Identificador inválido");
+  });
+
+  it("rechaza identificadores reservados y dominios de la plataforma", () => {
+    const base = { tenantId: "demo-a", domains: ["demo-a.example"], canonicalOrigin: "https://demo-a.example", commerce: { provider: "simulated", leads: true }, acceptedContrastPairs: [] };
+    expect(parseTenantConfig(base).ok).toBe(true);
+    for (const id of RESERVED_TENANT_IDS) {
+      const result = parseTenantConfig({ ...base, tenantId: id });
+      expect(result.ok, id).toBe(false);
+      if (!result.ok) expect(result.issues).toContainEqual({ path: "/tenantId", message: "El identificador está reservado por la plataforma" });
+    }
+    for (const host of ["demo-b---servicio-abc-ue.a.run.app", "servicio.a.run.app", "demo-b.localhost", "a---b.example"]) {
+      expect(isPlatformHost(host), host).toBe(true);
+      const result = parseTenantConfig({ ...base, domains: ["demo-a.example", host] });
+      expect(result.ok, host).toBe(false);
+      if (!result.ok) expect(result.issues).toContainEqual({ path: "/domains/1", message: "El dominio pertenece a la plataforma" });
+    }
+    expect(isPlatformHost("tienda.demo-a.example")).toBe(false);
+    expect(isPlatformHost("run.app.example")).toBe(false);
   });
 });

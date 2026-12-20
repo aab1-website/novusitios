@@ -19,10 +19,10 @@ export const SYSTEM_ROUTE_KIND: Readonly<Record<SystemRouteKey, SystemRouteKind>
 /** Rutas de sistema a las que un enlace interno puede apuntar (la confirmación de un pedido, no). */
 export const LINKABLE_SYSTEM_ROUTES: readonly SystemRouteKey[] = SYSTEM_ROUTE_KEYS.filter((k) => k !== "orderPrefix");
 
-/** Prefijos que la plataforma se reserva; ningún comercio puede usarlos. */
 /** Prefijo de la ruta interna a la que el `proxy` reescribe cada petición (nunca se sirve desde fuera). */
 export const INTERNAL_ROUTE_PREFIX = "/sitio-interno/";
 
+/** Prefijos que la plataforma se reserva; ningún comercio puede usarlos. */
 export const PLATFORM_RESERVED_PREFIXES = Object.freeze(["/api/", "/health/", INTERNAL_ROUTE_PREFIX] as const);
 
 export const ROUTE_SLUG_REGEX = /^[a-z0-9-]{1,100}$/;

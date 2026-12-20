@@ -6,8 +6,19 @@ import { THEME_CONTRAST_PAIRS } from "./contrast.ts";
 import type { SchemaIssue } from "./parse.ts";
 import { toJsonPointer } from "./pointer.ts";
 
-/** De 3 a 40 caracteres, minúsculas, cifras y guiones; sin `--`, para no confundirse con el `---` de las etiquetas. */
-export const TENANT_ID_REGEX = /^(?!.*--)[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+/** De 3 a 40 caracteres, minúsculas, cifras y guiones; empieza con letra y no lleva `--`, para no confundirse con el `---` de las etiquetas. */
+export const TENANT_ID_REGEX = /^(?!.*--)[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/** Identificadores que la plataforma usa para sí misma; ningún comercio puede llamarse así. */
+export const RESERVED_TENANT_IDS: readonly string[] = Object.freeze(["muestra", "referencia", "api", "health", "www", "sitio-interno"]);
+
+/** Sufijos de las direcciones propias de la plataforma: no pueden declararse como dominio de un comercio. */
+export const PLATFORM_HOST_SUFFIXES: readonly string[] = Object.freeze([".run.app", ".localhost"]);
+
+/** Un dominio de comercio no es una dirección de la plataforma ni lleva el `---` de las etiquetas. */
+export function isPlatformHost(host: string): boolean {
+  return host.includes("---") || PLATFORM_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
 
 /**
  * Nombre de dominio en minúsculas, ASCII, sin punto final, sin puerto y con al menos dos etiquetas.
@@ -18,13 +29,19 @@ export const HOSTNAME_REGEX = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,6
 
 export const HostnameSchema = z.string().max(253, "Máximo 253 caracteres").regex(HOSTNAME_REGEX, "Dominio inválido: use minúsculas, sin puerto ni punto final");
 
+/** Dominio que un comercio puede declarar como propio. */
+const TenantDomainSchema = HostnameSchema.refine((host) => !isPlatformHost(host), "El dominio pertenece a la plataforma");
+
 const CONTRAST_PAIR_IDS = THEME_CONTRAST_PAIRS.map((p) => p.id) as [string, ...string[]];
 const ORIGIN_PREFIX = "https://";
 
 export const TenantConfigSchema = z
   .strictObject({
-    tenantId: z.string().regex(TENANT_ID_REGEX, "Identificador inválido: de 3 a 40 caracteres en minúsculas, cifras y guiones, sin «--»"),
-    domains: z.array(HostnameSchema).min(1, "Al menos un dominio").max(10, "Máximo 10 dominios"),
+    tenantId: z
+      .string()
+      .regex(TENANT_ID_REGEX, "Identificador inválido: de 3 a 40 caracteres en minúsculas, cifras y guiones, empieza con letra y sin «--»")
+      .refine((id) => !RESERVED_TENANT_IDS.includes(id), "El identificador está reservado por la plataforma"),
+    domains: z.array(TenantDomainSchema).min(1, "Al menos un dominio").max(10, "Máximo 10 dominios"),
     canonicalOrigin: z.string().max(260).startsWith(ORIGIN_PREFIX, "El origen debe empezar con «https://»"),
     commerce: z.discriminatedUnion("provider", [z.strictObject({ provider: z.literal("simulated"), leads: z.boolean() })]),
     acceptedContrastPairs: z.array(z.enum(CONTRAST_PAIR_IDS, "Par de contraste desconocido")).max(8, "Máximo 8 pares"),

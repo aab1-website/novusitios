@@ -103,7 +103,7 @@ Decisiones del dueño (2026-12-20):
 
 1. El bloque incluye el pedido y el pago de prueba, con comercio simulado y QR falso. Solo fuera de producción.
 2. Requisito para la fase 1: la CDN nunca sirve contenido viejo. No se usa `stale-while-revalidate` en la CDN.
-3. La cuenta de cómputo por defecto pasa al bloque 5.
+3. Reasignación del plan (no es decisión del dueño): la cuenta de cómputo por defecto se trata en el bloque 5, porque el bloque 4 no toca Firestore.
 
 ## Medición del esfuerzo
 
