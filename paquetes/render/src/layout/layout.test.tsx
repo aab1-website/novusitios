@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import type { CatalogCategory } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
 import { nullMediaResolver, type MediaResolver } from "../media.tsx";
+import { PLATFORM_TEXTS } from "../texts.ts";
 import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { Footer } from "./Footer.tsx";
 import { Header } from "./Header.tsx";
@@ -91,6 +92,21 @@ describe("Footer", () => {
   it("el pie muestra los teléfonos de cada ubicación", () => {
     const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
     expect(html).toContain('href="tel:+59122000001"');
+  });
+
+  it("el teléfono que el pie ya enlaza no se repite dentro de la ubicación", () => {
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
+    expect(html.split('href="tel:+59122000001"').length - 1).toBe(1);
+    const site: Site = { ...demoSiteA, footer: { ...demoSiteA.footer, links: demoSiteA.footer.links.filter((l) => l.link.type !== "phone") } };
+    const without = renderToStaticMarkup(<Footer ctx={ctxFor(site)} />);
+    expect(without.split('href="tel:+59122000001"').length - 1).toBe(1);
+  });
+
+  it("separa las direcciones de los horarios y rotula los horarios", () => {
+    const html = renderToStaticMarkup(<Footer ctx={ctxFor(demoSiteA)} />);
+    expect(html).toContain(PLATFORM_TEXTS.hoursLabel);
+    expect(html.split(PLATFORM_TEXTS.hoursLabel).length - 1).toBe(1);
+    expect(html).toContain("Calle Ficticia 123");
   });
 
   it("sin `showLocations` no dibuja ubicaciones", () => {

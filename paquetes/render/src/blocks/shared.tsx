@@ -56,8 +56,21 @@ type Location = Site["locations"][number];
  * Teléfonos de una ubicación, como enlaces `tel:` separados por un punto medio; un identificador que ya no existe se omite.
  * Va dentro de un párrafo, tras un salto de línea. No dibuja nada si la ubicación no tiene teléfonos vigentes.
  */
-export function LocationPhones({ location, ctx, linkClassName }: { location: Location; ctx: RenderContext; linkClassName: string }): ReactNode {
-  const phones = location.phoneIds.flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id));
+export function LocationPhones({
+  location,
+  ctx,
+  linkClassName,
+  omitNumbers,
+}: {
+  location: Location;
+  ctx: RenderContext;
+  linkClassName: string;
+  /** Números que ya se muestran en otro punto de la misma zona (p. ej. un enlace del pie): no se repiten. */
+  omitNumbers?: ReadonlySet<string>;
+}): ReactNode {
+  const phones = location.phoneIds
+    .flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id))
+    .filter((p) => omitNumbers === undefined || !omitNumbers.has(p.number));
   if (phones.length === 0) return null;
   return (
     <>
