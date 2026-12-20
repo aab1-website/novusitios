@@ -5,7 +5,10 @@ import { MediaImage } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
 import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
-import { BrandMark, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+import { BrandMark, LocationHours, LocationPlace, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+
+/** Título del formulario: 26 px en todos los anchos. */
+const FORM_TITLE_CLASS = "text-[26px] uppercase text-primary";
 import type { BlockProps } from "./types.ts";
 
 /** Formulario de contacto: solo se dibuja; el envío llega en el bloque 4. */
@@ -15,7 +18,7 @@ function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">[
   return (
     <div>
       {form.title !== undefined && (
-        <Heading level={level} className={SECTION_TITLE_CLASS}>
+        <Heading level={level} className={FORM_TITLE_CLASS}>
           {form.title}
         </Heading>
       )}
@@ -58,19 +61,19 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
     <div>
       {block.showBrandLogo && <BrandMark ctx={ctx} />}
       {hasTitle && (
-        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} ${block.showBrandLogo ? "mt-6" : ""}`}>
+        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} text-center leading-tight ${block.showBrandLogo ? "mt-6" : ""}`}>
           {block.title}
         </Heading>
       )}
       {block.body !== undefined && (
-        <div className="mt-4 text-[14px]">
+        <div className="mt-6 text-[14px]">
           <Rich text={block.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, hasTitle)} />
         </div>
       )}
       <ul className="mt-8 space-y-4 text-[14px] text-ink">
         {locations.map((location, i) => (
-          <li key={`${i}-${location.id}`}>
-            <LocationCard location={location} ctx={ctx} />
+          <li key={`${i}-${location.id}`} className="empty:hidden">
+            <LocationPlace location={location} ctx={ctx} showName={location.name !== site.brand.name} />
           </li>
         ))}
         {phones.length > 0 && (
@@ -102,6 +105,11 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
             </li>
           );
         })}
+        {locations.map((location, i) => (
+          <li key={`hours-${i}-${location.id}`} className="empty:hidden">
+            <LocationHours location={location} />
+          </li>
+        ))}
       </ul>
       {block.image !== undefined && (
         <div className="mt-10">

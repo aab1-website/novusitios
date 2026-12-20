@@ -6,7 +6,8 @@ import { linkHref } from "../links.ts";
 import { MediaImage } from "../media.tsx";
 import { RichText, type RichTextHeadingBase } from "../richtext/RichText.tsx";
 import { SiteLink } from "../SiteLink.tsx";
-import { IconPin } from "../layout/icons.tsx";
+import { IconClock, IconPin } from "../layout/icons.tsx";
+import { PLATFORM_TEXTS } from "../texts.ts";
 
 /** Clase del título de sección (la misma de `.titulo-seccion`, sin forzar el centrado). */
 export const SECTION_TITLE_CLASS = "text-[26px] uppercase tracking-wide text-primary md:text-[30px]";
@@ -106,40 +107,51 @@ export function LocationPhones({
   );
 }
 
-/** Ubicación con su dirección, ciudad, horarios, aviso y teléfonos. */
-export function LocationCard({ location, ctx }: { location: Location; ctx: RenderContext }): ReactNode {
+/** Línea de lugar de una ubicación: dirección y ciudad, con el aviso y los teléfonos de la ubicación. Sin nada que mostrar no dibuja nada. */
+export function LocationPlace({ location, ctx, showName }: { location: Location; ctx: RenderContext; showName: boolean }): ReactNode {
+  const address = [location.address, location.city].filter((part): part is string => part !== undefined).join(", ");
+  if (address === "" && location.note === undefined && !showName) return null;
   return (
     <div className="flex gap-3">
-      <IconPin className="mt-1 h-5 w-5 shrink-0 text-primary" />
-      <p className="text-[14px] text-ink">
-        <span className="font-semibold">{location.name}</span>
-        {location.address !== undefined && (
-          <>
-            <br />
-            {location.address}
-          </>
-        )}
-        {location.city !== undefined && (
-          <>
-            <br />
-            {location.city}
-          </>
-        )}
-        {location.hours.map((line, i) => (
-          <span key={`${i}-${line}`}>
-            <br />
-            {line}
-          </span>
-        ))}
+      <IconPin className="mt-1 h-4 w-4 shrink-0 text-primary" />
+      <p>
+        {showName && <span className="block font-semibold">{location.name}</span>}
+        {address}
         {/* PLAN: el aviso (`note`) se muestra siempre que exista, como en el pie; el plan solo exige mostrarlo cuando no hay dirección. */}
         {location.note !== undefined && (
           <>
-            <br />
+            {address !== "" && <br />}
             {location.note}
           </>
         )}
         <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-primary" />
       </p>
+    </div>
+  );
+}
+
+/** Línea de horarios de una ubicación, con su rótulo; sin horarios no dibuja nada. */
+export function LocationHours({ location }: { location: Location }): ReactNode {
+  if (location.hours.length === 0) return null;
+  return (
+    <div className="flex gap-3">
+      <IconClock className="mt-1 h-4 w-4 shrink-0 text-primary" />
+      <p>
+        {PLATFORM_TEXTS.hoursLabel} {location.hours.join(" · ")}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Ubicación en dos líneas: lugar y horarios. El nombre se omite cuando repite el del propio comercio (la ubicación
+ * principal); el de una sucursal con otro nombre sí se muestra.
+ */
+export function LocationCard({ location, ctx, showName = true }: { location: Location; ctx: RenderContext; showName?: boolean }): ReactNode {
+  return (
+    <div className="space-y-4 text-[14px] text-ink">
+      <LocationPlace location={location} ctx={ctx} showName={showName} />
+      <LocationHours location={location} />
     </div>
   );
 }
