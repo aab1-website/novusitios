@@ -119,4 +119,35 @@ describe("menú móvil de la cabecera", () => {
     expect(toggle().disabled).toBe(false);
     expect(toggle().tabIndex).toBe(0);
   });
+
+  it("Escape cierra el menú y devuelve el foco al botón que lo abrió", () => {
+    act(() => toggle().click());
+    const link = mobileMenu()?.querySelector("a");
+    if (link === null || link === undefined) throw new Error("Sin enlaces en el menú");
+    act(() => link.focus());
+    expect(document.activeElement).toBe(link);
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(mobileMenu()).toBeNull();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it("otras teclas no cierran el menú, y con el menú cerrado Escape no mueve el foco", () => {
+    act(() => toggle().click());
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(mobileMenu()).not.toBeNull();
+    act(() => toggle().click());
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.activeElement).not.toBe(toggle());
+  });
+
+  it("al abrir y al cerrar con el botón el foco queda en él", () => {
+    act(() => toggle().click());
+    expect(document.activeElement).toBe(toggle());
+    (document.activeElement as HTMLElement).blur();
+    act(() => toggle().click());
+    expect(mobileMenu()).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
 });

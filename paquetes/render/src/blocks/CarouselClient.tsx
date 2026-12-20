@@ -18,21 +18,33 @@ const INTERVAL_MS = 6500;
 
 /*
  * Avance automático: se detiene con el puntero o el foco y no corre con `prefers-reduced-motion`.
- * Con una sola diapositiva no hay avance ni botones.
+ * Un botón permite pausarlo y reanudarlo (WCAG 2.2.2); esa pausa manual no se anula al salir el puntero o el foco.
+ * Con una sola diapositiva no hay avance ni botones; con movimiento reducido no hay avance y el botón de pausa no se dibuja.
  */
 export function CarouselClient({ title, headingLevel, action, slides }: CarouselClientProps): ReactNode {
   const [current, setCurrent] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
+  const [manuallyPaused, setManuallyPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const paused = hovered || focused || manuallyPaused;
   const count = slides.length;
   const many = count > 1;
 
+  // La preferencia se lee en el cliente (el servidor dibuja el botón); si cambia, se actualiza.
   useEffect(() => {
-    if (!many || paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = (): void => setReducedMotion(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!many || paused || reducedMotion) return;
     const timer = setInterval(() => setCurrent((i) => (i + 1) % count), INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [many, paused, count]);
+  }, [many, paused, reducedMotion, count]);
 
   const go = (delta: number): void => setCurrent((i) => (i + delta + count) % count);
 
@@ -99,6 +111,23 @@ export function CarouselClient({ title, headingLevel, action, slides }: Carousel
               />
             ))}
           </div>
+          {!reducedMotion && (
+            <button
+              type="button"
+              onClick={() => {
+                // Reanudar es una decisión explícita: el puntero o el foco que quedan sobre el botón no deben frenar de nuevo el avance.
+                if (manuallyPaused) {
+                  setHovered(false);
+                  setFocused(false);
+                }
+                setManuallyPaused((v) => !v);
+              }}
+              aria-label={manuallyPaused ? PLATFORM_TEXTS.carouselResume : PLATFORM_TEXTS.carouselPause}
+              className="absolute bottom-3 right-4 p-3 text-xl text-background"
+            >
+              <span aria-hidden="true">{manuallyPaused ? "▶" : "❚❚"}</span>
+            </button>
+          )}
         </>
       )}
     </div>

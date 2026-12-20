@@ -168,7 +168,9 @@ describe("D1: casos límite", () => {
     const one = draw([{ ...carousel, slides: carousel.slides.slice(0, 1) }], ctxFor(demoSiteA));
     expect(one).not.toContain("<button");
     const many = draw([carousel], ctxFor(demoSiteA));
-    expect(count(many, /<button/g)).toBe(2 + carousel.slides.length);
+    // Flechas anterior y siguiente, un punto por diapositiva y el botón de pausa.
+    expect(count(many, /<button/g)).toBe(3 + carousel.slides.length);
+    expect(many).toContain("Pausar el avance automático");
     expect(many).toContain('aria-roledescription="carrusel"');
   });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ResolvedMedia } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { IconBag, IconClose, IconMenu, IconSearch } from "./icons.tsx";
@@ -58,6 +58,7 @@ function Logo({ logoLight, logoDark, brandName }: Pick<HeaderClientProps, "logoL
 export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, searchHref, cartHref, texts }: HeaderClientProps): ReactNode {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = (): void => setScrolled(window.scrollY > 40);
@@ -67,6 +68,22 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
   }, []);
 
   const close = (): void => setOpen(false);
+  // Escape cierra el menú desde cualquier punto y devuelve el foco al botón que lo abrió (el elemento enfocado dentro del menú desaparece).
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+  // Algunos navegadores no enfocan un botón al pulsarlo: el foco se deja en él de forma explícita, también al cerrar.
+  const onToggle = (): void => {
+    setOpen((v) => !v);
+    toggleRef.current?.focus();
+  };
   const solid = scrolled || open;
 
   return (
@@ -109,7 +126,7 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
           <SiteLink href={cartHref} aria-label={texts.cart} className="hover:opacity-70" onClick={close}>
             <IconBag className="h-6 w-6" />
           </SiteLink>
-          <button type="button" className="lg:hidden" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? texts.closeMenu : texts.openMenu} onClick={() => setOpen((v) => !v)}>
+          <button ref={toggleRef} type="button" className="lg:hidden" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? texts.closeMenu : texts.openMenu} onClick={onToggle}>
             {open ? <IconClose className="h-6 w-6" /> : <IconMenu className="h-6 w-6" />}
           </button>
         </div>

@@ -116,4 +116,65 @@ describe("CarouselClient", () => {
     expect(vi.getTimerCount()).toBe(0);
     root = createRoot(host);
   });
+
+  describe("botón de pausa (WCAG 2.2.2)", () => {
+    const pauseButton = (): HTMLButtonElement | null => host.querySelector<HTMLButtonElement>('button[aria-label="Pausar el avance automático"]');
+    const resumeButton = (): HTMLButtonElement | null => host.querySelector<HTMLButtonElement>('button[aria-label="Reanudar el avance automático"]');
+
+    it("hay un botón de tipo button con nombre accesible que cambia con el estado", () => {
+      mount(<CarouselClient {...props} />);
+      const button = pauseButton();
+      expect(button).not.toBeNull();
+      expect(button?.type).toBe("button");
+      expect(button?.textContent).not.toBe("");
+      expect(button?.querySelector("[aria-hidden='true']")).not.toBeNull();
+      act(() => button?.click());
+      expect(pauseButton()).toBeNull();
+      expect(resumeButton()).not.toBeNull();
+      act(() => resumeButton()?.click());
+      expect(pauseButton()).not.toBeNull();
+    });
+
+    it("pausar detiene el avance y la pausa sigue al salir el puntero y el foco; reanudar lo continúa", () => {
+      mount(<CarouselClient {...props} />);
+      const container = host.firstElementChild as HTMLElement;
+      act(() => pauseButton()?.click());
+      // Un solo paso (6,5 s): un múltiplo del ciclo completo daría la vuelta y no detectaría la falta de pausa.
+      act(() => vi.advanceTimersByTime(6500));
+      expect(visible()).toEqual([0]);
+      // Entrar y salir el puntero y el foco no anula la pausa manual.
+      act(() => container.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+      act(() => container.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+      const next = host.querySelector<HTMLButtonElement>('button[aria-label="Diapositiva siguiente"]');
+      act(() => next?.focus());
+      act(() => next?.blur());
+      act(() => vi.advanceTimersByTime(6500));
+      expect(visible()).toEqual([0]);
+      act(() => resumeButton()?.click());
+      act(() => vi.advanceTimersByTime(6500));
+      expect(visible()).toEqual([1]);
+    });
+
+    it("reanudar con el puntero y el foco sobre el botón sí continúa el avance", () => {
+      mount(<CarouselClient {...props} />);
+      const container = host.firstElementChild as HTMLElement;
+      act(() => pauseButton()?.click());
+      act(() => container.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+      act(() => resumeButton()?.focus());
+      act(() => resumeButton()?.click());
+      act(() => vi.advanceTimersByTime(6500));
+      expect(visible()).toEqual([1]);
+    });
+
+    it("con una sola diapositiva o con movimiento reducido no se dibuja", () => {
+      mount(<CarouselClient {...props} slides={slides.slice(0, 1)} />);
+      expect(pauseButton()).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+      reduceMotion(true);
+      mount(<CarouselClient {...props} />);
+      expect(pauseButton()).toBeNull();
+      expect(resumeButton()).toBeNull();
+    });
+  });
 });
