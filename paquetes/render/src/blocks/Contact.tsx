@@ -5,11 +5,11 @@ import { MediaImage } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
 import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
-import { BrandMark, LocationHours, LocationPlace, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+import { BrandMark, hasCardContent, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+import type { BlockProps } from "./types.ts";
 
 /** Título del formulario: 26 px en todos los anchos. */
 const FORM_TITLE_CLASS = "text-[26px] uppercase text-primary";
-import type { BlockProps } from "./types.ts";
 
 /** Formulario de contacto: solo se dibuja; el envío llega en el bloque 4. */
 function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">["block"]["form"]>; level: 1 | 2 | 3 }): ReactElement {
@@ -56,6 +56,10 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
   const phones = block.phoneIds.flatMap((id) => site.contact.phones.filter((p) => p.id === id));
   const emails = block.emailIds.flatMap((id) => site.contact.emails.filter((e) => e.id === id));
   const locations = block.locationIds.flatMap((id) => site.locations.filter((l) => l.id === id));
+  const showNames = locations.length > 1;
+  const groups = locations
+    .map((location) => ({ location, showName: showNames || location.name !== site.brand.name }))
+    .filter(({ location, showName }) => hasCardContent(location, ctx, showName));
   const hasTitle = block.title !== undefined;
   const info = (
     <div>
@@ -71,9 +75,10 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
         </div>
       )}
       <ul className="mt-8 space-y-4 text-[14px] text-ink">
-        {locations.map((location, i) => (
-          <li key={`${i}-${location.id}`} className="empty:hidden">
-            <LocationPlace location={location} ctx={ctx} showName={location.name !== site.brand.name} />
+        {/* Cada ubicación es un grupo: lugar, teléfonos y horarios juntos. El nombre solo se omite si es la única y repite el de la marca. */}
+        {groups.map(({ location, showName }, i) => (
+          <li key={`${i}-${location.id}`}>
+            <LocationCard location={location} ctx={ctx} showName={showName} />
           </li>
         ))}
         {phones.length > 0 && (
@@ -105,11 +110,6 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
             </li>
           );
         })}
-        {locations.map((location, i) => (
-          <li key={`hours-${i}-${location.id}`} className="empty:hidden">
-            <LocationHours location={location} />
-          </li>
-        ))}
       </ul>
       {block.image !== undefined && (
         <div className="mt-10">

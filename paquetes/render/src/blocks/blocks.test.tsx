@@ -277,6 +277,46 @@ describe("D1: casos límite", () => {
     expect(other).toContain('font-semibold">Tienda central');
   });
 
+  it("contact: con dos o más ubicaciones cada grupo lleva su nombre, aunque repita el de la marca, y sus horarios", () => {
+    const contact = example("contact");
+    const brand = demoSiteA.brand.name;
+    const site: Site = {
+      ...demoSiteA,
+      locations: [
+        { id: "loc-1", name: brand, address: "Calle Uno 1", hours: ["Lun a Vie 9:00"], phoneIds: ["phone-2"] },
+        { id: "loc-2", name: "Sucursal Dos", address: "Calle Dos 2", hours: ["Sáb 10:00"], phoneIds: [] },
+      ],
+    };
+    const html = draw([{ ...contact, locationIds: ["loc-1", "loc-2"], phoneIds: [], emailIds: [] }], ctxFor(site));
+    const groups = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toContain(`font-semibold">${brand}`);
+    expect(groups[0]).toContain("Calle Uno 1");
+    expect(groups[0]).toContain("Lun a Vie 9:00");
+    expect(groups[0]).toContain('href="tel:+59122000001"');
+    expect(groups[0]).not.toContain("Sáb 10:00");
+    expect(groups[1]).toContain('font-semibold">Sucursal Dos');
+    expect(groups[1]).toContain("Sáb 10:00");
+  });
+
+  it("contact: una ubicación única que solo tiene teléfonos y repite el nombre de la marca conserva sus teléfonos", () => {
+    const site: Site = { ...demoSiteA, locations: [{ id: "loc-1", name: demoSiteA.brand.name, hours: [], phoneIds: ["phone-1", "phone-2"] }] };
+    const html = draw([{ ...example("contact"), locationIds: ["loc-1"], phoneIds: [], emailIds: [] }], ctxFor(site));
+    expect(html).toContain('href="tel:+59170000001"');
+    expect(html).toContain('href="tel:+59122000001"');
+    expect(html).not.toContain(`font-semibold">${demoSiteA.brand.name}`);
+    expect(html).not.toContain("<p><br/>");
+  });
+
+  it("contact: nunca deja un `<li>` vacío en el sitio A", () => {
+    for (const page of demoSiteA.pages) {
+      const html = draw(page.blocks, ctxFor(demoSiteA));
+      expect(html).not.toMatch(/<li[^>]*>\s*(?:<div[^>]*>\s*<\/div>)?\s*<\/li>/);
+    }
+    const contact = draw([{ ...example("contact"), locationIds: ["loc-1", "loc-2", "no-existe"] }], ctxFor(demoSiteA));
+    expect(contact).not.toMatch(/<li[^>]*>\s*(?:<div[^>]*>\s*<\/div>)?\s*<\/li>/);
+  });
+
   it("showBrandLogo muestra el nombre sin archivo y el logotipo con archivo", () => {
     const text = { ...example("text"), showBrandLogo: true };
     expect(draw([text], ctxFor(demoSiteA))).toContain(demoSiteA.brand.name);

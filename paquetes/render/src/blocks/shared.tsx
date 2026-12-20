@@ -77,16 +77,19 @@ export function LocationPhones({
   location,
   ctx,
   linkClassName,
+  breakBefore = true,
 }: {
   location: Location;
   ctx: RenderContext;
   linkClassName: string;
+  /** Salto de línea previo; se omite si los teléfonos son lo primero del párrafo. */
+  breakBefore?: boolean;
 }): ReactNode {
   const phones = location.phoneIds.flatMap((id) => ctx.site.contact.phones.filter((p) => p.id === id));
   if (phones.length === 0) return null;
   return (
     <>
-      <br />
+      {breakBefore && <br />}
       {phones.map((phone, i) => {
         const { href, external } = linkHref({ type: "phone", number: phone.number });
         return (
@@ -102,10 +105,28 @@ export function LocationPhones({
   );
 }
 
-/** Línea de lugar de una ubicación: dirección y ciudad, con el aviso y los teléfonos de la ubicación. Sin nada que mostrar no dibuja nada. */
+/** Si la ubicación tiene al menos un teléfono vigente (un identificador que ya no existe no cuenta). */
+function hasPhones(location: Location, ctx: RenderContext): boolean {
+  return location.phoneIds.some((id) => ctx.site.contact.phones.some((p) => p.id === id));
+}
+
+/** Si `LocationPlace` dibuja algo: nombre, dirección, aviso o teléfonos. */
+export function hasPlace(location: Location, ctx: RenderContext, showName: boolean): boolean {
+  return showName || location.address !== undefined || location.city !== undefined || location.note !== undefined || hasPhones(location, ctx);
+}
+
+/** Si la ubicación dibuja algo en `LocationCard`: lugar u horarios. */
+export function hasCardContent(location: Location, ctx: RenderContext, showName: boolean): boolean {
+  return hasPlace(location, ctx, showName) || location.hours.length > 0;
+}
+
+/**
+ * Línea de lugar de una ubicación: nombre, dirección y ciudad, con el aviso y los teléfonos. Solo no dibuja nada si no
+ * hay ninguno de ellos: una ubicación con solo teléfonos conserva sus teléfonos.
+ */
 export function LocationPlace({ location, ctx, showName }: { location: Location; ctx: RenderContext; showName: boolean }): ReactNode {
+  if (!hasPlace(location, ctx, showName)) return null;
   const address = [location.address, location.city].filter((part): part is string => part !== undefined).join(", ");
-  if (address === "" && location.note === undefined && !showName) return null;
   return (
     <div className="flex gap-3">
       <IconPin className="mt-1 h-4 w-4 shrink-0 text-primary" />
@@ -119,7 +140,7 @@ export function LocationPlace({ location, ctx, showName }: { location: Location;
             {location.note}
           </>
         )}
-        <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-primary" />
+        <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-primary" breakBefore={address !== "" || location.note !== undefined} />
       </p>
     </div>
   );
@@ -139,10 +160,11 @@ export function LocationHours({ location }: { location: Location }): ReactNode {
 }
 
 /**
- * Ubicación en dos líneas: lugar y horarios. El nombre se omite cuando repite el del propio comercio (la ubicación
- * principal); el de una sucursal con otro nombre sí se muestra.
+ * Ubicación en dos líneas: lugar (con sus teléfonos) y horarios, siempre juntos. El nombre se muestra salvo que quien
+ * llama lo omita (`showName`).
  */
 export function LocationCard({ location, ctx, showName = true }: { location: Location; ctx: RenderContext; showName?: boolean }): ReactNode {
+  if (!hasCardContent(location, ctx, showName)) return null;
   return (
     <div className="space-y-4 text-[14px] text-ink">
       <LocationPlace location={location} ctx={ctx} showName={showName} />
