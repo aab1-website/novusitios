@@ -87,4 +87,28 @@
   .prosa ul {
     @apply mb-4 list-disc pl-5;
   }
+  /* Escala de los subtítulos del texto con formato (cuerpo de 14 px; ritmo de 12 px bajo un subtítulo). */
+  .prosa h2 {
+    @apply mt-10 text-[20px];
+  }
+  .prosa h3 {
+    @apply mt-8 text-[18px];
+  }
+  .prosa h4 {
+    @apply mt-6 text-[16px];
+  }
+  .prosa :is(h2, h3, h4) + p {
+    @apply mt-3;
+  }
+  /* Los bordes del texto no suman margen propio: el espaciado lo da el bloque que lo contiene. */
+  .prosa > :first-child {
+    margin-top: 0;
+  }
+  .prosa > :last-child {
+    margin-bottom: 0;
+  }
+  /* Texto centrado y breve: párrafos más juntos. */
+  .prosa-tight > p:not(:last-child) {
+    margin-bottom: 0.75rem;
+  }
 }

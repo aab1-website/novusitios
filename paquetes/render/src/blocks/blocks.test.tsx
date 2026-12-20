@@ -338,7 +338,8 @@ describe("imágenes y seguridad del dibujo", () => {
   });
 
   it("todo texto con formato pasa por `RichText` (clase `prosa`)", () => {
-    expect(draw([example("text")], ctxFor(demoSiteA))).toContain('class="prosa"');
+    // El texto centrado lleva además `prosa-tight` (párrafos más juntos): la clase `prosa` sigue siendo la primera.
+    expect(draw([example("text")], ctxFor(demoSiteA))).toMatch(/class="prosa( prosa-tight)?"/);
     expect(draw([example("faq")], ctxFor(demoSiteA))).toContain('class="prosa"');
   });
 });

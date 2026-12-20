@@ -24,6 +24,8 @@ export type RichTextProps = {
    * más profundos usan el siguiente. Por omisión, 3.
    */
   headingBase?: RichTextHeadingBase;
+  /** Texto breve y centrado: párrafos más juntos. */
+  tight?: boolean;
 };
 
 const HEADING_TAGS = Object.freeze({ 2: "h2", 3: "h3", 4: "h4" } as const);
@@ -126,14 +128,15 @@ function chunkTree(chunk: string): Root {
  * por el tamaño máximo de tramo. Un texto demasiado largo, con totales abusivos o un tramo demasiado largo se dibuja
  * como texto plano (todo el texto o solo ese tramo).
  */
-export function RichText({ text, legal, linkComponent, headingBase = 3 }: RichTextProps): ReactNode {
+export function RichText({ text, legal, linkComponent, headingBase = 3, tight = false }: RichTextProps): ReactNode {
+  const proseClass = tight ? "prosa prosa-tight" : "prosa";
   const env = newEnv(linkComponent, headingBase);
   const issue = text.length > RICH_TEXT_LIMITS.maxRenderLength ? "render-length" : richTextComplexityIssue(text);
   if (issue !== null && issue !== "chunk-length") {
-    return <div className="prosa">{renderChildren(applyReturnWindowToTree(plainTree(text), legal), env, 0)}</div>;
+    return <div className={proseClass}>{renderChildren(applyReturnWindowToTree(plainTree(text), legal), env, 0)}</div>;
   }
   return (
-    <div className="prosa">
+    <div className={proseClass}>
       {splitRichTextChunks(text).map((chunk, index) => (
         <Fragment key={index}>{renderChildren(applyReturnWindowToTree(chunkTree(chunk), legal), env, 0)}</Fragment>
       ))}
