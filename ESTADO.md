@@ -48,8 +48,8 @@ Plan en siete PR.
 - [x] PR C: fuente de datos, armazón, piezas fijas, direcciones, robots y mapa del sitio, y criterio 3 con huellas (PR 16, fusionado). Con este PR, la página de staging muestra el sitio de ejemplo.
 - [x] PR D: los 15 bloques de contenido (PR 17, fusionado). Las vistas de tienda (`categories` y `featuredProducts`) quedaron como marcador provisional hasta el PR E.
 - [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
-- [ ] PR F: accesibilidad y segundo tema (en revisión): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos y con los hermanos al mismo nivel, un armazón de documento único (`DocumentShell`) para la aplicación y las pruebas, Escape y foco en el menú móvil, botón de pausa del carrusel, `normalizeSearchQuery` sin sustitutos sueltos y la guía del paquete de render.
-- [ ] PR G: pendiente.
+- [x] PR F: accesibilidad y segundo tema (PR 19, fusionado): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos, un armazón de documento único (`DocumentShell`), Escape y foco en el menú móvil, botón de pausa del carrusel y la guía del paquete de render.
+- [ ] PR G: comparación con el sitio de referencia (en revisión). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. La comparación de píxeles quedó **pendiente**: Playwright 1.66.0 pide Chromium 1259 y en el equipo solo está el 1248; instalarlo (o fijar `REFERENCIA_CHROMIUM` a un ejecutable existente) lo decide la persona. Ya se comparó, por HTTP, estado, título, descripción, barra final y texto de cada página.
 
 Decisiones tomadas:
 
@@ -58,6 +58,17 @@ Decisiones tomadas:
 - La tienda solo se dibuja con catálogo ficticio.
 - El criterio 3 se comprueba con huellas SHA-256: 32 de texto y 170 de archivo.
 - La comparación visual se hace con fotos tapadas.
+
+### Cómo correr la comparación (PR G)
+
+Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia/` (nunca se versionan).
+
+1. `.referencia/` debe tener `sitio.json` (el sitio de referencia como dato del esquema), `rutas.json` (`contenido` y `sistema`) y, para las huellas, `terminos.txt` (`tipo<TAB>valor`). La copia de `sitio.json` está en `~/CLAUDE_DESCARGAS`.
+2. Servidor propio: `pnpm build && APP_ENV=local NOVUSITIOS_SITE_FILE=.referencia/sitio.json pnpm exec next start -p <puerto>`; al terminar, detener ese proceso.
+3. Rutas, títulos, descripciones y barra final: `REFERENCIA_URL=<base> NOVUSITIOS_URL=http://127.0.0.1:<puerto> pnpm run referencia:rutas` (resultado en `.referencia/rutas-resultado.json`).
+4. Capturas de base (solo lectura del sitio de referencia): `COMPARAR_URL=<base de la referencia> pnpm run referencia:capturas`; con `REFERENCIA_TOKEN` si es privado.
+5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; fotos tapadas; tolerancia fija de 0,5 %. Si falta el Chromium de Playwright, `REFERENCIA_CHROMIUM=<ejecutable>`.
+6. Borrar `test-results/` al terminar. Huellas nuevas: `pnpm run criterio3:huellas` (simulación) y `-- --aplicar`.
 
 ## Medición del esfuerzo
 
@@ -77,7 +88,10 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | `trustPolicy: no-downgrade`: hoy rechaza `undici-types@6.21.0`, dependencia de `@types/node` 22 | Media (Semgrep) | 2027-01-17 |
 | Cuatro dependencias indirectas quedaron en la versión anterior por tener menos de 7 días publicada la nueva (`enhanced-resolve` 5.27.2, `tldts` y `tldts-core` 7.6.7, `whatwg-url` 17.3.1): una re-resolución del lockfile las subirá; se resuelve al activar `minimumReleaseAge` con sus exclusiones | Baja | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
-| Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar: revisar el tope con los textos legales reales en el PR de comparación (PR G) | Media | PR G del bloque 3 |
+| Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Se cierra al fusionar el PR G | Media | PR G del bloque 3 |
+| Una dirección inexistente (por ejemplo `/no-existe-prueba/`) responde 200 con la página de «no encontrada» y `noindex`, no 404 (visto con `next start` y el sitio de referencia en local): corregir en el render y comprobar en staging | Alta | Antes de cerrar el bloque 3 |
+| La descripción por omisión de la referencia mide 167 caracteres y el esquema admite 160: se recortó al armar la revisión; decidir si se sube el tope o se acorta el texto del comercio | Baja | Bloque 7 |
+| `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 5 |
 | Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: esperar al `proxy` del bloque 4 | Media | Bloque 4 |
 | El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Bloque 4 |
 | La cabecera no marca el enlace activo (`aria-current`) | Baja | Bloque 4 |
