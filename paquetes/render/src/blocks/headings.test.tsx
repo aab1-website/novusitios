@@ -122,7 +122,7 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
       ["(f) preguntas frecuentes con título como primer bloque", pageOf([faq]), demoSiteA, "1,2,2"],
       ["(f) preguntas frecuentes con título tras héroe", pageOf([hero, faq]), demoSiteA, "1,2,3,3"],
       ["(f) preguntas frecuentes sin título", pageOf([faqUntitled]), demoSiteA, "1,2,2"],
-      ["cuerpo con ## y ###", pageOf([hero, { ...plain, id: "t-ab", body: "## A\n\n### B" }]), demoSiteA, "1,2,2"],
+      ["cuerpo con ## y ###", pageOf([hero, { ...plain, id: "t-ab", body: "## A\n\n### B" }]), demoSiteA, "1,2,3"],
     ];
     // Texto cuyo primer encabezado es de cuarto nivel: el primero sale siempre en la base, sin saltar un nivel.
     const solo = "#### Solo\n\nx";
@@ -150,7 +150,12 @@ describe("jerarquía de títulos: sin saltos y con un solo h1 al principio", () 
       ["#### Solo: preguntas frecuentes con título tras héroe", pageOf([hero, faqSolo]), demoSiteA, "1,2,3,3"],
       ["#### Solo: preguntas frecuentes sin título", pageOf([faqSoloUntitled]), demoSiteA, "1,2,2"],
       ["cuerpo con # y luego ####", pageOf([{ ...plain, id: "t-ab2", body: "# A\n\n#### B" }]), demoSiteA, "1,2,3"],
-      ["cuerpo con #### repetidos: nunca baja más de un nivel", pageOf([{ ...plain, id: "t-4x", body: "#### A\n\n#### B\n\n# C\n\n#### D" }]), demoSiteA, "1,2,3,2,3"],
+      ["cuerpo con #### repetidos: nunca baja más de un nivel", pageOf([{ ...plain, id: "t-4x", body: "#### A\n\n#### B\n\n# C\n\n#### D" }]), demoSiteA, "1,2,2,2,3"],
+      // Hermanos conservan su nivel; el nivel más alto visto hasta ahora fija la base (casos del plan, base 2).
+      ["#### A y #### B son hermanos", pageOf([{ ...plain, id: "t-h1", body: "#### A\n\n#### B" }]), demoSiteA, "1,2,2"],
+      ["# A, #### B, # C, ### D", pageOf([{ ...plain, id: "t-h2", body: "# A\n\n#### B\n\n# C\n\n### D" }]), demoSiteA, "1,2,3,2,3"],
+      ["## A, ### B, ### C", pageOf([{ ...plain, id: "t-h3", body: "## A\n\n### B\n\n### C" }]), demoSiteA, "1,2,3,3"],
+      ["### A, ## B, ### C", pageOf([{ ...plain, id: "t-h4", body: "### A\n\n## B\n\n### C" }]), demoSiteA, "1,2,2,3"],
     ];
     for (const [label, page, site, expected] of [...proseCases, ...soloCases]) {
       it(label, () => {

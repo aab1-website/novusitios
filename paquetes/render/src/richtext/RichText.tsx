@@ -19,7 +19,10 @@ export type RichTextProps = {
   text: string;
   legal: ReturnWindowLegal;
   linkComponent?: ComponentType<RichTextLinkProps>;
-  /** Nivel de los encabezados de nivel 1 a 3 del Markdown; los de nivel 4 o más usan el siguiente. Por omisión, 3. */
+  /**
+   * Nivel del encabezado más alto del texto (el de menor número en el Markdown, y los de su mismo nivel o superior); los
+   * más profundos usan el siguiente. Por omisión, 3.
+   */
   headingBase?: RichTextHeadingBase;
 };
 
@@ -29,13 +32,13 @@ const HEADING_TAGS = Object.freeze({ 2: "h2", 3: "h3", 4: "h4" } as const);
 type Env = {
   Link: ComponentType<RichTextLinkProps>;
   base: RichTextHeadingBase;
-  /** Nivel del último encabezado dibujado; empieza en `base - 1`. Se comparte entre los tramos para que el resultado sea igual al del texto entero. */
-  lastLevel: number;
+  /** Menor nivel de Markdown visto hasta ahora en este texto. Se comparte entre los tramos para que el resultado sea igual al del texto entero. */
+  minDepth: number;
 };
 
 /** Crea el contexto de un dibujo completo (todos los tramos de un texto comparten el mismo). */
 function newEnv(linkComponent: ComponentType<RichTextLinkProps> | undefined, base: RichTextHeadingBase): Env {
-  return { Link: linkComponent ?? PlainLink, base, lastLevel: base - 1 };
+  return { Link: linkComponent ?? PlainLink, base, minDepth: Number.POSITIVE_INFINITY };
 }
 
 function renderChildren(parent: { children: Nodes[] }, env: Env, depth: number): ReactNode[] {
@@ -73,11 +76,10 @@ function renderNode(node: Nodes, env: Env, key: number, depth: number): ReactNod
     case "inlineCode":
       return <code key={key}>{node.value}</code>;
     case "heading": {
-      // Agrupación (1 a 3 y 4 o más) y, además, nunca más de un nivel por debajo del encabezado anterior dibujado:
-      // el primero sale en la base. El estado se lleva en `env`, en el orden del documento.
-      const wanted = node.depth <= 3 ? env.base : env.base + 1;
-      const level = Math.min(wanted, env.lastLevel + 1) as 2 | 3 | 4;
-      env.lastLevel = level;
+      // El menor nivel de Markdown visto hasta ahora (incluido este) sale en la base y los más profundos, un nivel por debajo:
+      // el primero siempre queda en la base, nunca hay un salto y los hermanos conservan el mismo nivel. El estado va en `env`.
+      env.minDepth = Math.min(env.minDepth, node.depth);
+      const level = (node.depth <= env.minDepth ? env.base : env.base + 1) as 2 | 3 | 4;
       const Tag = HEADING_TAGS[level];
       return <Tag key={key}>{renderChildren(node, env, depth)}</Tag>;
     }
