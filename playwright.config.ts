@@ -5,14 +5,12 @@ import { defineConfig } from "@playwright/test";
 //
 // Variables de entorno:
 // - COMPARAR_URL (obligatoria): dirección base del sitio que se captura o se compara.
-// - REFERENCIA_TOKEN (opcional): token de identidad para un sitio de referencia privado.
-// - REFERENCIA_CHROMIUM (opcional): ruta de un ejecutable de Chromium, si el instalado por Playwright no está disponible.
+// - REFERENCIA_TOKEN (opcional): token de identidad para un sitio de referencia privado. Lo añade `comparar.spec.ts`
+//   solo a las peticiones al origen de `COMPARAR_URL` y solo al capturar las bases; nunca a terceros.
 const baseURL = process.env.COMPARAR_URL;
 if (baseURL === undefined || baseURL === "") {
   throw new Error("Defina COMPARAR_URL con la dirección base del sitio que se captura o se compara");
 }
-const token = process.env.REFERENCIA_TOKEN;
-const executablePath = process.env.REFERENCIA_CHROMIUM;
 
 export default defineConfig({
   testDir: "scripts/referencia",
@@ -28,7 +26,5 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL,
-    ...(token === undefined || token === "" ? {} : { extraHTTPHeaders: { Authorization: `Bearer ${token}` } }),
-    ...(executablePath === undefined || executablePath === "" ? {} : { launchOptions: { executablePath } }),
   },
 });

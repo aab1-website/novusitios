@@ -27,6 +27,24 @@ function shotName(route: string, width: number): string {
   return `${slug === "" ? "inicio" : slug}-${width}.png`;
 }
 
+/** Modo de capturas de base (`pnpm run referencia:capturas`): solo ahí se envía el token, y solo al sitio de referencia. */
+const CAPTURE_MODE = process.env.REFERENCIA_MODO === "capturas";
+
+test.beforeEach(async ({ context, baseURL }) => {
+  const token = process.env.REFERENCIA_TOKEN;
+  if (!CAPTURE_MODE || token === undefined || token === "" || baseURL === undefined) return;
+  const allowedOrigin = new URL(baseURL).origin;
+  // El encabezado se añade solo a las peticiones del origen exacto de la referencia; las de terceros siguen sin tocar.
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    if (new URL(request.url()).origin !== allowedOrigin) {
+      await route.continue();
+      return;
+    }
+    await route.continue({ headers: { ...request.headers(), authorization: `Bearer ${token}` } });
+  });
+});
+
 for (const width of WIDTHS) {
   for (const route of readRoutes()) {
     test(`${route} a ${width}px`, async ({ page }) => {

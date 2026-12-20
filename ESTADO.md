@@ -67,7 +67,7 @@ Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia
 2. Servidor propio: `pnpm build && APP_ENV=local NOVUSITIOS_SITE_FILE=.referencia/sitio.json pnpm exec next start -p <puerto>`; al terminar, detener ese proceso.
 3. Rutas, títulos, descripciones y barra final: `REFERENCIA_URL=<base> NOVUSITIOS_URL=http://127.0.0.1:<puerto> pnpm run referencia:rutas` (resultado en `.referencia/rutas-resultado.json`).
 4. Capturas de base (solo lectura del sitio de referencia): `COMPARAR_URL=<base de la referencia> pnpm run referencia:capturas`; con `REFERENCIA_TOKEN` si es privado.
-5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; fotos tapadas; tolerancia fija de 0,5 %. Si falta el Chromium de Playwright, `REFERENCIA_CHROMIUM=<ejecutable>`.
+5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; fotos tapadas; tolerancia fija de 0,5 %.
 6. Borrar `test-results/` al terminar. Huellas nuevas: `pnpm run criterio3:huellas` (simulación) y `-- --aplicar`.
 
 ## Medición del esfuerzo
