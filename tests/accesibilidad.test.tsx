@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { catalogOf, ctxFor, documentOf, fileMedia, viewsOf } from "./ayuda-documentos.tsx";
+import { catalogOf, ctxFor, documentOf, fileMedia, viewsOf, withCatalogImages } from "./ayuda-documentos.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,8 +18,10 @@ import { catalogOf, ctxFor, documentOf, fileMedia, viewsOf } from "./ayuda-docum
 //     se comprueban aquí aparte: exactamente un `main` y exactamente un `h1` por vista.
 //   - `label-content-name-mismatch` queda «incompleta» (revisión humana) en el enlace de inicio: su nombre accesible
 //     («<marca>, inicio») contiene el texto visible de la marca, como pide el criterio 2.5.3.
-//   - `target-size` (WCAG 2.2, fuera de las etiquetas que se ejecutan) y las reglas de reflujo, `scrollable-region-focusable`
-//     y otras que axe deja «incompletas» sin tamaños reales: axe no las cuenta como violación; se informan aparte.
+//   - `target-size` (WCAG 2.2) queda fuera de las etiquetas que se ejecutan.
+//   - Toda regla que axe deje «incompleta» (no puede decidirla sin diseño) debe estar en `EXPECTED_INCOMPLETE`: la prueba
+//     «reglas incompletas» exige que el conjunto sea exactamente esa lista, de modo que una regla nueva en ese estado hace
+//     fallar la prueba y obliga a revisarla a mano y a anotarla aquí o a corregir el defecto.
 // Ninguna otra regla está desactivada: se ejecutan las etiquetas WCAG 2.0 y 2.1 A/AA y las buenas prácticas de axe.
 
 /** Cada corrida de axe sobre un documento completo es lenta: se le da un límite holgado a cada prueba. */
@@ -30,6 +32,9 @@ const AXE_OPTIONS: axe.RunOptions = {
   rules: { "color-contrast": { enabled: false }, "color-contrast-enhanced": { enabled: false } },
 };
 
+/** Reglas que axe deja «incompletas» en jsdom (revisión humana o sin motor de dibujo), cada una cubierta como se explica arriba. */
+const EXPECTED_INCOMPLETE: readonly string[] = Object.freeze(["label-content-name-mismatch", "landmark-one-main", "page-has-heading-one"]);
+
 /** Carga el documento en jsdom y corre axe; devuelve las violaciones como texto legible (vacío si no hay). */
 async function violationsOf(html: string): Promise<string[]> {
   document.open();
@@ -37,6 +42,18 @@ async function violationsOf(html: string): Promise<string[]> {
   document.close();
   const result = await axe.run(document, AXE_OPTIONS);
   return result.violations.map((v) => `${v.id} (${v.impact ?? "?"}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+}
+
+/** Como `violationsOf`, pero devuelve también los identificadores de las reglas que quedaron «incompletas». */
+async function analyze(html: string): Promise<{ violations: string[]; incomplete: string[] }> {
+  document.open();
+  document.write(html);
+  document.close();
+  const result = await axe.run(document, AXE_OPTIONS);
+  return {
+    violations: result.violations.map((v) => `${v.id} (${v.impact ?? "?"}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
+    incomplete: result.incomplete.map((r) => r.id),
+  };
 }
 
 beforeEach(() => {
@@ -128,6 +145,39 @@ describe("accesibilidad: comprobaciones puntuales (F1)", () => {
   }
 });
 
+describe("accesibilidad con imágenes de catálogo (F1)", () => {
+  it(
+    "A y B: con fotos de productos y categorías no hay violaciones, toda foto tiene alt y las reglas incompletas son exactamente las esperadas",
+    async () => {
+      const failures: string[] = [];
+      // Unión de ambos comercios: cada regla esperada aparece al menos en uno (p. ej. el nombre del enlace de inicio solo en A).
+      const incomplete = new Set<string>();
+      for (const [name, site] of [["A", demoSiteA], ["B", demoSiteB]] as const) {
+        const withImages = new Set<string>();
+        for (const view of await viewsOf(site, fileMedia, withCatalogImages(catalogOf(site)))) {
+          const found = await analyze(view.html);
+          for (const v of found.violations) failures.push(`${name} ${view.label}: ${v}`);
+          for (const id of found.incomplete) incomplete.add(id);
+          const catalogImgs = [...document.querySelectorAll("img")].filter((img) => /\/archivos\/(producto|categoria)-/.test(img.getAttribute("src") ?? ""));
+          if (catalogImgs.length > 0) withImages.add(view.label);
+          for (const img of catalogImgs) expect(img.getAttribute("alt") ?? "", `${name} ${view.label}: foto de catálogo sin alt`).not.toBe("");
+        }
+        // Las vistas con catálogo dibujan fotos reales, no marcadores: tienda, categoría, producto y búsqueda con resultados.
+        for (const label of ["tienda", "categoría", "producto", "búsqueda con resultados"]) expect([...withImages], `${name}: ${label} sin <img> de catálogo`).toContain(label);
+      }
+      expect(failures).toEqual([]);
+      // Conjunto exacto de reglas incompletas: una regla nueva en ese estado debe revisarse a mano.
+      expect([...incomplete].sort()).toEqual([...EXPECTED_INCOMPLETE].sort());
+    },
+    AXE_TIMEOUT_MS,
+  );
+
+  it("la prueba detecta una foto de catálogo sin texto alternativo", async () => {
+    const found = await analyze('<!DOCTYPE html><html lang="es"><head><title>x</title></head><body><main><h1>t</h1><img src="/archivos/producto-x.png"></main></body></html>');
+    expect(found.violations.some((v) => v.startsWith("image-alt"))).toBe(true);
+  });
+});
+
 describe("accesibilidad del menú móvil abierto (F1)", () => {
   for (const [name, site] of [["A", demoSiteA], ["B", demoSiteB]] as const) {
     it(
@@ -147,6 +197,9 @@ describe("accesibilidad del menú móvil abierto (F1)", () => {
         await act(async () => toggle.click());
         expect(toggle.getAttribute("aria-expanded")).toBe("true");
         expect(host.querySelector(`#${toggle.getAttribute("aria-controls") ?? "x"}`)).not.toBeNull();
+        // Con el menú abierto tampoco se repite ningún identificador (el menú móvil agrega el suyo).
+        const idsOpen = [...document.querySelectorAll("[id]")].map((el) => el.id);
+        expect(new Set(idsOpen).size, "identificadores repetidos con el menú abierto").toBe(idsOpen.length);
         const found = (await axe.run(document, AXE_OPTIONS)).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
         await act(async () => root.unmount());
         expect(found).toEqual([]);

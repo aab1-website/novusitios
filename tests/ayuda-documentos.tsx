@@ -14,6 +14,9 @@ import {
   pageMetadata,
   resolveRenderable,
   settleResolution,
+  type CatalogCategory,
+  type CatalogImage,
+  type CatalogProduct,
   type CatalogReader,
   type MediaResolver,
   type RenderContext,
@@ -27,6 +30,27 @@ export const fileMedia: MediaResolver = {
 };
 
 export const catalogOf = (site: Site): CatalogReader => (site === demoSiteB ? demoCatalogB : demoCatalogA);
+/** Catálogo de ejemplo con fotos del propio sitio en productos y categorías: así `CatalogMediaImage` dibuja `<img>` y no un marcador. */
+export function withCatalogImages(base: CatalogReader): CatalogReader {
+  const photo = (slug: string, alt: string): CatalogImage => ({ src: `/archivos/${slug}.png`, alt, width: 640, height: 480 });
+  const category = (c: CatalogCategory): CatalogCategory => ({ ...c, image: photo(`categoria-${c.slug}`, `Foto de la categoría ${c.name}`) });
+  const product = (p: CatalogProduct): CatalogProduct => ({ ...p, images: [photo(`producto-${p.slug}`, `Foto de ${p.name}`), photo(`producto-${p.slug}-detalle`, `Detalle de ${p.name}`)] });
+  return Object.freeze({
+    rootCategories: async () => (await base.rootCategories()).map(category),
+    categoryBySlug: async (slug: string) => {
+      const found = await base.categoryBySlug(slug);
+      return found === null ? null : category(found);
+    },
+    productsByCategory: async (slug: string) => (await base.productsByCategory(slug)).map(product),
+    productBySlug: async (slug: string) => {
+      const found = await base.productBySlug(slug);
+      return found === null ? null : product(found);
+    },
+    productsBySkus: async (skus: readonly string[]) => (await base.productsBySkus(skus)).map(product),
+    search: async (q: string) => (await base.search(q)).map(product),
+  });
+}
+
 export const ctxFor = (site: Site, media: MediaResolver = nullMediaResolver): RenderContext => ({ site, media, env: "staging", currentPath: "" });
 
 /** Documento completo como lo arma `app/layout.tsx`: el mismo `DocumentShell` de la aplicación, con el título que Next llevaría a `<head>`. */
@@ -44,8 +68,7 @@ export function documentOf(site: Site, title: string, ctx: RenderContext, catego
 export type View = { label: string; html: string };
 
 /** Todas las vistas de un comercio: sus páginas de contenido, las de sistema, «no encontrado» y el error. */
-export async function viewsOf(site: Site, media: MediaResolver = nullMediaResolver): Promise<View[]> {
-  const catalog = catalogOf(site);
+export async function viewsOf(site: Site, media: MediaResolver = nullMediaResolver, catalog: CatalogReader = catalogOf(site)): Promise<View[]> {
   const ctx = ctxFor(site, media);
   const categories = await catalog.rootCategories();
   const firstCategory = categories[0];
