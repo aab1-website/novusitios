@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Heading, proseHeadingBase } from "./heading.tsx";
-import { BrandMark, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+import { BrandMark, EDITORIAL_TITLE_CLASS, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
 /**
@@ -13,7 +13,7 @@ export function TextBlock({ block, ctx, headingLevel }: BlockProps<"text">): Rea
     <div className={`contenedor seccion ${centered ? "max-w-3xl text-center" : "text-left"}`}>
       {block.showBrandLogo && <BrandMark ctx={ctx} width="wide" className={centered ? "mx-auto" : ""} />}
       {block.title !== undefined && (
-        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} ${block.showBrandLogo ? "mt-8" : ""}`}>
+        <Heading level={headingLevel} className={`${centered ? SECTION_TITLE_CLASS : EDITORIAL_TITLE_CLASS} ${block.showBrandLogo ? "mt-8" : ""}`}>
           {block.title}
         </Heading>
       )}

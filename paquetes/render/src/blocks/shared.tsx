@@ -11,6 +11,9 @@ import { IconPin } from "../layout/icons.tsx";
 /** Clase del título de sección (la misma de `.titulo-seccion`, sin forzar el centrado). */
 export const SECTION_TITLE_CLASS = "text-[26px] uppercase tracking-wide text-primary md:text-[30px]";
 
+/** Título editorial (junto a una imagen o sobre un texto a la izquierda): 30 px en todos los anchos y sin espaciado entre letras. */
+export const EDITORIAL_TITLE_CLASS = "text-[30px] uppercase text-primary";
+
 /** Alineación del texto, con clases literales para que Tailwind las genere. */
 export const TEXT_ALIGN_CLASSES = Object.freeze({ left: "text-left", center: "text-center", right: "text-right" });
 

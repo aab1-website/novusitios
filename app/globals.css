@@ -58,6 +58,10 @@
   .seccion {
     padding-block: calc(4rem * var(--t-density));
   }
+  /* Sección de imagen y texto: algo más ceñida que una sección de texto (3,5 rem en vez de 4). */
+  .seccion-media {
+    padding-block: calc(3.5rem * var(--t-density));
+  }
   .titulo-seccion {
     @apply text-center text-[26px] uppercase tracking-wide text-primary md:text-[30px];
   }
