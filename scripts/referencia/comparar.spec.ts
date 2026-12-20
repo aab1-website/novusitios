@@ -41,7 +41,13 @@ const CAPTURE_MODE = process.env.REFERENCIA_MODO === "capturas";
 test.beforeEach(async ({ context, baseURL }) => {
   const token = process.env.REFERENCIA_TOKEN;
   if (!CAPTURE_MODE || token === undefined || token === "" || baseURL === undefined) return;
-  const allowedOrigin = new URL(baseURL).origin;
+  const reference = new URL(baseURL);
+  const allowedOrigin = reference.origin;
+  const isLoopback = reference.hostname === "127.0.0.1" || reference.hostname === "localhost";
+  // Sin cifrado el token viajaría en claro: solo se envía por https (o a la propia máquina).
+  if (reference.protocol !== "https:" && !isLoopback) {
+    throw new Error("REFERENCIA_TOKEN solo se envía por https: use una REFERENCIA_URL con https o quite el token.");
+  }
   // El encabezado se añade solo a las peticiones del origen exacto de la referencia; las de terceros siguen sin tocar.
   await context.route("**/*", async (route) => {
     const request = route.request();
@@ -49,7 +55,14 @@ test.beforeEach(async ({ context, baseURL }) => {
       await route.continue();
       return;
     }
-    await route.continue({ headers: { ...request.headers(), authorization: `Bearer ${token}` } });
+    // `route.continue({ headers })` aplicaría el encabezado también a las redirecciones que inicie la petición,
+    // aunque salgan a otro origen. Por eso se pide sin seguir redirecciones y se entrega la respuesta tal cual:
+    // el navegador sigue el 30x por su cuenta y ese salto vuelve a pasar por este filtro de origen.
+    const response = await route.fetch({
+      headers: { ...request.headers(), authorization: `Bearer ${token}` },
+      maxRedirects: 0,
+    });
+    await route.fulfill({ response });
   });
 });
 
