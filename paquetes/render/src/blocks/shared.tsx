@@ -46,8 +46,8 @@ export function FillImage({ image, sizes, priority, ctx }: { image: ImageRef; si
 export function BrandMark({ ctx, className }: { ctx: RenderContext; className?: string }): ReactNode {
   const { brand } = ctx.site;
   const logo = ctx.media.resolve(brand.logoOnLight);
-  if (logo === null) return <span className={`block text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>{brand.name}</span>;
-  return <Image src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`h-auto w-[200px] ${className ?? ""}`} />;
+  if (logo === null) return <span data-brand="" className={`block text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>{brand.name}</span>;
+  return <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`h-auto w-[200px] ${className ?? ""}`} />;
 }
 
 type Location = Site["locations"][number];

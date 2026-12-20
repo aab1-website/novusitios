@@ -30,10 +30,15 @@ const ACTIVE = "underline decoration-1 underline-offset-[6px]";
 function Logo({ logoLight, logoDark, brandName }: Pick<HeaderClientProps, "logoLight" | "logoDark" | "brandName">): ReactNode {
   // Sin archivo de logotipo, la marca se escribe como texto y hereda el color de la cabecera.
   if (logoLight === null) {
-    return <span className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">{brandName}</span>;
+    // El recuadro ocupa lo mismo que un logotipo, para que la cabecera no cambie al subir el archivo.
+    return (
+      <span data-brand="" className="flex h-[38px] w-[130px] items-center md:h-[44px] md:w-[150px]">
+        <span className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">{brandName}</span>
+      </span>
+    );
   }
   return (
-    <span className="relative block h-[38px] w-[130px] md:h-[44px] md:w-[150px]">
+    <span data-brand="" className="relative block h-[38px] w-[130px] md:h-[44px] md:w-[150px]">
       {/* Sobre una imagen (cabecera transparente) se usa el logotipo claro, si existe. */}
       <Image
         src={logoLight.src}
