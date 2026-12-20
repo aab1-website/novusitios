@@ -9,7 +9,7 @@ export function LegalDocument({ block, ctx, headingLevel }: BlockProps<"legalDoc
   if (document === undefined) return null;
   return (
     <article className="contenedor seccion max-w-3xl text-[14px]">
-      <Heading level={headingLevel} className={SECTION_TITLE_CLASS}>
+      <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} text-center`}>
         {document.title}
       </Heading>
       <div className="mt-10">

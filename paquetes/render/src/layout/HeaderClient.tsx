@@ -27,13 +27,16 @@ export type HeaderClientProps = {
 
 const ACTIVE = "underline decoration-1 underline-offset-[6px]";
 
+/** Subrayado de puntos bajo el puntero; solo en los elementos con destino (uno inerte no debe parecer un enlace). */
+const NAV_HOVER = "hover:underline hover:decoration-dotted hover:underline-offset-[6px]";
+
 function Logo({ logoLight, logoDark, brandName }: Pick<HeaderClientProps, "logoLight" | "logoDark" | "brandName">): ReactNode {
   // Sin archivo de logotipo, la marca se escribe como texto y hereda el color de la cabecera.
   if (logoLight === null) {
-    return <span className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">{brandName}</span>;
+    return <span data-brand="" className="block whitespace-nowrap text-[15px] font-semibold uppercase tracking-[0.2em]">{brandName}</span>;
   }
   return (
-    <span className="relative block h-[38px] w-[130px] md:h-[44px] md:w-[150px]">
+    <span data-brand="" className="relative block h-[38px] w-[130px] md:h-[44px] md:w-[150px]">
       {/* Sobre una imagen (cabecera transparente) se usa el logotipo claro, si existe. */}
       <Image
         src={logoLight.src}
@@ -100,7 +103,7 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
           <ul className="flex items-center gap-9 text-[11px] font-normal uppercase tracking-[0.12em]">
             {items.map((item) => (
               <li key={item.id} className="group relative">
-                <SiteLink href={item.href} className={`inline-block py-7 transition-opacity hover:opacity-70 ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
+                <SiteLink href={item.href} className={`inline-block py-7 ${item.href === "" ? "" : NAV_HOVER} ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
                   {item.label}
                 </SiteLink>
                 {item.children.length > 0 && (
@@ -120,11 +123,11 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
         </nav>
 
         <div className="flex items-center gap-5">
-          <SiteLink href={searchHref} aria-label={texts.search} className="hover:opacity-70" onClick={close}>
-            <IconSearch className="h-6 w-6" />
+          <SiteLink href={searchHref} aria-label={texts.search} onClick={close}>
+            <IconSearch className="h-6 w-6 transition-opacity hover:opacity-70" />
           </SiteLink>
-          <SiteLink href={cartHref} aria-label={texts.cart} className="hover:opacity-70" onClick={close}>
-            <IconBag className="h-6 w-6" />
+          <SiteLink href={cartHref} aria-label={texts.cart} onClick={close}>
+            <IconBag className="h-6 w-6 transition-opacity hover:opacity-70" />
           </SiteLink>
           <button ref={toggleRef} type="button" className="lg:hidden" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? texts.closeMenu : texts.openMenu} onClick={onToggle}>
             {open ? <IconClose className="h-6 w-6" /> : <IconMenu className="h-6 w-6" />}

@@ -23,6 +23,14 @@
 
 @theme {
   --tracking-amplio: 0.25em;
+  /*
+   * Escala de los títulos de sección: 26 px en móvil y 30 px desde 768 px, para el título centrado y el editorial (junto a
+   * una imagen o a la izquierda) por igual. Un título nunca es más grande en móvil por estar alineado de otro modo.
+   */
+  --text-titulo: 26px;
+  --text-titulo-grande: 30px;
+  /* Tope del ancho de una imagen cuadrada (1:1) cuando ocupa una sola columna: sin él llenaría la pantalla. */
+  --container-imagen-cuadrada: 520px;
 }
 
 @layer base {
@@ -58,8 +66,12 @@
   .seccion {
     padding-block: calc(4rem * var(--t-density));
   }
+  /* Sección de imagen y texto: algo más ceñida que una sección de texto (3,5 rem en vez de 4). */
+  .seccion-media {
+    padding-block: calc(3.5rem * var(--t-density));
+  }
   .titulo-seccion {
-    @apply text-center text-[26px] uppercase tracking-wide text-primary md:text-[30px];
+    @apply text-center text-titulo uppercase tracking-wide text-primary md:text-titulo-grande;
   }
   .boton {
     @apply inline-flex items-center justify-center border border-primary px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary transition-colors hover:bg-primary hover:text-background disabled:cursor-not-allowed disabled:opacity-40;
@@ -75,7 +87,7 @@
     border-radius: var(--t-radius);
   }
   .campo {
-    @apply w-full border-0 border-b border-line px-0 py-2 text-ink placeholder:text-text/70 focus:border-primary focus:outline-none focus:ring-0;
+    @apply w-full border-0 border-b border-line px-0 py-2 text-ink placeholder:text-text focus:border-primary focus:outline-none focus:ring-0;
     background-color: transparent;
   }
   .etiqueta {
@@ -86,5 +98,29 @@
   }
   .prosa ul {
     @apply mb-4 list-disc pl-5;
+  }
+  /* Escala de los subtítulos del texto con formato (cuerpo de 14 px; ritmo de 12 px bajo un subtítulo). */
+  .prosa h2 {
+    @apply mt-10 text-[20px];
+  }
+  .prosa h3 {
+    @apply mt-8 text-[18px];
+  }
+  .prosa h4 {
+    @apply mt-6 text-[16px];
+  }
+  .prosa :is(h2, h3, h4) + p {
+    @apply mt-3;
+  }
+  /* Los bordes del texto no suman margen propio: el espaciado lo da el bloque que lo contiene. */
+  .prosa > :first-child {
+    margin-top: 0;
+  }
+  .prosa > :last-child {
+    margin-bottom: 0;
+  }
+  /* Texto centrado y breve: párrafos más juntos. */
+  .prosa-tight > p:not(:last-child) {
+    margin-bottom: 0.75rem;
   }
 }

@@ -11,12 +11,12 @@ import { compareScreenshots } from "./diferencia.ts";
 //   difieren, e informa ambas cifras.
 // Máscaras (iguales en ambos lados): se tapan las imágenes (`img`), los marcadores de medios (`data-media-placeholder`) y
 // los bloques de catálogo (`categories` y `featuredProducts`); el texto no se tapa.
-// Limitación conocida: la marca de la referencia es una imagen (tapada) y la del sitio propio puede ser texto (no
-// tapada), de modo que esa zona siempre cuenta como diferencia.
+// La marca también se tapa: en la referencia es una imagen (ya cubierta por `img`) y en el sitio propio puede ser texto,
+// que lleva el atributo `data-brand` para quedar tapado igual y medir parejo.
 
 const WIDTHS = [375, 768, 1440] as const;
 const ROUTE = /^\/([a-z0-9-]+\/)*$/;
-const MASK_SELECTOR = 'img, [data-media-placeholder], [data-block="categories"], [data-block="featuredProducts"]';
+const MASK_SELECTOR = 'img, [data-media-placeholder], [data-brand], [data-block="categories"], [data-block="featuredProducts"]';
 /** Tolerancia fijada por el plan: 0,5 % de píxeles distintos. No se ajusta para hacer pasar una página. */
 const MAX_DIFF_PIXEL_RATIO = 0.005;
 

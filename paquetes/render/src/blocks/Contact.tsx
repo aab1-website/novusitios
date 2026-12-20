@@ -5,8 +5,11 @@ import { MediaImage } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
 import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
-import { BrandMark, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
+import { BrandMark, hasCardContent, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
+
+/** Título del formulario: la escala de títulos (26 px) en todos los anchos. */
+const FORM_TITLE_CLASS = "text-titulo uppercase text-primary";
 
 /** Formulario de contacto: solo se dibuja; el envío llega en el bloque 4. */
 function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">["block"]["form"]>; level: 1 | 2 | 3 }): ReactElement {
@@ -15,7 +18,7 @@ function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">[
   return (
     <div>
       {form.title !== undefined && (
-        <Heading level={level} className={SECTION_TITLE_CLASS}>
+        <Heading level={level} className={FORM_TITLE_CLASS}>
           {form.title}
         </Heading>
       )}
@@ -53,24 +56,29 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
   const phones = block.phoneIds.flatMap((id) => site.contact.phones.filter((p) => p.id === id));
   const emails = block.emailIds.flatMap((id) => site.contact.emails.filter((e) => e.id === id));
   const locations = block.locationIds.flatMap((id) => site.locations.filter((l) => l.id === id));
+  const showNames = locations.length > 1;
+  const groups = locations
+    .map((location) => ({ location, showName: showNames || location.name !== site.brand.name }))
+    .filter(({ location, showName }) => hasCardContent(location, ctx, showName));
   const hasTitle = block.title !== undefined;
   const info = (
     <div>
       {block.showBrandLogo && <BrandMark ctx={ctx} />}
       {hasTitle && (
-        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} ${block.showBrandLogo ? "mt-6" : ""}`}>
+        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} text-center leading-tight ${block.showBrandLogo ? "mt-6" : ""}`}>
           {block.title}
         </Heading>
       )}
       {block.body !== undefined && (
-        <div className="mt-4 text-[14px]">
+        <div className="mt-6 text-[14px]">
           <Rich text={block.body} ctx={ctx} headingBase={proseHeadingBase(headingLevel, hasTitle)} />
         </div>
       )}
       <ul className="mt-8 space-y-4 text-[14px] text-ink">
-        {locations.map((location, i) => (
+        {/* Cada ubicación es un grupo: lugar, teléfonos y horarios juntos. El nombre solo se omite si es la única y repite el de la marca. */}
+        {groups.map(({ location, showName }, i) => (
           <li key={`${i}-${location.id}`}>
-            <LocationCard location={location} ctx={ctx} />
+            <LocationCard location={location} ctx={ctx} showName={showName} />
           </li>
         ))}
         {phones.length > 0 && (

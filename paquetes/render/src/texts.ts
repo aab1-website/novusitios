@@ -7,6 +7,7 @@ export const PLATFORM_TEXTS = Object.freeze({
   mainNav: "Principal",
   mobileNav: "Menú móvil",
   footerNav: "Pie de página",
+  hoursLabel: "Horarios de atención:",
   openMenu: "Abrir menú",
   closeMenu: "Cerrar menú",
   searchLink: "Buscar productos",

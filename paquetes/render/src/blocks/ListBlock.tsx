@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Heading } from "./heading.tsx";
-import { SECTION_TITLE_CLASS } from "./shared.tsx";
+import { EDITORIAL_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
 /** Lista de elementos con título y texto, sobre un fondo suave (por ejemplo, cuidados). */
@@ -8,7 +8,7 @@ export function ListBlock({ block, headingLevel }: BlockProps<"list">): ReactEle
   return (
     <div className="seccion bg-primary-soft/50">
       <div className="contenedor">
-        <Heading level={headingLevel} className={`${SECTION_TITLE_CLASS} text-center`}>
+        <Heading level={headingLevel} className={`${EDITORIAL_TITLE_CLASS} text-center`}>
           {block.title}
         </Heading>
         {block.subtitle !== undefined && <p className="text-center text-[13px] uppercase tracking-[0.25em]">{block.subtitle}</p>}

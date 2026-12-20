@@ -13,7 +13,7 @@ export function Band({ block, ctx, headingLevel }: BlockProps<"band">): ReactEle
         <Heading level={headingLevel} className="text-[34px] uppercase text-background md:text-[48px]">
           {block.title}
         </Heading>
-        {block.subtitle !== undefined && <p className="mt-3 text-[12px] uppercase tracking-[0.6em] text-background/90">{block.subtitle}</p>}
+        {block.subtitle !== undefined && <p className="mt-3 text-[12px] uppercase tracking-[0.6em] text-background">{block.subtitle}</p>}
       </div>
     </div>
   );

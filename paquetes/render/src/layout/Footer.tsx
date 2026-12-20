@@ -19,9 +19,9 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
       <div className="contenedor grid gap-10 py-14 text-center md:grid-cols-4 md:items-start">
         <div className="flex justify-center md:justify-start">
           {logo === null ? (
-            <span className="text-[15px] font-semibold uppercase tracking-[0.2em]">{brand.name}</span>
+            <span data-brand="" className="text-[15px] font-semibold uppercase tracking-[0.2em]">{brand.name}</span>
           ) : (
-            <Image src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className="h-auto w-[170px]" />
+            <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className="h-auto w-[170px]" />
           )}
         </div>
         <nav aria-label={PLATFORM_TEXTS.footerNav}>

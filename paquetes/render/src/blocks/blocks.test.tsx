@@ -7,6 +7,7 @@ import { emptyCatalog, emptyPageData, loadPageData, type PageData } from "../cat
 import type { RenderContext } from "../context.ts";
 import { linkHref, systemHref } from "../links.ts";
 import { nullMediaResolver, type MediaResolver } from "../media.tsx";
+import { PLATFORM_TEXTS } from "../texts.ts";
 import { BLOCK_COMPONENTS, BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
@@ -255,6 +256,67 @@ describe("D1: casos límite", () => {
     expect(right.indexOf("Quiénes somos")).toBeLessThan(right.indexOf("data-media-placeholder"));
   });
 
+  it("mediaText: en una columna sigue el orden del documento, el texto a la derecha se centra y la imagen 1:1 tiene tope", () => {
+    const mediaText = example("mediaText");
+    const right = draw([{ ...mediaText, imageSide: "right", textAlign: "right", imageAspect: "1:1" }], ctxFor(demoSiteA));
+    expect(right).not.toContain("order-first");
+    expect(right).toContain("text-center md:text-right");
+    expect(right).toContain("max-w-imagen-cuadrada");
+    const left = draw([{ ...mediaText, imageSide: "left", textAlign: "left", imageAspect: "4:3" }], ctxFor(demoSiteA));
+    expect(left).not.toContain("order-first");
+    expect(left).not.toContain("max-w-imagen-cuadrada");
+  });
+
+  it("contact: el nombre de la ubicación se omite si repite el de la marca y los horarios llevan su rótulo", () => {
+    const contact = example("contact");
+    const own = { ...demoSiteA, locations: demoSiteA.locations.map((l) => ({ ...l, name: demoSiteA.brand.name })) };
+    const withBrandName = draw([{ ...contact, locationIds: ["loc-1"] }], ctxFor(own));
+    expect(withBrandName).not.toContain(`font-semibold">${demoSiteA.brand.name}`);
+    expect(withBrandName).toContain(PLATFORM_TEXTS.hoursLabel);
+    const other = draw([{ ...contact, locationIds: ["loc-1"] }], ctxFor(demoSiteA));
+    expect(other).toContain('font-semibold">Tienda central');
+  });
+
+  it("contact: con dos o más ubicaciones cada grupo lleva su nombre, aunque repita el de la marca, y sus horarios", () => {
+    const contact = example("contact");
+    const brand = demoSiteA.brand.name;
+    const site: Site = {
+      ...demoSiteA,
+      locations: [
+        { id: "loc-1", name: brand, address: "Calle Uno 1", hours: ["Lun a Vie 9:00"], phoneIds: ["phone-2"] },
+        { id: "loc-2", name: "Sucursal Dos", address: "Calle Dos 2", hours: ["Sáb 10:00"], phoneIds: [] },
+      ],
+    };
+    const html = draw([{ ...contact, locationIds: ["loc-1", "loc-2"], phoneIds: [], emailIds: [] }], ctxFor(site));
+    const groups = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toContain(`font-semibold">${brand}`);
+    expect(groups[0]).toContain("Calle Uno 1");
+    expect(groups[0]).toContain("Lun a Vie 9:00");
+    expect(groups[0]).toContain('href="tel:+59122000001"');
+    expect(groups[0]).not.toContain("Sáb 10:00");
+    expect(groups[1]).toContain('font-semibold">Sucursal Dos');
+    expect(groups[1]).toContain("Sáb 10:00");
+  });
+
+  it("contact: una ubicación única que solo tiene teléfonos y repite el nombre de la marca conserva sus teléfonos", () => {
+    const site: Site = { ...demoSiteA, locations: [{ id: "loc-1", name: demoSiteA.brand.name, hours: [], phoneIds: ["phone-1", "phone-2"] }] };
+    const html = draw([{ ...example("contact"), locationIds: ["loc-1"], phoneIds: [], emailIds: [] }], ctxFor(site));
+    expect(html).toContain('href="tel:+59170000001"');
+    expect(html).toContain('href="tel:+59122000001"');
+    expect(html).not.toContain(`font-semibold">${demoSiteA.brand.name}`);
+    expect(html).not.toContain("<p><br/>");
+  });
+
+  it("contact: nunca deja un `<li>` vacío en el sitio A", () => {
+    for (const page of demoSiteA.pages) {
+      const html = draw(page.blocks, ctxFor(demoSiteA));
+      expect(html).not.toMatch(/<li[^>]*>\s*(?:<div[^>]*>\s*<\/div>)?\s*<\/li>/);
+    }
+    const contact = draw([{ ...example("contact"), locationIds: ["loc-1", "loc-2", "no-existe"] }], ctxFor(demoSiteA));
+    expect(contact).not.toMatch(/<li[^>]*>\s*(?:<div[^>]*>\s*<\/div>)?\s*<\/li>/);
+  });
+
   it("showBrandLogo muestra el nombre sin archivo y el logotipo con archivo", () => {
     const text = { ...example("text"), showBrandLogo: true };
     expect(draw([text], ctxFor(demoSiteA))).toContain(demoSiteA.brand.name);
@@ -338,7 +400,8 @@ describe("imágenes y seguridad del dibujo", () => {
   });
 
   it("todo texto con formato pasa por `RichText` (clase `prosa`)", () => {
-    expect(draw([example("text")], ctxFor(demoSiteA))).toContain('class="prosa"');
+    // El texto centrado lleva además `prosa-tight` (párrafos más juntos): la clase `prosa` sigue siendo la primera.
+    expect(draw([example("text")], ctxFor(demoSiteA))).toMatch(/class="prosa( prosa-tight)?"/);
     expect(draw([example("faq")], ctxFor(demoSiteA))).toContain('class="prosa"');
   });
 });

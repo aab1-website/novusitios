@@ -49,7 +49,8 @@ Plan en siete PR.
 - [x] PR D: los 15 bloques de contenido (PR 17, fusionado). Las vistas de tienda (`categories` y `featuredProducts`) quedaron como marcador provisional hasta el PR E.
 - [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
 - [x] PR F: accesibilidad y segundo tema (PR 19, fusionado): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos, un armazón de documento único (`DocumentShell`), Escape y foco en el menú móvil, botón de pausa del carrusel y la guía del paquete de render.
-- [ ] PR G: comparación con el sitio de referencia (en revisión). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Comparación corrida el 2026-12-19: 0 de 27 combinaciones (9 páginas por 3 anchos) quedan dentro de la tolerancia de 0,5 %; las cifras salen de la herramienta del repositorio. El detalle y las causas están fuera del repositorio. Ya se había comparado, por HTTP, estado, título, descripción, barra final y texto de cada página.
+- [x] PR G: comparación con el sitio de referencia (PR 20, fusionado). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Primera comparación (2026-12-19): 0 de 27 combinaciones (9 páginas por 3 anchos) dentro de la tolerancia de 0,5 %.
+- [ ] PR de ajuste visual del bloque 3 (en revisión, rama `fix/render-ajuste-visual`): corrige en el render texto con formato, espaciado de imagen y texto, contacto agrupado por ubicación y alineación en una columna; la marca también se tapa en la comparación. Alcance recortado por decisión del dueño (2026-12-20): el pie y el logotipo quedan como estaban en lo publicado, porque el diseño nuevo del pie perdía datos de comercios con varias sedes y la marca con alto fijo podía deformar logotipos. Medición final: 5 de 27 combinaciones dentro de 0,5 % de píxeles, ninguna con la misma altura (antes del ajuste, 0 y 0); la diferencia de altura que queda en la mayoría es el pie, distinto del de la referencia.
 
 Decisiones tomadas:
 
@@ -58,6 +59,10 @@ Decisiones tomadas:
 - La tienda solo se dibuja con catálogo ficticio.
 - El criterio 3 se comprueba con huellas SHA-256: 34 de texto y 170 de archivo.
 - La comparación visual se hace con fotos tapadas.
+- Diseño base de imagen y texto: en una columna se sigue el orden del documento (imagen a la izquierda: arriba; a la derecha: abajo), como en lo publicado.
+- Diseño base de imagen y texto: el texto alineado a la derecha se centra por debajo de 768 px.
+- Diseño base de contacto: cada ubicación se agrupa con sus teléfonos y horarios.
+- Diseño base del texto: ningún color de texto lleva transparencia (lo vigila una prueba).
 
 ### Cómo correr la comparación (PR G)
 
@@ -88,7 +93,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | `trustPolicy: no-downgrade`: hoy rechaza `undici-types@6.21.0`, dependencia de `@types/node` 22 | Media (Semgrep) | 2027-01-17 |
 | Cuatro dependencias indirectas quedaron en la versión anterior por tener menos de 7 días publicada la nueva (`enhanced-resolve` 5.27.2, `tldts` y `tldts-core` 7.6.7, `whatwg-url` 17.3.1): una re-resolución del lockfile las subirá; se resuelve al activar `minimumReleaseAge` con sus exclusiones | Baja | 2027-01-17 |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
-| Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Se cierra al fusionar el PR G | Media | PR G del bloque 3 |
+| Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Cerrado al fusionar el PR G | Media | Cerrado |
 | La descripción por omisión de la referencia mide 167 caracteres y el esquema admite 160: se recortó al armar la revisión; decidir si se sube el tope o se acorta el texto del comercio | Baja | Bloque 7 |
 | `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 5 |
 | Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: se resuelve con el `proxy` del bloque 4 | Media | Bloque 4 |
@@ -102,8 +107,10 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Bloque 4 |
 | Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Bloque 4 |
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
-| Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR de ajuste visual del bloque 3 |
-| Máscaras de la marca asimétricas en la comparación visual: la marca de la referencia es una imagen (tapada) y la propia puede ser texto (no tapada); decisión del dueño sobre cómo igualar el tapado | Baja | PR de ajuste visual del bloque 3 |
 | Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo); pendiente de que el propietario la descarte | Baja | Propietario |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
+| Pie distinto del de la referencia (columnas, rótulo de horarios y altura menor en la referencia) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
+| Teléfono repetido en el pie (enlace general y número dentro de la ubicación) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
+| Un mismo número en dos ubicaciones se ve dos veces | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
+| Diferencias visuales que quedan tras el ajuste (relleno de «Quiénes somos», portada, política, aviso del formulario): aceptarlas por escrito o asignarlas al bloque 4 | Baja | Propietario |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
