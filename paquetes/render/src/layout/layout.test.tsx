@@ -67,8 +67,7 @@ describe("Header", () => {
     const end = html.indexOf(">Sin enlace<");
     expect(end).toBeGreaterThan(-1);
     const inertSpan = html.slice(html.lastIndexOf("<span", end), end + 1);
-    // El subrayado de la página activa no se aplica; el de `hover:` es solo del puntero y se ignora.
-    expect(inertSpan.replaceAll(/hover:underline[\w-]*(?:-\[[^\]]*\])?/g, "")).not.toContain("underline");
+    expect(inertSpan).not.toContain("underline");
   });
 
   it("con archivos de logotipo dibuja el claro y el oscuro", () => {

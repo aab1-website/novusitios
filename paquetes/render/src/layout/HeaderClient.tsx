@@ -27,6 +27,9 @@ export type HeaderClientProps = {
 
 const ACTIVE = "underline decoration-1 underline-offset-[6px]";
 
+/** Subrayado de puntos bajo el puntero; solo en los elementos con destino (uno inerte no debe parecer un enlace). */
+const NAV_HOVER = "hover:underline hover:decoration-dotted hover:underline-offset-[6px]";
+
 function Logo({ logoLight, logoDark, brandName }: Pick<HeaderClientProps, "logoLight" | "logoDark" | "brandName">): ReactNode {
   // Sin archivo de logotipo, la marca se escribe como texto y hereda el color de la cabecera.
   if (logoLight === null) {
@@ -100,7 +103,7 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
           <ul className="flex items-center gap-9 text-[11px] font-normal uppercase tracking-[0.12em]">
             {items.map((item) => (
               <li key={item.id} className="group relative">
-                <SiteLink href={item.href} className={`inline-block py-7 hover:underline hover:decoration-dotted hover:underline-offset-[6px] ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
+                <SiteLink href={item.href} className={`inline-block py-7 ${item.href === "" ? "" : NAV_HOVER} ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
                   {item.label}
                 </SiteLink>
                 {item.children.length > 0 && (
