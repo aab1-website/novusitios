@@ -11,7 +11,7 @@
     "test": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
     "referencia:rutas": "node scripts/referencia/rutas.mts",
-    "referencia:capturas": "REFERENCIA_MODO=capturas playwright test --update-snapshots",
+    "referencia:capturas": "REFERENCIA_MODO=capturas playwright test",
     "referencia:comparar": "playwright test",
     "criterio3:huellas": "node scripts/criterio3/huellas.mts"
   },

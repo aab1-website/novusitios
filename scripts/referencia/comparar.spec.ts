@@ -1,10 +1,18 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { compareScreenshots } from "./diferencia.ts";
 
-// Comparación visual de las páginas de contenido (DP5): fotos y catálogo tapados en ambos lados. La lista de rutas sale de
-// `.referencia/rutas.json` (fuera del repositorio). Con `--update-snapshots` se capturan las bases del sitio de
-// referencia; sin él, se compara el sitio propio contra esas bases.
+// Comparación visual de las páginas de contenido (DP5). La lista de rutas sale de `.referencia/rutas.json` y las bases,
+// las diferencias y el resultado viven en `.referencia/` (todo fuera del repositorio).
+// - `pnpm run referencia:capturas` (REFERENCIA_MODO=capturas, REFERENCIA_URL): captura las bases del sitio de referencia.
+// - `pnpm run referencia:comparar` (COMPARAR_URL): captura el sitio propio a página completa, la recorta a la altura
+//   común con la base y cuenta los píxeles distintos. Falla si la proporción supera la tolerancia o si las alturas
+//   difieren, e informa ambas cifras.
+// Máscaras (iguales en ambos lados): se tapan las imágenes (`img`), los marcadores de medios (`data-media-placeholder`) y
+// los bloques de catálogo (`categories` y `featuredProducts`); el texto no se tapa.
+// Limitación conocida: la marca de la referencia es una imagen (tapada) y la del sitio propio puede ser texto (no
+// tapada), de modo que esa zona siempre cuenta como diferencia.
 
 const WIDTHS = [375, 768, 1440] as const;
 const ROUTE = /^\/([a-z0-9-]+\/)*$/;
@@ -21,9 +29,9 @@ function readRoutes(): string[] {
   return list;
 }
 
-/** Nombre de archivo de la captura: la dirección con guiones, o «inicio» para la portada. */
+/** Nombre de archivo de la captura: los segmentos unidos por «__» (así `/a-b/` y `/a/b/` no chocan), o «inicio». */
 function shotName(route: string, width: number): string {
-  const slug = route.split("/").filter((s) => s !== "").join("-");
+  const slug = route.split("/").filter((s) => s !== "").join("__");
   return `${slug === "" ? "inicio" : slug}-${width}.png`;
 }
 
@@ -45,20 +53,76 @@ test.beforeEach(async ({ context, baseURL }) => {
   });
 });
 
+const REFERENCE_DIR = path.join(process.cwd(), ".referencia");
+const SHOTS_DIR = path.join(REFERENCE_DIR, "capturas");
+const DIFF_DIR = path.join(REFERENCE_DIR, "diferencias");
+const RESULT_FILE = path.join(REFERENCE_DIR, "comparacion-resultado.json");
+
+type ResultEntry = {
+  ruta: string;
+  ancho: number;
+  alturaRef: number;
+  alturaPropia: number;
+  difAltura: number;
+  proporcion: number;
+  pctComun: number;
+};
+
+function readResults(): ResultEntry[] {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(RESULT_FILE, "utf8"));
+    return Array.isArray(parsed) ? (parsed as ResultEntry[]) : [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+/** Escribe o actualiza la entrada de la página y el ancho (las corridas parciales no borran las demás). */
+function saveResult(entry: ResultEntry): void {
+  const rest = readResults().filter((r) => !(r.ruta === entry.ruta && r.ancho === entry.ancho));
+  writeFileSync(RESULT_FILE, JSON.stringify([...rest, entry], null, 1));
+}
+
 for (const width of WIDTHS) {
   for (const route of readRoutes()) {
-    test(`${route} a ${width}px`, async ({ page }) => {
+    test(`${route} a ${width}px`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
       const response = await page.goto(route, { waitUntil: "load" });
       expect(response?.status()).toBe(200);
       await page.evaluate(() => document.fonts.ready);
-      await expect(page).toHaveScreenshot(shotName(route, width), {
-        fullPage: true,
-        animations: "disabled",
-        mask: [page.locator(MASK_SELECTOR)],
-        maxDiffPixelRatio: MAX_DIFF_PIXEL_RATIO,
+      const name = shotName(route, width);
+      const own = await page.screenshot({ fullPage: true, animations: "disabled", mask: [page.locator(MASK_SELECTOR)] });
+      if (CAPTURE_MODE) {
+        mkdirSync(SHOTS_DIR, { recursive: true });
+        writeFileSync(path.join(SHOTS_DIR, name), own);
+        return;
+      }
+      const reference = readFileSync(path.join(SHOTS_DIR, name));
+      const result = await compareScreenshots(await context.newPage(), reference, own);
+      const ratio = result.differentPixels / result.commonPixels;
+      const heightDiff = result.ownHeight - result.referenceHeight;
+      const percent = Number((100 * ratio).toFixed(2));
+      test.info().annotations.push(
+        { type: "diferencia de píxeles", description: `${percent} %` },
+        { type: "diferencia de altura", description: `${heightDiff} px (referencia ${result.referenceHeight}, propia ${result.ownHeight})` },
+      );
+      mkdirSync(DIFF_DIR, { recursive: true });
+      writeFileSync(path.join(DIFF_DIR, name), result.diffPng);
+      saveResult({
+        ruta: route,
+        ancho: width,
+        alturaRef: result.referenceHeight,
+        alturaPropia: result.ownHeight,
+        difAltura: heightDiff,
+        proporcion: ratio,
+        pctComun: percent,
       });
+      expect(
+        ratio <= MAX_DIFF_PIXEL_RATIO && heightDiff === 0,
+        `${percent} % de píxeles distintos (tolerancia ${100 * MAX_DIFF_PIXEL_RATIO} %) y ${heightDiff} px de diferencia de altura`,
+      ).toBe(true);
     });
   }
 }

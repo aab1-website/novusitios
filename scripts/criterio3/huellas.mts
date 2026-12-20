@@ -46,7 +46,16 @@ function main(): void {
   const apply = process.argv.includes("--aplicar");
   const current = JSON.parse(readFileSync(OUTPUT_FILE, "utf8")) as FingerprintFile;
   const known = new Set(current.entries.map((e) => `${e.kind}:${e.hash}`));
-  const fromTerms = parseTerms(readFileSync(TERMS_FILE, "utf8"));
+  let termsText: string;
+  try {
+    termsText = readFileSync(TERMS_FILE, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error("Falta `.referencia/terminos.txt` (términos del comercio de referencia, fuera del repositorio): créelo con líneas «tipo<TAB>valor»");
+    }
+    throw error;
+  }
+  const fromTerms = parseTerms(termsText);
   const fresh = fromTerms.filter((e) => !known.has(`${e.kind}:${e.hash}`));
   const unique = [...new Map(fresh.map((e) => [`${e.kind}:${e.hash}`, e])).values()];
   console.log(`Huellas actuales: ${current.entries.length}; términos leídos: ${fromTerms.length}; nuevas: ${unique.length}`);
