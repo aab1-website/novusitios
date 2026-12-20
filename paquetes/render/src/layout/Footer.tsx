@@ -36,7 +36,7 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
   const scheduled = locations.filter(hasSchedule);
   const alreadyLinked = footerPhoneNumbers(site);
   return (
-    <footer className="bg-primary text-[13px] text-background/80">
+    <footer className="bg-primary text-[13px] text-background">
       <div className="contenedor grid gap-10 py-14 text-center md:grid-cols-4 md:items-start">
         <div className="flex justify-center md:justify-start">
           {logo === null ? (
@@ -54,7 +54,7 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
               const { href, external } = linkHref(item.link);
               return (
                 <li key={item.id}>
-                  <SiteLink href={href} external={external} className="hover:text-background">
+                  <SiteLink href={href} external={external} className="hover:underline">
                     {item.label}
                   </SiteLink>
                 </li>
@@ -76,7 +76,7 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                 {location.address}
                 {location.address !== undefined && location.city !== undefined && <br />}
                 {location.city}
-                <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-background" omitNumbers={alreadyLinked} />
+                <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" omitNumbers={alreadyLinked} />
               </p>
             ))}
           </div>
@@ -106,14 +106,14 @@ export function Footer({ ctx }: { ctx: RenderContext }): ReactNode {
                   </>
                 )}
                 {location.address === undefined && location.city === undefined && (
-                  <LocationPhones location={location} ctx={ctx} linkClassName="hover:text-background" omitNumbers={alreadyLinked} />
+                  <LocationPhones location={location} ctx={ctx} linkClassName="hover:underline" omitNumbers={alreadyLinked} />
                 )}
               </p>
             ))}
           </div>
         )}
       </div>
-      <div className="border-t border-background/10 py-4 text-center text-[11px] text-background/50">© {footer.copyright}</div>
+      <div className="border-t border-background/10 py-4 text-center text-[11px] text-background">© {footer.copyright}</div>
     </footer>
   );
 }

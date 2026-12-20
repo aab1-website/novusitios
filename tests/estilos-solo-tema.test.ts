@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
@@ -45,5 +45,49 @@ describe("globals.css (fuente)", () => {
 
   it("anula la paleta por defecto", () => {
     expect(source).toMatch(/--color-\*:\s*initial;/);
+  });
+});
+
+/**
+ * Transparencia aplicada a un texto: `text-<color>/NN` (o `/[.x]`) y `opacity-NN` fuera de 0 y 100. Rebaja el contraste
+ * efectivo bajo el mínimo de 4,5:1 (WCAG 1.4.3), que el verificador de pares de `contrast.ts` no ve. Quedan fuera:
+ * `disabled:` (los controles inactivos están exentos del criterio) y los iconos (`<Icon…`), que no llevan texto.
+ * La transparencia sigue permitida en bordes y divisorias (`border-…/NN`).
+ */
+export function findTextTransparency(line: string): string[] {
+  if (/<Icon[A-Za-z]*\b/.test(line)) return [];
+  const found: string[] = [];
+  for (const m of line.matchAll(/(?<![\w-])((?:[a-z-]+:)*)(text-[a-z-]+\/(?:\d+|\[[^\]]+\])|opacity-(?!0\b|100\b)(?:\d+|\[[^\]]+\]))/g)) {
+    if (!m[1]!.split(":").includes("disabled")) found.push(m[0]);
+  }
+  return found;
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile() && /\.(?:tsx?|css)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name))
+    .map((e) => path.join(e.parentPath, e.name));
+}
+
+describe("la transparencia no se aplica al texto", () => {
+  it("el detector reconoce los casos de riesgo y respeta las excepciones", () => {
+    expect(findTextTransparency('<p className="text-background/50">')).toEqual(["text-background/50"]);
+    expect(findTextTransparency('<p className="md:hover:text-ink/[.6]">')).toHaveLength(1);
+    expect(findTextTransparency('<a className="hover:opacity-70">')).toEqual(["hover:opacity-70"]);
+    expect(findTextTransparency('<a className="opacity-[.4]">')).toHaveLength(1);
+    expect(findTextTransparency('<p className="border-background/10 transition-opacity opacity-0 group-hover:opacity-100">')).toEqual([]);
+    expect(findTextTransparency('<p className="disabled:opacity-40">')).toEqual([]);
+    expect(findTextTransparency('<IconBag className="h-6 hover:opacity-70" />')).toEqual([]);
+  });
+
+  it("ningún archivo del render ni de la app aplica opacidad a un color de texto", () => {
+    const files = [...sourceFiles(path.join(root, "paquetes", "render", "src")), ...sourceFiles(path.join(root, "app"))];
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, i) => findTextTransparency(line).map((hit) => `${path.relative(root, file)}:${i + 1} ${hit}`)),
+    );
+    expect(offenders).toEqual([]);
   });
 });

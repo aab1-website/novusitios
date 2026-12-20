@@ -31,7 +31,7 @@ export function Cards({ block, ctx, headingLevel }: BlockProps<"cards">): ReactE
                 <Heading level={level} className="text-[26px] uppercase text-background">
                   {item.title}
                 </Heading>
-                {item.summary !== undefined && <p className="mt-1 text-[13px] text-background/85">{item.summary}</p>}
+                {item.summary !== undefined && <p className="mt-1 text-[13px] text-background">{item.summary}</p>}
               </div>
             </SiteLink>
           );

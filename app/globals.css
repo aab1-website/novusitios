@@ -79,7 +79,7 @@
     border-radius: var(--t-radius);
   }
   .campo {
-    @apply w-full border-0 border-b border-line px-0 py-2 text-ink placeholder:text-text/70 focus:border-primary focus:outline-none focus:ring-0;
+    @apply w-full border-0 border-b border-line px-0 py-2 text-ink placeholder:text-text focus:border-primary focus:outline-none focus:ring-0;
     background-color: transparent;
   }
   .etiqueta {

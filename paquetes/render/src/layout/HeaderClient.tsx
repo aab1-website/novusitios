@@ -105,7 +105,7 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
           <ul className="flex items-center gap-9 text-[11px] font-normal uppercase tracking-[0.12em]">
             {items.map((item) => (
               <li key={item.id} className="group relative">
-                <SiteLink href={item.href} className={`inline-block py-7 transition-opacity hover:opacity-70 ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
+                <SiteLink href={item.href} className={`inline-block py-7 hover:underline hover:underline-offset-[6px] ${item.active ? ACTIVE : ""}`} aria-current={item.active ? "page" : undefined}>
                   {item.label}
                 </SiteLink>
                 {item.children.length > 0 && (
@@ -125,11 +125,11 @@ export function HeaderClient({ brandName, homeHref, logoLight, logoDark, items, 
         </nav>
 
         <div className="flex items-center gap-5">
-          <SiteLink href={searchHref} aria-label={texts.search} className="hover:opacity-70" onClick={close}>
-            <IconSearch className="h-6 w-6" />
+          <SiteLink href={searchHref} aria-label={texts.search} onClick={close}>
+            <IconSearch className="h-6 w-6 transition-opacity hover:opacity-70" />
           </SiteLink>
-          <SiteLink href={cartHref} aria-label={texts.cart} className="hover:opacity-70" onClick={close}>
-            <IconBag className="h-6 w-6" />
+          <SiteLink href={cartHref} aria-label={texts.cart} onClick={close}>
+            <IconBag className="h-6 w-6 transition-opacity hover:opacity-70" />
           </SiteLink>
           <button ref={toggleRef} type="button" className="lg:hidden" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? texts.closeMenu : texts.openMenu} onClick={onToggle}>
             {open ? <IconClose className="h-6 w-6" /> : <IconMenu className="h-6 w-6" />}
