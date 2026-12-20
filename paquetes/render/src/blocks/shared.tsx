@@ -46,24 +46,12 @@ export function FillImage({ image, sizes, priority, ctx }: { image: ImageRef; si
   );
 }
 
-/** Alto del logotipo del comercio en el diseño base, con clases literales para que Tailwind las genere. El ancho sale de la proporción del archivo. */
-export const BRAND_HEIGHT_CLASSES = Object.freeze({ standard: "h-[59px]", wide: "h-[65px]" });
-
-/**
- * Logotipo del comercio, o su nombre escrito si aún no hay archivo. El nombre escrito ocupa el ancho de su contenido;
- * la imagen, el alto fijo del diseño con el ancho que le corresponde por su proporción.
- */
-export function BrandMark({ ctx, className, width = "standard" }: { ctx: RenderContext; className?: string; width?: keyof typeof BRAND_HEIGHT_CLASSES }): ReactNode {
+/** Logotipo del comercio, o su nombre escrito si aún no hay archivo. */
+export function BrandMark({ ctx, className }: { ctx: RenderContext; className?: string }): ReactNode {
   const { brand } = ctx.site;
   const logo = ctx.media.resolve(brand.logoOnLight);
-  if (logo === null) {
-    return (
-      <span data-brand="" className={`block w-fit text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>
-        {brand.name}
-      </span>
-    );
-  }
-  return <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`w-auto max-w-full ${BRAND_HEIGHT_CLASSES[width]} ${className ?? ""}`} />;
+  if (logo === null) return <span data-brand="" className={`block text-[15px] font-semibold uppercase tracking-[0.2em] text-primary ${className ?? ""}`}>{brand.name}</span>;
+  return <Image data-brand="" src={logo.src} alt={brand.name} width={logo.width} height={logo.height} unoptimized className={`h-auto w-[200px] ${className ?? ""}`} />;
 }
 
 type Location = Site["locations"][number];

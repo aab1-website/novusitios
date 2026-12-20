@@ -11,7 +11,7 @@ export function TextBlock({ block, ctx, headingLevel }: BlockProps<"text">): Rea
   const centered = block.align === "center";
   return (
     <div className={`contenedor seccion ${centered ? "max-w-3xl text-center" : "text-left"}`}>
-      {block.showBrandLogo && <BrandMark ctx={ctx} width="wide" className={centered ? "mx-auto" : ""} />}
+      {block.showBrandLogo && <BrandMark ctx={ctx} className={centered ? "mx-auto" : ""} />}
       {block.title !== undefined && (
         <Heading level={headingLevel} className={`${centered ? SECTION_TITLE_CLASS : EDITORIAL_TITLE_CLASS} ${block.showBrandLogo ? "mt-8" : ""}`}>
           {block.title}
