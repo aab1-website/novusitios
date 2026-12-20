@@ -39,7 +39,7 @@ Decisiones tomadas:
 - DP3: cada comercio elige las direcciones de tienda, producto, categoría, carrito y pago.
 - DP4: la búsqueda y la confirmación del pedido también llevan dirección propia por comercio.
 
-## Fase 0, bloque 3: render de los bloques
+## Fase 0, bloque 3: render de los bloques (cerrado el 2026-12-20)
 
 Plan en siete PR.
 
@@ -50,7 +50,16 @@ Plan en siete PR.
 - [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
 - [x] PR F: accesibilidad y segundo tema (PR 19, fusionado): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos, un armazón de documento único (`DocumentShell`), Escape y foco en el menú móvil, botón de pausa del carrusel y la guía del paquete de render.
 - [x] PR G: comparación con el sitio de referencia (PR 20, fusionado). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Primera comparación (2026-12-19): 0 de 27 combinaciones (9 páginas por 3 anchos) dentro de la tolerancia de 0,5 %.
-- [ ] PR de ajuste visual del bloque 3 (en revisión, rama `fix/render-ajuste-visual`): corrige en el render texto con formato, espaciado de imagen y texto, contacto agrupado por ubicación y alineación en una columna; la marca también se tapa en la comparación. Alcance recortado por decisión del dueño (2026-12-20): el pie y el logotipo quedan como estaban en lo publicado, porque el diseño nuevo del pie perdía datos de comercios con varias sedes y la marca con alto fijo podía deformar logotipos. Medición final: 5 de 27 combinaciones dentro de 0,5 % de píxeles, ninguna con la misma altura (antes del ajuste, 0 y 0); la diferencia de altura que queda en la mayoría es el pie, distinto del de la referencia.
+- [x] PR de ajuste visual del bloque 3 (PR 21, fusionado): corrige en el render texto con formato, espaciado de imagen y texto, contacto agrupado por ubicación y texto a la derecha centrado en una columna; ningún color de texto lleva transparencia; la marca también se tapa en la comparación. Alcance recortado por decisión del dueño (2026-12-20): el pie y el logotipo quedan como estaban en lo publicado, porque el diseño nuevo del pie separaba los datos de una misma sede en comercios con varias sedes y la marca con alto fijo podía deformar logotipos. Medición final: 5 de 27 combinaciones dentro de 0,5 % de píxeles, ninguna con la misma altura (antes del ajuste, 0 y 0).
+
+Cierre del bloque 3 (2026-12-20). El criterio de 0,5 % no se cumple en 22 de 27 combinaciones. El dueño aceptó por escrito las diferencias que quedan, con este destino:
+
+- Bloque 4 (catálogo y acciones): tira de categorías de la portada, que hoy no se dibuja por catálogo vacío; aviso del formulario de contacto deshabilitado.
+- Bloque 5 (medios): la marca se dibuja como texto mientras no haya archivo de logotipo.
+- Bloque 7 (ajuste previo a migrar un comercio): pie distinto del de la referencia; teléfono repetido en el pie; un mismo número en dos ubicaciones se ve dos veces; orden de imagen y texto en una columna, que se resuelve en los datos de cada bloque y no en el render.
+- Aceptadas sin cambio: rellenos particulares de cada sección de la portada y de la última sección de «Quiénes somos»; primer párrafo del documento legal reemplazado por el aviso del comercio; botón de pausa del carrusel (accesibilidad); contacto agrupado por ubicación.
+
+El detalle por página y ancho está fuera del repositorio, en el informe de comparación del equipo.
 
 Decisiones tomadas:
 
@@ -84,6 +93,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | 0 | 2026-12-18 | 2026-12-18 | sin registrar | sin registrar |
 | 1 | 2026-12-19 | 2026-12-19 | sin registrar | sin registrar |
 | 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
+| 3 | 2026-12-19 | 2026-12-20 | sin registrar (decisiones por botón) | 14,7 h de reloj entre el cierre del bloque 2 y la fusión del PR 21, con agentes y esperas de CI incluidas; las horas netas de agentes no se midieron |
 
 ## Pendientes con fecha
 
