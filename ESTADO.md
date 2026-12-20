@@ -49,14 +49,14 @@ Plan en siete PR.
 - [x] PR D: los 15 bloques de contenido (PR 17, fusionado). Las vistas de tienda (`categories` y `featuredProducts`) quedaron como marcador provisional hasta el PR E.
 - [x] PR E: vistas del comercio con catálogo ficticio (PR 18, fusionado): bloques `categories` y `featuredProducts`, tienda, categoría, producto, búsqueda, carrito y pago. Solo se dibujan: agregar al carrito, cotizar, pagar y el buscador llegan en el bloque 4.
 - [x] PR F: accesibilidad y segundo tema (PR 19, fusionado): `axe-core` sobre todas las páginas y vistas de A y B (sin violaciones), prueba del segundo tema y de que ningún color sale del tema, prueba de interacción del menú móvil, encabezados del texto sin saltos, un armazón de documento único (`DocumentShell`), Escape y foco en el menú móvil, botón de pausa del carrusel y la guía del paquete de render.
-- [ ] PR G: comparación con el sitio de referencia (en revisión). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Comparación corrida el 2026-12-19: 0 de 27 combinaciones (9 páginas por 3 anchos) quedan dentro de la tolerancia de 0,5 %. El detalle y las causas están fuera del repositorio. Ya se había comparado, por HTTP, estado, título, descripción, barra final y texto de cada página.
+- [ ] PR G: comparación con el sitio de referencia (en revisión). Herramienta local con Playwright 1.66.0 (solo en el equipo; no corre en CI ni entra en la imagen). Los datos del comercio de referencia (revisión del sitio, rutas, términos y capturas) viven solo en `.referencia/` (ignorada por git y por la imagen) y en `~/CLAUDE_DESCARGAS`. Comparación corrida el 2026-12-19: 0 de 27 combinaciones (9 páginas por 3 anchos) quedan dentro de la tolerancia de 0,5 %; las cifras salen de la herramienta del repositorio. El detalle y las causas están fuera del repositorio. Ya se había comparado, por HTTP, estado, título, descripción, barra final y texto de cada página.
 
 Decisiones tomadas:
 
 - El plazo pendiente es el aviso del comercio.
 - La copia del sitio de referencia queda fuera del repositorio.
 - La tienda solo se dibuja con catálogo ficticio.
-- El criterio 3 se comprueba con huellas SHA-256: 32 de texto y 170 de archivo.
+- El criterio 3 se comprueba con huellas SHA-256: 34 de texto y 170 de archivo.
 - La comparación visual se hace con fotos tapadas.
 
 ### Cómo correr la comparación (PR G)
@@ -66,8 +66,8 @@ Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia
 1. `.referencia/` debe tener `sitio.json` (el sitio de referencia como dato del esquema), `rutas.json` (`contenido` y `sistema`) y, para las huellas, `terminos.txt` (`tipo<TAB>valor`). La copia de `sitio.json` está en `~/CLAUDE_DESCARGAS`.
 2. Servidor propio: `pnpm build && APP_ENV=local NOVUSITIOS_SITE_FILE=.referencia/sitio.json pnpm exec next start -p <puerto>`; al terminar, detener ese proceso.
 3. Rutas, títulos, descripciones y barra final: `REFERENCIA_URL=<base> NOVUSITIOS_URL=http://127.0.0.1:<puerto> pnpm run referencia:rutas` (resultado en `.referencia/rutas-resultado.json`).
-4. Capturas de base (solo lectura del sitio de referencia): `COMPARAR_URL=<base de la referencia> pnpm run referencia:capturas`; con `REFERENCIA_TOKEN` si es privado.
-5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; fotos tapadas; tolerancia fija de 0,5 %.
+4. Capturas de base (solo lectura del sitio de referencia): `REFERENCIA_URL=<base de la referencia> pnpm run referencia:capturas`. No defina `REFERENCIA_TOKEN` salvo que la referencia sea privada: solo se envía al origen de `REFERENCIA_URL` y solo en este modo.
+5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; imágenes y catálogo tapados; tolerancia fija de 0,5 %. Cada página informa el porcentaje de píxeles distintos y la diferencia de altura, y falla si supera la tolerancia o si las alturas difieren. Resultado en `.referencia/comparacion-resultado.json` y diferencias en `.referencia/diferencias/`.
 6. Borrar `test-results/` al terminar. Huellas nuevas: `pnpm run criterio3:huellas` (simulación) y `-- --aplicar`.
 
 ## Medición del esfuerzo
@@ -91,7 +91,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Se cierra al fusionar el PR G | Media | PR G del bloque 3 |
 | La descripción por omisión de la referencia mide 167 caracteres y el esquema admite 160: se recortó al armar la revisión; decidir si se sube el tope o se acorta el texto del comercio | Baja | Bloque 7 |
 | `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 5 |
-| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: esperar al `proxy` del bloque 4 | Media | Bloque 4 |
+| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: se resuelve con el `proxy` del bloque 4 | Media | Bloque 4 |
 | El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Bloque 4 |
 | La cabecera no marca el enlace activo (`aria-current`) | Baja | Bloque 4 |
 | Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Bloque 4 |
@@ -102,6 +102,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Bloque 4 |
 | Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Bloque 4 |
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
-| Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR G del bloque 3 (comparación visual) |
+| Pie de página: el mismo teléfono puede salir dos veces (enlace general «Teléfono» y, dentro de la ubicación, el número); no es un error del dato: decidir el diseño del pie | Baja | PR de ajuste visual del bloque 3 |
+| Máscaras de la marca asimétricas en la comparación visual: la marca de la referencia es una imagen (tapada) y la propia puede ser texto (no tapada); decisión del dueño sobre cómo igualar el tapado | Baja | PR de ajuste visual del bloque 3 |
+| Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo); pendiente de que el propietario la descarte | Baja | Propietario |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
