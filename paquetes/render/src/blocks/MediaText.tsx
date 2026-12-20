@@ -4,16 +4,22 @@ import { Heading, proseHeadingBase } from "./heading.tsx";
 import { ActionLink, BrandMark, Rich, EDITORIAL_TITLE_CLASS, TEXT_ALIGN_CLASSES } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
 
-/** Imagen y texto en dos columnas; el lado de la imagen es el del dato (el orden del documento sigue al visual). */
+/** En una sola columna el texto alineado a la derecha se centra (un párrafo pegado al borde derecho se lee mal); en dos columnas queda a la derecha. */
+const STACKED_RIGHT_CLASS = "text-center md:text-right";
+
+/**
+ * Imagen y texto en dos columnas; el lado de la imagen es el del dato (el orden del documento sigue al visual en dos
+ * columnas). En una sola columna la imagen va siempre arriba, sea cual sea su lado.
+ */
 export function MediaText({ block, ctx, headingLevel }: BlockProps<"mediaText">): ReactElement {
   const image = (
-    <div className="mx-auto w-full">
+    <div className={`mx-auto w-full ${block.imageAspect === "1:1" ? "max-w-[520px]" : ""} ${block.imageSide === "right" ? "order-first md:order-none" : ""}`}>
       <MediaImage image={block.image} aspect={block.imageAspect} sizes="(min-width:768px) 50vw, 100vw" ctx={ctx} />
     </div>
   );
   const text = (
-    <div className={TEXT_ALIGN_CLASSES[block.textAlign]}>
-      {block.showBrandLogo && <BrandMark ctx={ctx} className={block.textAlign === "center" ? "mx-auto" : block.textAlign === "right" ? "ml-auto" : ""} />}
+    <div className={block.textAlign === "right" ? STACKED_RIGHT_CLASS : TEXT_ALIGN_CLASSES[block.textAlign]}>
+      {block.showBrandLogo && <BrandMark ctx={ctx} className={block.textAlign === "center" ? "mx-auto" : block.textAlign === "right" ? "mx-auto md:ml-auto md:mr-0" : ""} />}
       {block.title !== undefined && (
         <Heading level={headingLevel} className={`${EDITORIAL_TITLE_CLASS} ${block.showBrandLogo ? "mt-6" : ""}`}>
           {block.title}

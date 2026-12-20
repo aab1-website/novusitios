@@ -7,6 +7,7 @@ import { emptyCatalog, emptyPageData, loadPageData, type PageData } from "../cat
 import type { RenderContext } from "../context.ts";
 import { linkHref, systemHref } from "../links.ts";
 import { nullMediaResolver, type MediaResolver } from "../media.tsx";
+import { PLATFORM_TEXTS } from "../texts.ts";
 import { BLOCK_COMPONENTS, BlockRenderer } from "./BlockRenderer.tsx";
 
 type Page = Site["pages"][number];
@@ -253,6 +254,27 @@ describe("D1: casos límite", () => {
     const right = draw([{ ...mediaText, imageSide: "right" }], ctxFor(demoSiteA));
     expect(left.indexOf("data-media-placeholder")).toBeLessThan(left.indexOf("Quiénes somos"));
     expect(right.indexOf("Quiénes somos")).toBeLessThan(right.indexOf("data-media-placeholder"));
+  });
+
+  it("mediaText: en una columna la imagen va arriba, el texto a la derecha se centra y la imagen 1:1 tiene tope", () => {
+    const mediaText = example("mediaText");
+    const right = draw([{ ...mediaText, imageSide: "right", textAlign: "right", imageAspect: "1:1" }], ctxFor(demoSiteA));
+    expect(right).toContain("order-first md:order-none");
+    expect(right).toContain("text-center md:text-right");
+    expect(right).toContain("max-w-[520px]");
+    const left = draw([{ ...mediaText, imageSide: "left", textAlign: "left", imageAspect: "4:3" }], ctxFor(demoSiteA));
+    expect(left).not.toContain("order-first");
+    expect(left).not.toContain("max-w-[520px]");
+  });
+
+  it("contact: el nombre de la ubicación se omite si repite el de la marca y los horarios llevan su rótulo", () => {
+    const contact = example("contact");
+    const own = { ...demoSiteA, locations: demoSiteA.locations.map((l) => ({ ...l, name: demoSiteA.brand.name })) };
+    const withBrandName = draw([{ ...contact, locationIds: ["loc-1"] }], ctxFor(own));
+    expect(withBrandName).not.toContain(`font-semibold">${demoSiteA.brand.name}`);
+    expect(withBrandName).toContain(PLATFORM_TEXTS.hoursLabel);
+    const other = draw([{ ...contact, locationIds: ["loc-1"] }], ctxFor(demoSiteA));
+    expect(other).toContain('font-semibold">Tienda central');
   });
 
   it("showBrandLogo muestra el nombre sin archivo y el logotipo con archivo", () => {
