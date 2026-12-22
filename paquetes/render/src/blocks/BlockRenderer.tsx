@@ -20,6 +20,7 @@ import { Locations } from "./Locations.tsx";
 import { MediaText } from "./MediaText.tsx";
 import { News } from "./News.tsx";
 import { TextBlock } from "./TextBlock.tsx";
+import { BlockBoundary } from "./BlockBoundary.tsx";
 import type { BlockComponent } from "./types.ts";
 
 /** Un componente por tipo de bloque: el tipo obliga a tener los 17. */
@@ -134,14 +135,23 @@ type Page = Site["pages"][number];
  * Dibuja los bloques de una página. El `h1` es siempre el primer título del documento: lo usa el primer bloque dibujado si
  * aporta un título; si no, se agrega antes de él un `h1` solo para lectores de pantalla y todos los bloques usan `h2` (y sus
  * elementos `h2` o `h3`, sin saltos de nivel). Si el primer bloque dibujado no es un héroe, un carrusel o una franja, se agrega el
- * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar se omiten.
+ * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar, o que lanzan al dibujarse, se omiten (`onBlockError` los avisa).
  */
-export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderContext; data: PageData }): ReactNode {
+export type BlockErrorInfo = { blockId: string; blockType: BlockType; error: unknown };
+
+export function BlockRenderer({ page, ctx, data, onBlockError }: { page: Page; ctx: RenderContext; data: PageData; onBlockError?: (info: BlockErrorInfo) => void }): ReactNode {
   let h1Taken = false;
   const rendered: { block: Block; element: ReactElement }[] = [];
   for (const block of page.blocks) {
     const isFirst = rendered.length === 0;
-    const element = renderBlock(block, { ctx, data, headingLevel: isFirst ? 1 : 2 });
+    let element: ReactElement | null;
+    try {
+      element = renderBlock(block, { ctx, data, headingLevel: isFirst ? 1 : 2 });
+    } catch (error) {
+      // Un bloque que falla se omite: la página y los demás bloques siguen. Quien llama decide cómo registrarlo.
+      onBlockError?.({ blockId: block.id, blockType: block.type, error });
+      element = null;
+    }
     if (element === null) continue;
     // Solo el primer bloque dibujado puede llevar el `h1`: uno posterior lo dejaría después de otros títulos.
     if (isFirst) h1Taken = usesHeadingLevel(block, ctx.site);
@@ -156,7 +166,7 @@ export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderCont
       {rendered.map(({ block, element }, index) => (
         // `data-heroe` solo en el primer bloque: vuelve transparente la cabecera mientras se está arriba de la página.
         <section key={block.id} data-block={block.type} data-heroe={index === 0 && startsBelowHeader ? "" : undefined} id={"anchor" in block ? block.anchor : undefined}>
-          {element}
+          <BlockBoundary>{element}</BlockBoundary>
         </section>
       ))}
     </>

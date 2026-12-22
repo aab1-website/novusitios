@@ -65,3 +65,17 @@ export function themeCssVars(theme: Theme): Record<`--t-${string}`, string> {
     "--t-density": lookup(DENSITY, theme.density),
   };
 }
+
+/**
+ * Texto de la hoja `:root{--t-…:…;}` con las mismas 14 variables. Los valores ya salen verificados de `themeCssVars`
+ * (colores `#rrggbb` y tablas cerradas): se comprueba además que ninguno pueda cerrar la regla ni la etiqueta.
+ */
+export function themeCssText(theme: Theme): string {
+  const body = Object.entries(themeCssVars(theme))
+    .map(([name, value]) => {
+      if (/[;{}<>]/.test(value)) throw new RangeError("Valor de tema no admitido en la hoja de estilo");
+      return `${name}:${value};`;
+    })
+    .join("");
+  return `:root{${body}}`;
+}

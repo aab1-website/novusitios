@@ -1,31 +1,25 @@
-import type { CSSProperties, ReactNode } from "react";
+import { SITE_LOCALE } from "@novusitios/esquema";
+import type { ReactNode } from "react";
 import type { CatalogCategory } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
-import { ErrorTextsProvider } from "../system/ErrorTextsProvider.tsx";
-import { themeCssVars } from "../theme.ts";
-import { Footer } from "./Footer.tsx";
-import { Header } from "./Header.tsx";
-import { SkipLink } from "./SkipLink.tsx";
+import { SiteFrame } from "./SiteFrame.tsx";
+import { ThemeStyle } from "./ThemeStyle.tsx";
 
 export type DocumentShellProps = { ctx: RenderContext; categories: readonly CatalogCategory[]; children: ReactNode };
 
 /**
- * Armazón del documento: `<html>` con idioma y variables del tema, enlace de salto, cabecera, `<main id="contenido">` y pie.
- * Lo usan `app/layout.tsx` y las pruebas de accesibilidad, de modo que ambos dibujan exactamente el mismo documento.
- * El layout raíz de la aplicación devuelve este componente, que a su vez produce `<html>` y `<body>`; las fuentes y la hoja
- * global siguen importándose en el layout.
+ * Documento completo: `<html>` con el idioma fijo de la plataforma, `<body>`, la hoja del tema y el armazón del sitio.
+ * Lo usan solo las pruebas y la vista previa de la consola (bloque 6); la aplicación pone su propio `<html>` fijo y
+ * dibuja `ThemeStyle` y `SiteFrame` desde el layout del comercio.
  */
 export function DocumentShell({ ctx, categories, children }: DocumentShellProps): ReactNode {
-  const { site } = ctx;
   return (
-    <html lang={site.seo.locale} style={themeCssVars(site.theme) as CSSProperties}>
+    <html lang={SITE_LOCALE}>
       <body className="flex min-h-screen flex-col">
-        <SkipLink />
-        <Header ctx={ctx} categories={categories} />
-        <main id="contenido" className="flex-1">
-          <ErrorTextsProvider texts={site.systemPages.error}>{children}</ErrorTextsProvider>
-        </main>
-        <Footer ctx={ctx} />
+        <ThemeStyle theme={ctx.site.theme} />
+        <SiteFrame ctx={ctx} categories={categories}>
+          {children}
+        </SiteFrame>
       </body>
     </html>
   );

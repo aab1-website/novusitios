@@ -17,6 +17,7 @@ export const PLATFORM_TEXTS = Object.freeze({
   backHome: "Volver al inicio",
   errorFallbackTitle: "No pudimos cargar esta página",
   errorFallbackBody: "Intente nuevamente en unos instantes.",
+  notFoundGeneric: "Página no encontrada",
   slidePrevious: "Diapositiva anterior",
   slideNext: "Diapositiva siguiente",
   slideGoTo: "Ir a la diapositiva",

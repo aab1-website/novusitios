@@ -1,3 +1,4 @@
+import { SITE_LOCALE } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,7 +22,10 @@ describe("DocumentShell", () => {
     ["B", demoSiteB],
   ])("el comercio %s lleva idioma, variables del tema, enlace de salto y <main id=contenido>", (_label, site) => {
     const html = draw(site);
-    expect(html).toContain(`<html lang="${site.seo.locale}"`);
+    expect(html).toContain(`<html lang="${SITE_LOCALE}"`);
+    // El tema ya no va en `<html style>`: es una hoja `:root{…}` en `<head>`.
+    expect(html).not.toMatch(/<html[^>]*style=/);
+    expect(html).toMatch(/<head>.*<style data-precedence="tema" data-href="tema-[0-9a-f]{16}">:root\{/);
     expect(html).toContain(`--t-primary:${site.theme.colors.primary}`);
     // El enlace de salto apunta al <main> que sí existe, y ambos están en el orden esperado: salto, cabecera, contenido, pie.
     const skip = html.indexOf('href="#contenido"');

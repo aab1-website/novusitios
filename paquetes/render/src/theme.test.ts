@@ -1,6 +1,6 @@
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
-import { BODY_WEIGHT, DENSITY, FONT_STACKS, RADIUS, themeCssVars } from "./theme.ts";
+import { BODY_WEIGHT, DENSITY, FONT_STACKS, RADIUS, themeCssText, themeCssVars } from "./theme.ts";
 
 const COLOR_VARS = [
   "--t-background",
@@ -66,5 +66,25 @@ describe("themeCssVars", () => {
 
   it("las tablas están congeladas", () => {
     for (const table of [FONT_STACKS, RADIUS, DENSITY, BODY_WEIGHT]) expect(Object.isFrozen(table)).toBe(true);
+  });
+});
+
+describe("themeCssText", () => {
+  it.each([
+    ["A", demoSiteA],
+    ["B", demoSiteB],
+  ])("el comercio %s da una sola regla :root con 14 variables y sin <, { ni } en los valores", (_label, site) => {
+    expect(themeCssText(site.theme)).toMatch(/^:root\{(--t-[a-z-]+:[^;{}<>]+;){14}\}$/);
+  });
+
+  it("coincide con las variables de themeCssVars", () => {
+    const vars = themeCssVars(demoSiteA.theme);
+    const expected = `:root{${Object.entries(vars).map(([k, v]) => `${k}:${v};`).join("")}}`;
+    expect(themeCssText(demoSiteA.theme)).toBe(expected);
+  });
+
+  it("un tema hostil lanza antes de producir texto", () => {
+    const hostile = { ...demoSiteA.theme, colors: { ...demoSiteA.theme.colors, primary: "#000000;}</style><script>" } };
+    expect(() => themeCssText(hostile)).toThrow(RangeError);
   });
 });
