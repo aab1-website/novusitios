@@ -1,0 +1,49 @@
+// Cotización del carrito en centavos enteros. El precio sale solo del catálogo del comercio, nunca de la entrada.
+
+import { z } from "zod";
+import { ROUTE_SLUG_REGEX } from "@novusitios/esquema";
+import type { ValidCatalog } from "./catalogo.ts";
+
+export const CartItemsSchema = z
+  .array(
+    z.strictObject({
+      slug: z.string().regex(ROUTE_SLUG_REGEX),
+      quantity: z.number().int().min(1).max(10),
+    }),
+  )
+  .min(1)
+  .max(30);
+
+export type CartItems = z.infer<typeof CartItemsSchema>;
+
+export type QuoteLine = { slug: string; name: string; quantity: number; unitPriceCents: number; subtotalCents: number };
+export type QuoteIssue = { slug: string; message: string };
+export type Quote = { lines: QuoteLine[]; issues: QuoteIssue[]; totalCents: number };
+
+export const QUOTE_MESSAGES = Object.freeze({
+  gone: "El producto ya no está disponible.",
+  outOfStock: "El producto no está a la venta en este momento.",
+});
+
+/** Cotiza las líneas ya validadas con `CartItemsSchema`. Solo aritmética de enteros. */
+export function quoteCart(catalog: ValidCatalog, items: CartItems): Quote {
+  const bySlug = new Map(catalog.products.map((product) => [product.slug, product]));
+  const lines: QuoteLine[] = [];
+  const issues: QuoteIssue[] = [];
+  let totalCents = 0;
+  for (const item of items) {
+    const product = bySlug.get(item.slug);
+    if (!product) {
+      issues.push({ slug: item.slug, message: QUOTE_MESSAGES.gone });
+      continue;
+    }
+    if (!product.inStock) {
+      issues.push({ slug: item.slug, message: QUOTE_MESSAGES.outOfStock });
+      continue;
+    }
+    const subtotalCents = product.priceCents * item.quantity;
+    totalCents += subtotalCents;
+    lines.push({ slug: product.slug, name: product.name, quantity: item.quantity, unitPriceCents: product.priceCents, subtotalCents });
+  }
+  return { lines, issues, totalCents };
+}
