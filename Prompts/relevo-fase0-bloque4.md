@@ -79,7 +79,7 @@ Comprobado con `git status` el 2026-12-20:
 - `.referencia/` (ignorada por git): copia del sitio de referencia, capturas y mediciones. Vive solo en este equipo,
   sin respaldo, por decisión del dueño. Se regenera con `pnpm run referencia:capturas`.
 - Navegador de pruebas en la caché del usuario (descarga autorizada); no es parte del repositorio.
-- Entregables fuera del repositorio, en `~/CLAUDE_DESCARGAS/`, con prefijo `NOVUSITIOS_` y `WALISUMA_`.
+- Entregables fuera del repositorio, en `~/CLAUDE_DESCARGAS/`, con el prefijo del proyecto.
 - Nada en `/tmp`, scratchpad ni worktrees.
 
 ## 5. Mensajes sin responder
