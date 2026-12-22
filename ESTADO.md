@@ -84,6 +84,27 @@ Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia
 5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; imágenes y catálogo tapados; tolerancia fija de 0,5 %. Cada página informa el porcentaje de píxeles distintos y la diferencia de altura, y falla si supera la tolerancia o si las alturas difieren. Resultado en `.referencia/comparacion-resultado.json` y diferencias en `.referencia/diferencias/`.
 6. Borrar `test-results/` al terminar. Huellas nuevas: `pnpm run criterio3:huellas` (simulación) y `-- --aplicar`.
 
+## Fase 0, bloque 4: aislamiento por comercio (iniciado el 2026-12-20)
+
+Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
+
+- [ ] PR A: configuración por comercio y ruta interna reservada (esquema).
+- [ ] PR B: catálogo validado por registro, cotización en centavos y comercio simulado.
+- [ ] PR C: armazón sin `html`, tema como hoja de estilo y barrera de errores por bloque.
+- [ ] PR D: contexto del comercio y acceso único a datos, con pruebas de aislamiento.
+- [ ] PR E: resolución por dominio en el `proxy`, ruta interna y caché por comercio.
+- [ ] PR F: 404 real, mapa del sitio y `robots.txt` con el dominio del comercio.
+- [ ] PR G: carrito con cotización del servidor y búsqueda.
+- [ ] PR H: contacto por POST y aviso.
+- [ ] PR I: cierre del bloque con verificación de aislamiento en staging.
+- [ ] G2: pedido y pago de prueba. Pendiente de plan.
+
+Decisiones del dueño (2026-12-20):
+
+1. El bloque incluye el pedido y el pago de prueba, con comercio simulado y QR falso. Solo fuera de producción.
+2. Requisito para la fase 1: la CDN nunca sirve contenido viejo. No se usa `stale-while-revalidate` en la CDN.
+3. Reasignación del plan (no es decisión del dueño): la cuenta de cómputo por defecto se trata en el bloque 5, porque el bloque 4 no toca Firestore.
+
 ## Medición del esfuerzo
 
 Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revisar) y horas de sesión de agentes.
@@ -94,6 +115,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | 1 | 2026-12-19 | 2026-12-19 | sin registrar | sin registrar |
 | 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
 | 3 | 2026-12-19 | 2026-12-20 | sin registrar (decisiones por botón) | 14,7 h de reloj entre el cierre del bloque 2 y la fusión del PR 21, con agentes y esperas de CI incluidas; las horas netas de agentes no se midieron |
+| 4 | 2026-12-20 | pendiente | sin registrar | pendiente |
 
 ## Pendientes con fecha
 

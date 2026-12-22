@@ -12,3 +12,4 @@ export * from "./schema-paths.ts";
 export * from "./classes.ts";
 export * from "./migrations.ts";
 export * from "./contrast.ts";
+export * from "./tenant.ts";

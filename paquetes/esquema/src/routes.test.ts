@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { demoSiteA, demoSiteB } from "./fixtures/index.ts";
 import {
   LINKABLE_SYSTEM_ROUTES,
+  INTERNAL_ROUTE_PREFIX,
   PLATFORM_RESERVED_PREFIXES,
   RoutesSchema,
   SYSTEM_ROUTE_KEYS,
@@ -62,7 +63,12 @@ describe("matchSystemRoute", () => {
 
 describe("prefijos", () => {
   it("isPlatformReserved", () => {
-    expect([...PLATFORM_RESERVED_PREFIXES]).toEqual(["/api/", "/health/"]);
+    expect([...PLATFORM_RESERVED_PREFIXES]).toEqual(["/api/", "/health/", "/sitio-interno/"]);
+    expect(Object.isFrozen(PLATFORM_RESERVED_PREFIXES)).toBe(true);
+    expect(INTERNAL_ROUTE_PREFIX).toBe("/sitio-interno/");
+    expect(isPlatformReserved("/sitio-interno/demo-a/x/")).toBe(true);
+    expect(isPlatformReserved("/sitio-interno/")).toBe(true);
+    expect(isPlatformReserved("/sitio-interno")).toBe(false);
     expect(isPlatformReserved("/api/x/")).toBe(true);
     expect(isPlatformReserved("/health/")).toBe(true);
     expect(isPlatformReserved("/apix/")).toBe(false);
