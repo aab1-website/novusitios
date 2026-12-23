@@ -8,7 +8,7 @@ import type { TenantContext } from "@/lib/tenancy/contexto";
 // Envío del formulario de contacto. El comercio sale solo de `Host`; el destino y el asunto, de sus datos. Ni los
 // registros, las respuestas ni las direcciones llevan datos de la persona.
 //
-// Un formulario sin JavaScript vuelve por 303 a su página, con `#enviado` o `#error`: el fragmento no llega al servidor ni a
+// Un formulario sin JavaScript vuelve por 303 a su página, con `#enviado-<bloque>` o `#error-<bloque>` (el `id` sale del sitio): el fragmento no llega al servidor ni a
 // las cachés, y el aviso lo muestra CSS (`:target`).
 
 const MAX_REQUESTS = 5;
@@ -37,11 +37,14 @@ function isFormRequest(request: Request): boolean {
   return request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === FORM_TYPE;
 }
 
-/** Dirección de la página del bloque o, si no se conoce, de la primera con formulario. Sale del sitio, nunca del `Referer`. */
-async function formPath(tenant: TenantContext, blockId: string | undefined): Promise<string | undefined> {
+/**
+ * Página e `id` del bloque o, si no se conoce, del primero con formulario. Salen del sitio, nunca del `Referer` ni del texto
+ * que envía el navegador.
+ */
+async function formBlock(tenant: TenantContext, blockId: string | undefined): Promise<{ id: string; path: string } | undefined> {
   const { pages } = await getSite(tenant);
   const withForm = pages.flatMap((p) => p.blocks.flatMap((b) => (b.type === "contact" && b.form !== undefined ? [{ id: b.id, path: p.path }] : [])));
-  return (withForm.find((b) => b.id === blockId) ?? withForm[0])?.path;
+  return withForm.find((b) => b.id === blockId) ?? withForm[0];
 }
 
 /** Campos de un formulario, o `undefined` si alguno viene repetido: no se elige entre dos valores. */
@@ -65,8 +68,8 @@ async function receive(request: Request, tenant: TenantContext, progress: Progre
   if (typeof body === "object" && body !== null && "blockId" in body && typeof body.blockId === "string") progress.blockId = body.blockId;
   // Campo trampa lleno: se responde como un envío correcto y no se envía nada.
   if (typeof body === "object" && body !== null && "website" in body && body.website !== "") {
-    const path = expectsPage(request) ? await formPath(tenant, progress.blockId) : undefined;
-    return path === undefined ? reply(200) : redirect(`${path}#enviado`);
+    const target = expectsPage(request) ? await formBlock(tenant, progress.blockId) : undefined;
+    return target === undefined ? reply(200) : redirect(`${target.path}#enviado-${target.id}`);
   }
   const input = ContactInputSchema.safeParse(body);
   if (!input.success) return reply(422);
@@ -88,7 +91,7 @@ async function receive(request: Request, tenant: TenantContext, progress: Progre
     return reply(502);
   }
   console.log(JSON.stringify({ severity: "INFO", message: "Contacto recibido", tenantId: tenant.tenantId }));
-  return isJson ? reply(201) : redirect(`${page.path}#enviado`);
+  return isJson ? reply(201) : redirect(`${page.path}#enviado-${block.id}`);
 }
 
 /** Respuesta ante un fallo inesperado o un cuerpo que no se puede leer. */
@@ -108,6 +111,6 @@ export async function POST(request: Request): Promise<Response> {
   const response = await receive(request, tenant, progress).catch((error: unknown) => failure(error, tenant));
   if (response.status < 400 || !expectsPage(request)) return response;
   // Sin JavaScript no se muestra JSON: se vuelve a la página del formulario con el aviso. Si ni eso se puede, queda el estado.
-  const path = await formPath(tenant, progress.blockId).catch(() => undefined);
-  return path === undefined ? response : redirect(`${path}#error`);
+  const target = await formBlock(tenant, progress.blockId).catch(() => undefined);
+  return target === undefined ? response : redirect(`${target.path}#error-${target.id}`);
 }

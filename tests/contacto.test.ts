@@ -181,7 +181,7 @@ describe("POST /api/contacto/", () => {
     const response = await post({ ...VALID, phone: "", website: "" }, { type: "application/x-www-form-urlencoded", headers: { referer: "https://atacante.invalid/" } });
     expect(response.status).toBe(303);
     const page = demoSiteA.pages.find((p) => p.blocks.some((b) => b.id === "contact-block"))!;
-    expect(response.headers.get("location")).toBe(`${page.path}#enviado`);
+    expect(response.headers.get("location")).toBe(`${page.path}#enviado-contact-block`);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await counts()).toEqual([before[0]! + 1, before[1]]);
   });
@@ -192,7 +192,7 @@ describe("POST /api/contacto/", () => {
     async function expectErrorNotice(response: Response) {
       expect(response.status).toBe(303);
       // Ni consulta ni datos del visitante en la dirección: solo la página del sitio y el fragmento.
-      expect(response.headers.get("location")).toBe("/contacto/#error");
+      expect(response.headers.get("location")).toBe("/contacto/#error-contact-block");
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
 
@@ -210,13 +210,13 @@ describe("POST /api/contacto/", () => {
     it("el sexto envío y un fallo de entrega también", async () => {
       vi.spyOn(await commerceOf("demo-a"), "createLead").mockRejectedValueOnce(new Error("falló"));
       await expectErrorNotice(await post(VALID, navigation));
-      for (let i = 0; i < 4; i++) expect((await post(VALID, navigation)).headers.get("location")).toBe("/contacto/#enviado");
+      for (let i = 0; i < 4; i++) expect((await post(VALID, navigation)).headers.get("location")).toBe("/contacto/#enviado-contact-block");
       await expectErrorNotice(await post(VALID, navigation));
     });
 
     it("el campo trampa lleno se ve como un envío correcto y no envía nada", async () => {
       const before = await counts();
-      expect((await post({ ...VALID, website: "x" }, navigation)).headers.get("location")).toBe("/contacto/#enviado");
+      expect((await post({ ...VALID, website: "x" }, navigation)).headers.get("location")).toBe("/contacto/#enviado-contact-block");
       expect(await counts()).toEqual(before);
     });
 
@@ -270,7 +270,9 @@ describe("formulario del bloque de contacto", () => {
     expect(html).toContain('name="blockId" value="contact-block"');
     expect(html).toContain('name="website"');
     // Avisos del envío sin JavaScript: ocultos hasta que la dirección apunte a ellos.
-    for (const id of ["enviado", "error"]) expect(html).toMatch(new RegExp(`<p id="${id}" class="hidden [^"]*target:block"`));
+    for (const [id, role] of [["enviado", "status"], ["error", "alert"]]) {
+      expect(html).toMatch(new RegExp(`<p id="${id}-contact-block" role="${role}" tabindex="-1" class="hidden [^"]*target:block"`));
+    }
     expect(html).not.toContain("Consulta desde el sitio de ejemplo");
     expect(html).not.toContain("disabled");
   });

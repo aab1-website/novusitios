@@ -17,7 +17,7 @@ const ACTION = "/api/contacto/";
 
 /**
  * Formulario de contacto. Envía JSON con `fetch`; sin JavaScript, el navegador lo envía por POST y el servidor devuelve a
- * la misma página con `#enviado` o `#error`, cuyo aviso muestra CSS (`:target`). Si el comercio no lo tiene habilitado, se dibuja deshabilitado y con su aviso.
+ * la misma página con `#enviado-<bloque>` o `#error-<bloque>`, cuyo aviso muestra CSS (`:target`). Si el comercio no lo tiene habilitado, se dibuja deshabilitado y con su aviso.
  */
 export function ContactFormClient({ blockId, enabled, submitLabel }: { blockId: string; enabled: boolean; submitLabel: string }): ReactElement {
   const [status, setStatus] = useState<Status>("idle");
@@ -72,10 +72,10 @@ export function ContactFormClient({ blockId, enabled, submitLabel }: { blockId: 
             {MESSAGES[status]}
           </p>
           {/* Avisos del envío sin JavaScript: ocultos salvo que la dirección termine en su fragmento. */}
-          <p id="enviado" className="hidden scroll-mt-40 text-[13px] target:block">
+          <p id={`enviado-${blockId}`} role="status" tabIndex={-1} className="hidden scroll-mt-40 text-[13px] target:block">
             {PLATFORM_TEXTS.formSent}
           </p>
-          <p id="error" className="hidden scroll-mt-40 text-[13px] target:block">
+          <p id={`error-${blockId}`} role="alert" tabIndex={-1} className="hidden scroll-mt-40 text-[13px] target:block">
             {PLATFORM_TEXTS.formRedirectError}
           </p>
         </>
