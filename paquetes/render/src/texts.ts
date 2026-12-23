@@ -52,4 +52,6 @@ export const PLATFORM_TEXTS = Object.freeze({
   cartQuoteError: "No pudimos calcular el total. Intente nuevamente.",
   cartCheckout: "Continuar al pago",
   checkoutUnavailable: "El pago en línea aún no está disponible en este sitio.",
+  // Cantidad acumulada del producto en el carrito, tras agregar.
+  cartLineQuantity: "En el carrito:",
 });

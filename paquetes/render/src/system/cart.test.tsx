@@ -133,7 +133,9 @@ describe("AddToCartButton", () => {
     await choose(container.querySelector("select")!, "2");
     await click(container.querySelector("button"));
     expect(stored()).toEqual([{ slug: "chal-demo", name: "Chal de ejemplo", quantity: 2 }]);
-    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito");
+    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito. En el carrito: 2");
+    await click(container.querySelector("button"));
+    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito. En el carrito: 4");
     await choose(container.querySelector("select")!, "10");
     await click(container.querySelector("button"));
     expect(container.querySelector("[role=status]")?.textContent).toBe("Máximo 10 unidades por producto.");
