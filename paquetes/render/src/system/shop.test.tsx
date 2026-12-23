@@ -3,7 +3,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { Site } from "@novusitios/esquema";
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
-import { renderToStaticMarkup } from "react-dom/server";
+import { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyCatalog, loadPageData, normalizeSearchQuery, type CatalogProduct, type CatalogReader, type PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
@@ -15,6 +17,8 @@ import { SearchPage } from "./SearchPage.tsx";
 import { SystemView } from "./SystemView.tsx";
 
 const ctxFor = (site: Site): RenderContext => ({ site, media: nullMediaResolver, env: "staging", currentPath: "" });
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const catalogOf = (site: Site): CatalogReader => (site === demoSiteB ? demoCatalogB : demoCatalogA);
 
 /** Dibuja la ruta de sistema como lo hace la página: resolver, cargar datos, confirmar y dibujar. */
@@ -135,11 +139,17 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
     expect(html).toContain("Bs 0,07 (oferta)");
   });
 
-  it("agregar al carrito se habilita solo con un producto disponible y la capacidad del comercio", async () => {
+  it("agregar al carrito se habilita solo en el navegador, con un producto disponible y la capacidad del comercio", async () => {
     const button = async (path: string, shopActions: boolean): Promise<HTMLButtonElement> => {
       const data = await loadPageData(demoSiteA, resolveRenderable(demoSiteA, path), demoCatalogA);
       const ctx = { ...ctxFor(demoSiteA), features: { contactForm: false, shopActions } };
-      return doc(renderToStaticMarkup(<SystemView ctx={ctx} routeKey="productPrefix" data={data} />)).querySelector("button")!;
+      const view = <SystemView ctx={ctx} routeKey="productPrefix" data={data} />;
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(view);
+      // Sin JavaScript no hay nada que responda al clic: el HTML del servidor siempre va deshabilitado.
+      expect(container.querySelector("button")!.hasAttribute("disabled")).toBe(true);
+      await act(async () => void hydrateRoot(container, view));
+      return container.querySelector("button")!;
     };
     expect((await button("/product/chal-demo/", true)).textContent).toBe("Agregar al carrito");
     expect((await button("/product/chal-demo/", true)).hasAttribute("disabled")).toBe(false);
