@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { Suspense, cache } from "react";
-import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
+import { getCatalogReader, getMediaResolver, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
 
 export const instant = false;
@@ -68,9 +68,9 @@ function logBlockError(tenantId: string) {
 
 export default async function Page({ params, searchParams }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
-  const media = await getMediaResolver(tenant);
+  const [media, features] = await Promise.all([getMediaResolver(tenant), getRenderFeatures(tenant)]);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
-  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features };
   // Una dirección inexistente responde 404: `notFound()` corre durante el prerenderizado, antes de empezar la respuesta, y
   // dibuja `not-found.tsx` dentro del armazón del comercio. El `proxy` envía todas a una sola ruta por comercio, para no
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de

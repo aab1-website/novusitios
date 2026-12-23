@@ -3,7 +3,7 @@ import { createSimulatedCommerce, type SimulatedCommerce } from "@novusitios/com
 import type { CommerceProduct } from "@novusitios/comercio";
 import type { Site, TenantConfig } from "@novusitios/esquema";
 import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver, type RenderContext } from "@novusitios/render";
-import { getStore } from "./almacen";
+import { getStore, type TenantStore } from "./almacen";
 import type { TenantContext } from "./contexto";
 import { SECRET_NAMES, secretName, type SecretName } from "./secretos";
 
@@ -38,9 +38,22 @@ export async function getSecret(ctx: TenantContext, name: SecretName): Promise<s
   return required((await getStore(ctx.env)).secret(secretName(ctx.tenantId, name)), "el secreto pedido");
 }
 
+/** Una instancia por comercio y por almacén: lo que el comercio recibe se conserva entre peticiones. */
+const commerces = new WeakMap<TenantStore, Map<string, SimulatedCommerce>>();
+
 export async function getCommerce(ctx: TenantContext): Promise<SimulatedCommerce> {
-  const { catalog, expectedApiKey } = required((await getStore(ctx.env)).commerceData(ctx.tenantId), "datos de venta");
-  return createSimulatedCommerce({ data: catalog, apiKey: await getSecret(ctx, "commerce-api-key"), expectedApiKey, env: ctx.env });
+  const store = await getStore(ctx.env);
+  let byTenant = commerces.get(store);
+  if (byTenant === undefined) commerces.set(store, (byTenant = new Map()));
+  let commerce = byTenant.get(ctx.tenantId);
+  if (commerce === undefined) {
+    const { catalog, expectedApiKey } = required(store.commerceData(ctx.tenantId), "datos de venta");
+    const apiKey = await getSecret(ctx, "commerce-api-key");
+    // Otra petición pudo crearla mientras se leía el secreto: se conserva la primera.
+    commerce = byTenant.get(ctx.tenantId) ?? createSimulatedCommerce({ data: catalog, apiKey, expectedApiKey, env: ctx.env });
+    byTenant.set(ctx.tenantId, commerce);
+  }
+  return commerce;
 }
 
 function toCatalogProduct({ priceCents, ...product }: CommerceProduct): CatalogProduct {
@@ -78,8 +91,8 @@ export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolve
 }
 
 /**
- * Capacidades del comercio que se entregan al render. Sus consumidores llegan con el carrito (PR G) y el formulario de
- * contacto (PR H); hasta entonces las páginas no la pasan y todo sigue deshabilitado.
+ * Capacidades del comercio que se entregan al render y que las API vuelven a comprobar. El consumidor de `shopActions`
+ * llega con el carrito (PR G).
  */
 export async function getRenderFeatures(ctx: TenantContext): Promise<NonNullable<RenderContext["features"]>> {
   const { commerce } = await getTenantConfig(ctx);
