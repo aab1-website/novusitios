@@ -4,13 +4,14 @@ import type { RenderContext } from "../context.ts";
 import { HeaderSpacer } from "../layout/HeaderSpacer.tsx";
 import { Breadcrumbs, type Crumb } from "../layout/Breadcrumbs.tsx";
 import { CatalogMediaImage } from "../media.tsx";
+import { AddToCartButton } from "../shop/AddToCartButton.tsx";
 import { catalogHref } from "../shop/catalogHref.ts";
 import { ProductGrid } from "../shop/ProductCard.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
 
 /**
- * Producto: migas, imágenes, nombre, precio tal como lo entrega el catálogo, «Agotado» y relacionados.
- * PLAN: sin selector de variantes, cantidad ni botón de compra; agregar al carrito y cotizar llegan en el bloque 4 (DP3).
+ * Producto: migas, imágenes, nombre, precio tal como lo entrega el catálogo, «Agotado», agregar al carrito y relacionados.
+ * PLAN: sin selector de variantes; llegan en la fase 1, con el catálogo real.
  */
 export function ProductPage({ ctx, product, category, related }: { ctx: RenderContext; product: CatalogProduct; category: CatalogCategory | null; related: readonly CatalogProduct[] }): ReactNode {
   const { site } = ctx;
@@ -36,6 +37,7 @@ export function ProductPage({ ctx, product, category, related }: { ctx: RenderCo
             <h1 className="text-[30px] leading-tight text-ink md:text-[34px]">{product.name}</h1>
             <p className="mt-4 text-[26px] text-ink">{product.priceLabel}</p>
             {!product.inStock && <p className="mt-3 text-[12px] uppercase tracking-widest text-ink">{PLATFORM_TEXTS.soldOut}</p>}
+            <AddToCartButton key={product.slug} slug={product.slug} name={product.name} disabled={!product.inStock || ctx.features?.shopActions !== true} />
           </div>
         </div>
         {related.length > 0 && (

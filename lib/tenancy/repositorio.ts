@@ -66,6 +66,8 @@ export async function getCatalogReader(ctx: TenantContext): Promise<CatalogReade
   const listed = deepFreeze(products.map(toCatalogProduct));
   return Object.freeze({
     rootCategories: async () => categories.filter((c) => c.parentSlug === null),
+    childCategories: async (slug: string) => categories.filter((c) => c.parentSlug === slug),
+    allProducts: async () => [...listed],
     categoryBySlug: async (slug: string) => categories.find((c) => c.slug === slug) ?? null,
     productsByCategory: async (slug: string) => listed.filter((p) => p.categorySlugs.includes(slug)),
     productBySlug: async (slug: string) => listed.find((p) => p.slug === slug) ?? null,
@@ -91,8 +93,8 @@ export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolve
 }
 
 /**
- * Capacidades del comercio que se entregan al render y que las API vuelven a comprobar. El consumidor de `shopActions`
- * llega con el carrito (PR G).
+ * Capacidades del comercio que se entregan al render (el carrito usa `shopActions` y el formulario de contacto,
+ * `contactForm`) y que la API de contacto vuelve a comprobar.
  */
 export async function getRenderFeatures(ctx: TenantContext): Promise<NonNullable<RenderContext["features"]>> {
   const { commerce } = await getTenantConfig(ctx);

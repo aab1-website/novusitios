@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CartItems } from "./cotizacion.ts";
-import { CartItemsSchema, quoteCart } from "./cotizacion.ts";
+import { CartItemsSchema, GroupedCartItemsSchema, QuoteRequestSchema, quoteCart } from "./cotizacion.ts";
 import { demoCommerceA, demoCommerceC } from "./fixtures/index.ts";
 
 describe("CartItemsSchema", () => {
@@ -23,6 +23,33 @@ describe("CartItemsSchema", () => {
   // Esta prueba lo impide en el borde: cualquier campo extra (por ejemplo `priceCents`) se rechaza.
   it("rechaza un precio enviado por el navegador", () => {
     expect(CartItemsSchema.safeParse([{ slug: "chal-demo", quantity: 1, priceCents: 1 }]).success).toBe(false);
+  });
+});
+
+describe("GroupedCartItemsSchema: el tope de 10 es por producto, no por línea", () => {
+  const line = (slug: string, quantity: number) => ({ slug, quantity });
+
+  it("suma las líneas que repiten un producto y conserva el orden", () => {
+    expect(GroupedCartItemsSchema.parse([line("chal-demo", 4), line("manta-demo", 1), line("chal-demo", 6)])).toEqual([line("chal-demo", 10), line("manta-demo", 1)]);
+  });
+
+  it.each([
+    ["dos líneas", [line("chal-demo", 6), line("chal-demo", 5)]],
+    ["once líneas de una unidad", Array.from({ length: 11 }, () => line("chal-demo", 1))],
+  ])("rechaza más de 10 unidades repartidas en %s", (_name, items) => {
+    expect(CartItemsSchema.safeParse(items).success).toBe(true);
+    expect(GroupedCartItemsSchema.safeParse(items).success).toBe(false);
+  });
+
+  it("sigue rechazando lo que rechaza CartItemsSchema", () => {
+    for (const items of [[], [line("chal-demo", 11)], Array.from({ length: 31 }, (_, i) => line(`p${i}`, 1))]) expect(GroupedCartItemsSchema.safeParse(items).success).toBe(false);
+  });
+
+  it("el cuerpo de la petición no admite montos", () => {
+    const items = [line("chal-demo", 1)];
+    expect(QuoteRequestSchema.safeParse({ items }).success).toBe(true);
+    expect(QuoteRequestSchema.safeParse({ items, totalCents: 1 }).success).toBe(false);
+    expect(QuoteRequestSchema.safeParse({ items: [{ ...items[0], priceCents: 1 }] }).success).toBe(false);
   });
 });
 

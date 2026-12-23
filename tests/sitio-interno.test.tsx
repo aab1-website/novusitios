@@ -4,7 +4,7 @@ import path from "node:path";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashSite } from "@novusitios/esquema/hash";
 import type { BlockErrorInfo } from "@novusitios/render";
-import type { ReactElement } from "react";
+import { Suspense, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
@@ -12,6 +12,8 @@ import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-intern
 
 // Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
 const cacheTag = vi.fn();
+const connection = vi.fn(async () => {});
+vi.mock("next/server", () => ({ connection: () => connection() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheTag: (...tags: string[]) => cacheTag(...tags), cacheLife: () => {} }));
 
@@ -25,6 +27,7 @@ async function frame(tenant: string, ruta: string[]): Promise<string> {
 
 beforeEach(() => {
   cacheTag.mockClear();
+  connection.mockClear();
   vi.stubEnv("APP_ENV", "staging");
 });
 
@@ -73,6 +76,35 @@ describe("direcciones inexistentes", () => {
 
   it.each([[[]], [["nosotros"]], [["product", "chal-demo"]], [["product-category", "chales"]]])("%j existe", async (ruta) => {
     await expect(page("demo-a", ruta)).resolves.toBeTruthy();
+    expect(connection).not.toHaveBeenCalled();
+  });
+
+  // Next incluye en la respuesta la dirección pedida: la de la ruta fija no puede guardarse y servirse a otro visitante.
+  it("la ruta fija espera a la petición antes de responder, así que no se guarda compartida", async () => {
+    connection.mockImplementationOnce(() => Promise.reject(new Error("espera la petición")));
+    await expect(page("demo-a", ["_no-encontrada"])).rejects.toThrow("espera la petición");
+    connection.mockImplementationOnce(() => Promise.reject(new Error("espera la petición")));
+    await expect(generateMetadata({ params: params("demo-a", ["_no-encontrada"]), searchParams: Promise.resolve({}) })).rejects.toThrow("espera la petición");
+  });
+});
+
+describe("tienda en la ruta interna", () => {
+  const page = async (ruta: string[], query: Record<string, string> = {}) => (await Page({ params: params("demo-a", ruta), searchParams: Promise.resolve(query) })) as ReactElement<Record<string, unknown>>;
+
+  it("las vistas reciben las capacidades del comercio", async () => {
+    const element = await page(["product", "chal-demo"]);
+    expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true });
+  });
+
+  // Con `<Suspense>` los resultados llegarían ocultos y solo JavaScript los mostraría.
+  it("la búsqueda entrega el formulario y los resultados sin `<Suspense>`", async () => {
+    const shell = await page(["buscar"], { q: "chal" });
+    const results = shell.props.children as ReactElement<Record<string, unknown>>;
+    expect(results.type).not.toBe(Suspense);
+    const html = renderToStaticMarkup((await (results.type as (props: unknown) => Promise<ReactNode>)(results.props)) as ReactElement);
+    expect(html).toContain('action="/buscar/" method="get"');
+    expect(html).toContain("Chal de ejemplo");
+    expect(html).toContain("1 resultado");
   });
 });
 

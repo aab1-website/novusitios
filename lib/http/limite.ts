@@ -1,0 +1,85 @@
+// Límite de solicitudes en memoria (ventana fija) por instancia de Cloud Run. Es una defensa básica: el almacén compartido
+// llega con Firestore (bloque 5 o fase 1).
+
+import { isIPv6 } from "node:net";
+
+type Window = { expiresAt: number; count: number };
+
+/** Tope de claves por ámbito: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
+const MAX_KEYS = 10_000;
+
+const scope = globalThis as { __novusitiosAmbitos?: Map<string, Map<string, Window>> };
+const scopes = (scope.__novusitiosAmbitos ??= new Map<string, Map<string, Window>>());
+
+/**
+ * Cuenta una solicitud de `key` dentro de `ambito` y devuelve `false` si pasa de `max` en la ventana. Cada ámbito tiene su
+ * propio mapa y su tope: las claves de uno no desalojan las de otro. El ámbito lo fija el servidor (ruta y comercio), nunca
+ * el visitante, porque el número de ámbitos no tiene tope.
+ */
+export function permitir(ambito: string, key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  let windows = scopes.get(ambito);
+  if (windows === undefined) scopes.set(ambito, (windows = new Map()));
+  const current = windows.get(key);
+  if (current === undefined || now >= current.expiresAt) {
+    // Se reinserta al final: el orden del mapa es el de antigüedad de cada ventana.
+    windows.delete(key);
+    windows.set(key, { expiresAt: now + windowMs, count: 1 });
+    if (windows.size > MAX_KEYS) prune(windows, now);
+    return true;
+  }
+  current.count += 1;
+  return current.count <= max;
+}
+
+function prune(windows: Map<string, Window>, now: number): void {
+  for (const [key, window] of windows) if (now >= window.expiresAt) windows.delete(key);
+  for (const key of windows.keys()) {
+    if (windows.size <= MAX_KEYS) break;
+    windows.delete(key);
+  }
+}
+
+/**
+ * Saltos de confianza de `X-Forwarded-For` (`NOVUSITIOS_TRUSTED_PROXY_HOPS`, leída en cada llamada; por omisión 1). Un valor
+ * inválido es un error de configuración y se lanza: no se adivina qué posición es fiable.
+ */
+function trustedHops(): number {
+  const raw = process.env.NOVUSITIOS_TRUSTED_PROXY_HOPS;
+  if (raw === undefined) return 1;
+  if (!/^[1-9]\d?$/.test(raw)) throw new Error("NOVUSITIOS_TRUSTED_PROXY_HOPS debe ser un entero entre 1 y 99");
+  return Number(raw);
+}
+
+/**
+ * IP del cliente: el valor de `X-Forwarded-For` situado a tantos saltos del final como indique la configuración. Con 1
+ * (Cloud Run directo) es **el último**, que agrega Cloud Run con la IP que se conectó; con un balanceador delante son 2 y
+ * el cliente es el penúltimo. Todo lo anterior lo envía el propio visitante y usarlo permitiría evadir el límite.
+ *
+ * Al anteponer un balanceador hay que restringir además el ingreso del servicio de Cloud Run (solo balanceador): con el
+ * ingreso abierto, quien llame directo a Cloud Run elige el penúltimo valor. Si hay menos valores que saltos se devuelve
+ * «desconocida». En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
+ */
+export function ipCliente(request: Request): string {
+  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-trustedHops())?.trim().split("%")[0];
+  if (!ip) return "desconocida";
+  return isIPv6(ip) ? ipv6Network(ip) : ip;
+}
+
+function ipv6Network(ip: string): string {
+  const groups = expandIPv6(ip);
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return [groups[6]! >> 8, groups[6]! & 0xff, groups[7]! >> 8, groups[7]! & 0xff].join(".");
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toString(16))
+    .join(":")}::/64`;
+}
+
+/** Ocho grupos de 16 bits de una IPv6 ya validada con `isIPv6`; una IPv4 final punteada ocupa dos grupos. */
+function expandIPv6(ip: string): number[] {
+  const hex = ip.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, a: string, b: string, c: string, d: string) => `${((Number(a) << 8) | Number(b)).toString(16)}:${((Number(c) << 8) | Number(d)).toString(16)}`);
+  const [left = [], right] = hex.split("::").map((part) => (part ? part.split(":") : []));
+  const zeros = right === undefined ? [] : Array<string>(8 - left.length - right.length).fill("0");
+  return [...left, ...zeros, ...(right ?? [])].map((g) => parseInt(g, 16));
+}

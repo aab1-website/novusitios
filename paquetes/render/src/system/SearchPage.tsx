@@ -21,18 +21,17 @@ export function SearchShell({ ctx, children }: { ctx: RenderContext; children: R
 /**
  * Buscador y resultados. `query` es el texto ya normalizado (acotado y sin caracteres de control) y se muestra siempre como
  * texto de React (escapado); nunca forma parte de una dirección.
- * PLAN: el buscador solo se dibuja: campo y botón deshabilitados y sin envío (sin `action`, sin red); la búsqueda desde el
- * navegador llega en el bloque 4. Los resultados salen de `?q=` en el servidor.
+ * Es un formulario GET sin código en el navegador: funciona sin JavaScript y los resultados salen de `?q=` en el servidor.
  */
 export function SearchBody({ ctx, query, results }: { ctx: RenderContext; query: string; results: readonly CatalogProduct[] }): ReactNode {
   return (
     <>
-      <form role="search" className="mx-auto flex max-w-xl gap-3">
+      <form role="search" method="get" action={ctx.site.routes.search} className="mx-auto flex max-w-xl gap-3">
         <label htmlFor="q" className="sr-only">
           {PLATFORM_TEXTS.searchLink}
         </label>
-        <input id="q" name="q" type="search" defaultValue={query} placeholder={ctx.site.systemPages.search.placeholder} disabled className="campo text-[17px]" />
-        <button type="submit" disabled className="boton">
+        <input id="q" name="q" type="search" defaultValue={query} placeholder={ctx.site.systemPages.search.placeholder} className="campo text-[17px]" />
+        <button type="submit" className="boton">
           {PLATFORM_TEXTS.searchButton}
         </button>
       </form>
