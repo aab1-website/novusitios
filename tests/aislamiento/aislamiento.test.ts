@@ -10,8 +10,12 @@ vi.mock("@/lib/tenancy/datos-prueba", async (importOriginal) => {
 });
 
 describe("aislamiento entre comercios", () => {
-  it("contenido, catálogo, medios, secretos y configuración: ninguna fuga", async () => {
-    const repo = { ...(await import("@/lib/tenancy/repositorio")), resolveTenantByHost: (await import("@/lib/tenancy/resolucion")).resolveTenantByHost };
+  it("contenido, catálogo, medios, secretos, configuración y ruta interna: ninguna fuga", async () => {
+    const repo = {
+      ...(await import("@/lib/tenancy/repositorio")),
+      ...(await import("@/lib/tenancy/resolucion")),
+      ...(await import("@/lib/tenancy/ruta-interna")),
+    };
     expect(await checkIsolation(repo)).toEqual([]);
   }, 60_000);
 });

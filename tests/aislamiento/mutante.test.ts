@@ -11,13 +11,18 @@ async function leaksWith(mutate: () => void) {
     return { testRecords: async (env: "staging") => (await original.testRecords(env)).map((r) => ({ ...r, media: testMedia(r.config.tenantId) })) };
   });
   mutate();
-  const repo = { ...(await import("@/lib/tenancy/repositorio")), resolveTenantByHost: (await import("@/lib/tenancy/resolucion")).resolveTenantByHost };
+  const repo = {
+    ...(await import("@/lib/tenancy/repositorio")),
+    ...(await import("@/lib/tenancy/resolucion")),
+    ...(await import("@/lib/tenancy/ruta-interna")),
+  };
   return checkIsolation(repo);
 }
 
 afterEach(() => {
   vi.doUnmock("@/lib/tenancy/filtro");
   vi.doUnmock("@/lib/tenancy/secretos");
+  vi.doUnmock("@/lib/tenancy/ruta-interna");
 });
 
 describe("mutantes de aislamiento", () => {
@@ -36,5 +41,15 @@ describe("mutantes de aislamiento", () => {
       vi.doMock("@/lib/tenancy/secretos", () => ({ SECRET_NAMES: ["commerce-api-key"], secretName: (_tenantId: string, name: string) => `tenant---${name}` })),
     );
     expect(leaks).toContainEqual({ area: "secretos: clave", tenant: "demo-a", detail: '"valor-ficticio-c"' });
+  }, 60_000);
+
+  it("con la ruta interna sin el comercio, A y C chocan (mismo hash de sitio)", async () => {
+    const leaks = await leaksWith(() =>
+      vi.doMock("@/lib/tenancy/ruta-interna", async () => ({
+        ...(await vi.importActual<typeof import("@/lib/tenancy/ruta-interna")>("@/lib/tenancy/ruta-interna")),
+        internalPath: (_tenantId: string, hash: string, path: string) => `/sitio-interno/${hash}${path}`,
+      })),
+    );
+    expect(leaks).toContainEqual({ area: "ruta interna: colisión", tenant: "demo-c", detail: "misma ruta que demo-a" });
   }, 60_000);
 });

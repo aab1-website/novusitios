@@ -39,9 +39,14 @@ describe("DocumentShell", () => {
     expect(html.slice(main, footer)).toContain("Contenido de prueba");
   });
 
-  it("la aplicación usa este armazón en su layout raíz y no copia el suyo", () => {
-    const layout = readFileSync(new URL("../../../../app/layout.tsx", import.meta.url), "utf8");
-    expect(layout).toMatch(/<DocumentShell\b/);
-    expect(layout).not.toMatch(/<html\b|<main\b|<SkipLink\b/);
+  it("la aplicación pone su propio documento y dibuja el armazón compartido desde el layout del comercio, sin copiarlo", () => {
+    const read = (file: string): string => readFileSync(new URL(`../../../../app/${file}`, import.meta.url), "utf8");
+    const rootLayout = read("layout.tsx");
+    expect(rootLayout).toMatch(/<html lang=\{SITE_LOCALE\}>/);
+    expect(rootLayout).not.toMatch(/<main\b|<SkipLink\b|<SiteFrame\b|<ThemeStyle\b/);
+    const tenantLayout = read("sitio-interno/[tenant]/[hash]/[[...ruta]]/layout.tsx");
+    expect(tenantLayout).toMatch(/<SiteFrame\b/);
+    expect(tenantLayout).toMatch(/<ThemeStyle\b/);
+    expect(tenantLayout).not.toMatch(/<html\b|<body\b|<main\b|<SkipLink\b|<Header\b|<Footer\b/);
   });
 });

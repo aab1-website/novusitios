@@ -10,6 +10,11 @@ const DATA_ACCESS_PATTERNS = [
   { regex: "(^@novusitios/comercio|/comercio/src)/simulado(\\.ts)?$", message: "El comercio se obtiene con getCommerce de lib/tenancy/repositorio." },
   { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto)(\\.ts)?$)", message: "El acceso a datos pasa por lib/tenancy/repositorio." },
 ];
+// El `proxy` necesita además la ruta interna; ningún otro archivo de fuera de `lib/tenancy` la importa.
+const PROXY_DATA_ACCESS_PATTERNS = [
+  ...DATA_ACCESS_PATTERNS.slice(0, 2),
+  { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto|ruta-interna)(\\.ts)?$)", message: DATA_ACCESS_PATTERNS[2].message },
+];
 const INTERNAL_ROUTE_PATTERN = {
   regex: "(^|/)tenancy/resolucion(\\.ts)?$",
   importNames: ["contextFromInternalRoute"],
@@ -42,6 +47,10 @@ const eslintConfig = defineConfig([
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
     ignores: DATA_ACCESS_EXCEPTIONS,
     rules: restrictImports([...DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN]),
+  },
+  {
+    files: ["proxy.ts"],
+    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN]),
   },
   {
     files: ["app/sitio-interno/**/*.{ts,tsx}"],

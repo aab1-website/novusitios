@@ -1,0 +1,147 @@
+import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
+import { hashSite } from "@novusitios/esquema/hash";
+import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { config, proxy } from "@/proxy";
+
+// El `proxy`: resuelve el comercio por `Host`, reescribe a la ruta interna y nunca deja pedirla desde fuera.
+
+const HASH_A = hashSite(demoSiteA);
+const HASH_B = hashSite(demoSiteB);
+const MARK_HEADER = "x-novusitios-interno";
+
+function request(path: string, host: string, headers: Record<string, string> = {}): NextRequest {
+  return new NextRequest(new URL(path, "http://interno.invalid"), { headers: { host, ...headers }, nextConfig: { trailingSlash: true } });
+}
+
+async function run(path: string, host = "demo-a.example", headers: Record<string, string> = {}, env = "staging") {
+  vi.stubEnv("APP_ENV", env);
+  return proxy(request(path, host, headers));
+}
+
+const rewrittenPath = (response: Awaited<ReturnType<typeof run>>): string | null =>
+  isRewrite(response) ? new URL(getRewrittenUrl(response)!).pathname : null;
+
+/** La marca del proceso, tal como la reenvía el `proxy` en una reescritura. */
+const forwardedMark = (response: Awaited<ReturnType<typeof run>>): string | null => response.headers.get(`x-middleware-request-${MARK_HEADER}`);
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("reescritura a la ruta interna", () => {
+  it.each([
+    ["demo-a.example", "demo-a", HASH_A],
+    ["demo-b.example", "demo-b", HASH_B],
+    ["demo-c.example", "demo-c", HASH_A],
+  ])("%s va a la ruta de %s", async (host, tenant, hash) => {
+    expect(rewrittenPath(await run("/nosotros/", host))).toBe(`/sitio-interno/${tenant}/${hash}/nosotros/`);
+    expect(rewrittenPath(await run("/", host))).toBe(`/sitio-interno/${tenant}/${hash}/`);
+  });
+
+  it("A y C comparten el hash del sitio y aun así van a rutas distintas", async () => {
+    const a = rewrittenPath(await run("/nosotros/", "demo-a.example"));
+    const c = rewrittenPath(await run("/nosotros/", "demo-c.example"));
+    expect(a).toContain(HASH_A);
+    expect(c).toContain(HASH_A);
+    expect(a).not.toBe(c);
+  });
+
+  it("conserva la consulta", async () => {
+    const response = await run("/buscar/?q=chal");
+    expect(new URL(getRewrittenUrl(response)!).search).toBe("?q=chal");
+  });
+
+  it("usa solo `Host`: la cabecera reenviada no cambia el comercio", async () => {
+    const response = await run("/", "demo-a.example", { "x-forwarded-host": "demo-c.example" });
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}/`);
+  });
+
+  it("host desconocido: respaldo fuera de producción y 404 en producción", async () => {
+    expect(rewrittenPath(await run("/", "evil.example"))).toBe(`/sitio-interno/demo-a/${HASH_A}/`);
+    for (const path of ["/", "/nosotros/", "/api/x/", "/robots.txt", "/sitemap.xml"]) {
+      expect((await run(path, "evil.example", {}, "production")).status, path).toBe(404);
+    }
+  });
+
+  it.each(["/api/x/", "/robots.txt", "/sitemap.xml"])("%s pasa sin reescribir y sin la marca entrante", async (path) => {
+    const response = await run(path, "demo-a.example", { [MARK_HEADER]: "inventada" });
+    expect(response.status).toBe(200);
+    expect(isRewrite(response)).toBe(false);
+    expect(response.headers.get("x-middleware-override-headers")).not.toContain(MARK_HEADER);
+    expect(forwardedMark(response)).toBeNull();
+  });
+
+  it("la marca entrante se reemplaza por la del proceso y no es una cabecera de respuesta", async () => {
+    const response = await run("/", "demo-a.example", { [MARK_HEADER]: "inventada" });
+    expect(forwardedMark(response)).not.toBe("inventada");
+    expect(forwardedMark(response)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.headers.get(MARK_HEADER)).toBeNull();
+  });
+
+  it("no introduce cabeceras de caché", async () => {
+    for (const path of ["/", "/api/x/", "/sitio-interno/x/"]) expect((await run(path)).headers.get("cache-control")).toBeNull();
+  });
+});
+
+describe("la ruta interna no se sirve desde fuera", () => {
+  const internal = `/sitio-interno/demo-a/${HASH_A}`;
+
+  it.each([
+    "/sitio-interno",
+    "/sitio-interno/",
+    internal,
+    `${internal}/`,
+    `${internal}/nosotros/`,
+    `/SITIO-INTERNO/demo-a/${HASH_A}/`,
+    `/Sitio-Interno/demo-a/${HASH_A}/`,
+    `/%73itio-interno/demo-a/${HASH_A}/`,
+    `/%53ITIO-INTERNO/demo-a/${HASH_A}/`,
+    `/%2573itio-interno/demo-a/${HASH_A}/`,
+    `/%252573itio-interno/demo-a/${HASH_A}/`,
+    `//sitio-interno/demo-a/${HASH_A}/`,
+    `/./sitio-interno/demo-a/${HASH_A}/`,
+    `/%2Fsitio-interno/demo-a/${HASH_A}/`,
+    `/%2F%2Fsitio-interno%2Fdemo-a%2F${HASH_A}%2F`,
+    `/x%2F..%2Fsitio-interno/demo-a/${HASH_A}/`,
+    `/%2e%2Fsitio-interno/demo-a/${HASH_A}/`,
+    `/%5Csitio-interno/demo-a/${HASH_A}/`,
+    `/sitio-interno%2Fdemo-a%2F${HASH_A}`,
+  ])("%s da 404", async (path) => {
+    const response = await run(new URL("http://interno.invalid").origin + path);
+    expect(response.status).toBe(404);
+    expect(isRewrite(response)).toBe(false);
+  });
+
+  it("la marca inventada da 404", async () => {
+    for (const mark of ["", "inventada", "00000000-0000-0000-0000-000000000000"]) {
+      expect((await run(`${internal}/`, "demo-a.example", { [MARK_HEADER]: mark })).status).toBe(404);
+    }
+  });
+
+  it("solo la segunda pasada, con la marca del proceso, entra", async () => {
+    const mark = forwardedMark(await run("/"))!;
+    const response = await run(`${internal}/`, "demo-a.example", { [MARK_HEADER]: mark });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each(["/%", "/%E0%A4%A/", "/%2525252573itio-interno/"])("%s, que no se puede decodificar del todo, da 404", async (path) => {
+    expect((await run(path)).status).toBe(404);
+  });
+
+  it("una dirección parecida no es la ruta interna", async () => {
+    expect(isRewrite(await run("/sitio-internos/"))).toBe(true);
+  });
+});
+
+describe("matcher", () => {
+  const matches = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: { trailingSlash: true }, url });
+
+  it.each(["/health", "/health/", "/_next/static/chunks/x.js", "/_next/image"])("no corre en %s", (url) => {
+    expect(matches(url)).toBe(false);
+  });
+
+  it.each(["/", "/healthy/", "/nosotros/", "/api/x/", "/robots.txt", "/sitio-interno/x/"])("corre en %s", (url) => {
+    expect(matches(url)).toBe(true);
+  });
+});
