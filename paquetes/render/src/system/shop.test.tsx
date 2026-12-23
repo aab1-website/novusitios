@@ -144,8 +144,8 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
       const data = await loadPageData(demoSiteA, resolveRenderable(demoSiteA, path), demoCatalogA);
       const ctx = { ...ctxFor(demoSiteA), features: { contactForm: false, shopActions } };
       const view = <SystemView ctx={ctx} routeKey="productPrefix" data={data} />;
-      const container = document.createElement("div");
-      container.innerHTML = renderToString(view);
+      const parsed = new DOMParser().parseFromString(`<div>${renderToString(view)}</div>`, "text/html");
+      const container = document.body.appendChild(document.adoptNode(parsed.body.firstElementChild!));
       // Sin JavaScript no hay nada que responda al clic: el HTML del servidor siempre va deshabilitado.
       expect(container.querySelector("button")!.hasAttribute("disabled")).toBe(true);
       await act(async () => void hydrateRoot(container, view));
