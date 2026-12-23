@@ -21,7 +21,7 @@ FROM base AS compilacion
 # --ignore-scripts: ningún paquete ejecuta código durante la instalación.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
-RUN pnpm run build
+RUN pnpm run build && pnpm run test:build
 
 FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 WORKDIR /app

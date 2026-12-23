@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   cacheComponents: true,
+  // El `proxy` necesita ver `_rsc` y la cabecera `RSC`: Next guarda la dirección completa en la caché, y sin esto un `_rsc`
+  // escrito por un visitante pasaría inadvertido.
+  skipProxyUrlNormalize: true,
   // Sin escritura en disco de la caché de rutas: cada dirección inexistente crearía una entrada en `.next/server/route-cache`,
   // sin límite. Queda la caché en memoria, que sí tiene tope.
   experimental: {
