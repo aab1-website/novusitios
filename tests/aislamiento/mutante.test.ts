@@ -6,20 +6,28 @@ vi.mock("server-only", () => ({}));
 
 async function leaksWith(mutate: () => void) {
   vi.resetModules();
+  // `contextFromInternalRoute` toma el ambiente del proceso: el mismo que el de la resolución.
+  vi.stubEnv("APP_ENV", "staging");
   vi.doMock("@/lib/tenancy/datos-prueba", async () => {
     const original = await vi.importActual<typeof import("@/lib/tenancy/datos-prueba")>("@/lib/tenancy/datos-prueba");
     return { testRecords: async (env: "staging") => (await original.testRecords(env)).map((r) => ({ ...r, media: testMedia(r.config.tenantId) })) };
   });
   mutate();
-  const repo = { ...(await import("@/lib/tenancy/repositorio")), resolveTenantByHost: (await import("@/lib/tenancy/resolucion")).resolveTenantByHost };
+  const repo = {
+    ...(await import("@/lib/tenancy/repositorio")),
+    ...(await import("@/lib/tenancy/resolucion")),
+    ...(await import("@/lib/tenancy/ruta-interna")),
+  };
   return checkIsolation(repo);
 }
 
 afterEach(() => {
   vi.doUnmock("@/lib/tenancy/filtro");
   vi.doUnmock("@/lib/tenancy/secretos");
+  vi.doUnmock("@/lib/tenancy/ruta-interna");
   vi.doUnmock("@/lib/tenancy/almacen");
   vi.doUnmock("@novusitios/comercio/simulado");
+  vi.unstubAllEnvs();
 });
 
 describe("mutantes de aislamiento", () => {
@@ -67,5 +75,15 @@ describe("mutantes de aislamiento", () => {
       }),
     );
     expect(leaks).toContainEqual({ kind: "fuga", area: "secretos: clave", tenant: "demo-a", detail: '"valor-ficticio-c"' });
+  }, 60_000);
+
+  it("con la ruta interna sin el comercio, A y C chocan (mismo hash de sitio)", async () => {
+    const leaks = await leaksWith(() =>
+      vi.doMock("@/lib/tenancy/ruta-interna", async () => ({
+        ...(await vi.importActual<typeof import("@/lib/tenancy/ruta-interna")>("@/lib/tenancy/ruta-interna")),
+        internalPath: (_tenantId: string, hash: string, path: string) => `/sitio-interno/${hash}${path}`,
+      })),
+    );
+    expect(leaks).toContainEqual({ kind: "fuga", area: "ruta interna: colisión", tenant: "demo-c", detail: "misma ruta que demo-a" });
   }, 60_000);
 });

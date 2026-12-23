@@ -1,0 +1,89 @@
+import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
+import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
+import type { Metadata } from "next";
+import { cacheLife, cacheTag } from "next/cache";
+import { notFound } from "next/navigation";
+import { Suspense, cache } from "react";
+import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
+import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
+
+export const instant = false;
+
+type Props = PageProps<"/sitio-interno/[tenant]/[hash]/[[...ruta]]">;
+
+export function generateStaticParams() {
+  return [SAMPLE_PARAMS];
+}
+
+/**
+ * Datos de una página de contenido o de sistema. Recibe solo cadenas: la clave de la caché lleva el comercio, el hash de su
+ * sitio y la dirección (o nulo si sus segmentos no son válidos).
+ */
+async function loadPage(tenantId: string, hash: string, path: string | null) {
+  "use cache";
+  cacheLife("sitio");
+  cacheTag(`t:${tenantId}:contenido`, `t:${tenantId}:catalogo`);
+  const tenant = await routeTenant(tenantId, hash);
+  const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
+  const requested = resolveRenderable(site, path);
+  const data = await loadPageData(site, requested, catalog);
+  // Un producto o una categoría que el catálogo no tiene se dibujan como «no encontrado».
+  return { site, env: tenant.env, data, resolution: settleResolution(requested, data) };
+}
+
+async function resolveRequest(params: Props["params"]) {
+  const { tenant: tenantId, hash, ruta } = await params;
+  if (isSample(tenantId, hash)) notFound();
+  const tenant = await routeTenant(tenantId, hash);
+  return { tenantId, hash, tenant, ...(await loadPage(tenantId, hash, pathFromSegments(ruta))) };
+}
+
+/**
+ * Resultados de una búsqueda, por texto ya normalizado (cadena): una sola carga por petición. No lleva `'use cache'`: el
+ * texto lo elige el visitante y no tiene límite de variantes.
+ */
+const loadSearch = cache(async (tenantId: string, hash: string, query: string) => {
+  const tenant = await routeTenant(tenantId, hash);
+  const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
+  return loadPageData(site, { kind: "system", key: "search" }, catalog, query);
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { site, env, data, resolution } = await resolveRequest(params);
+  return pageMetadata(site, resolution, env, data.view);
+}
+
+/** Resultados de la búsqueda: leen `?q=` (texto no confiable, que `loadPageData` normaliza) dentro de `<Suspense>`. */
+async function SearchResults({ searchParams, ctx, tenantId, hash }: { searchParams: Props["searchParams"]; ctx: RenderContext; tenantId: string; hash: string }) {
+  const { q } = await searchParams;
+  const data = await loadSearch(tenantId, hash, normalizeSearchQuery(q));
+  if (data.view.kind !== "search") return null;
+  return <SearchBody ctx={ctx} query={data.view.query} results={data.view.results} />;
+}
+
+/** Una línea JSON por bloque que falla, con el comercio; sin el error, su mensaje ni la pila. */
+function logBlockError(tenantId: string) {
+  return ({ blockId, blockType }: BlockErrorInfo) => console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId, blockId, blockType }));
+}
+
+export default async function Page({ params, searchParams }: Props) {
+  const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
+  const media = await getMediaResolver(tenant);
+  // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
+  // PLAN: decidido el 2026-12-19, una dirección inexistente responde 200 con `noindex` (lo da `pageMetadata`) y se dibuja
+  // aquí, completa y dentro del diseño del sitio, porque `notFound()` en la página deja un cuerpo vacío que solo se pinta en
+  // el cliente. Al llegar el `proxy` del bloque 4 se vuelve a `notFound()` con 404 real.
+  if (resolution.kind === "notFound") return <NotFoundContent ctx={ctx} />;
+  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} onBlockError={logBlockError(tenantId)} />;
+  if (resolution.key === "search") {
+    return (
+      <SearchShell ctx={ctx}>
+        <Suspense fallback={null}>
+          <SearchResults searchParams={searchParams} ctx={ctx} tenantId={tenantId} hash={hash} />
+        </Suspense>
+      </SearchShell>
+    );
+  }
+  return <SystemView ctx={ctx} routeKey={resolution.key} data={data} />;
+}

@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { demoSiteA } from "@novusitios/esquema/fixtures";
+import { hashSite } from "@novusitios/esquema/hash";
+import type { BlockErrorInfo } from "@novusitios/render";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
+import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
+
+// Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
+const cacheTag = vi.fn();
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ cacheTag: (...tags: string[]) => cacheTag(...tags), cacheLife: () => {} }));
+
+const root = path.resolve(import.meta.dirname, "..");
+const HASH = hashSite(demoSiteA);
+const params = (tenant: string, ruta: string[] = []) => Promise.resolve({ tenant, hash: HASH, ruta });
+
+async function frame(tenant: string, ruta: string[]): Promise<string> {
+  return renderToStaticMarkup(await TenantLayout({ children: <p>contenido</p>, params: params(tenant, ruta) }));
+}
+
+beforeEach(() => {
+  cacheTag.mockClear();
+  vi.stubEnv("APP_ENV", "staging");
+});
+
+describe("armazón de la ruta interna", () => {
+  it("marca el enlace de la página actual", async () => {
+    const html = await frame("demo-a", ["nosotros"]);
+    const current = [...html.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map((m) => m[0]);
+    expect(current.length).toBeGreaterThan(0);
+    for (const link of current) expect(link).toMatch(/href="\/nosotros\/?"/);
+  });
+
+  it("una ruta que no es de ningún comercio responde «no encontrado»", async () => {
+    await expect(TenantLayout({ children: null, params: params("demo-x") })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+  });
+
+  it("A y C tienen el mismo hash de sitio y las etiquetas llevan cada una su comercio", async () => {
+    for (const tenant of ["demo-a", "demo-c"]) {
+      cacheTag.mockClear();
+      await frame(tenant, []);
+      await generateMetadata({ params: params(tenant, ["nosotros"]), searchParams: Promise.resolve({}) });
+      expect(cacheTag.mock.calls.length).toBeGreaterThanOrEqual(2);
+      for (const call of cacheTag.mock.calls) expect(call).toEqual([`t:${tenant}:contenido`, `t:${tenant}:catalogo`]);
+    }
+  });
+
+  it("el ejemplar de compilación responde sin leer el ambiente", async () => {
+    vi.stubEnv("APP_ENV", "");
+    const [sample] = generateStaticParams();
+    const sampleParams = Promise.resolve(sample!);
+    expect(renderToStaticMarkup(await TenantLayout({ children: <p>x</p>, params: sampleParams }))).toBe("<p>x</p>");
+    await expect(generateMetadata({ params: sampleParams, searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+  });
+});
+
+describe("registro de un bloque con error", () => {
+  it("escribe una sola línea JSON con el comercio y el bloque, sin el error", async () => {
+    const element = await Page({ params: params("demo-a", ["nosotros"]), searchParams: Promise.resolve({}) });
+    const { onBlockError } = (element as ReactElement<{ onBlockError: (info: BlockErrorInfo) => void }>).props;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    onBlockError({ blockId: "bloque-1", blockType: "text", error: new Error("dato reservado") });
+    expect(log.mock.calls).toEqual([[JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId: "demo-a", blockId: "bloque-1", blockType: "text" })]]);
+    log.mockRestore();
+  });
+});
+
+// El hash del sitio no cubre el catálogo ni la configuración: la clave de caché tiene que llevar el comercio.
+describe("claves de la caché", () => {
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "lib", "paquetes"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+  const cached = files.flatMap((file) => {
+    const source = readFileSync(path.join(root, file), "utf8");
+    return [...source.matchAll(/function (\w+)\(([^)]*)\)[^{\n]*\{\s*["']use cache/g)].map((m) => ({ file, name: m[1]!, args: m[2]! }));
+  });
+
+  it("toda función en caché recibe el comercio como primer argumento y lo etiqueta", () => {
+    const directives = files.reduce((n, f) => n + [...readFileSync(path.join(root, f), "utf8").matchAll(/^\s*["']use cache[^"'\n]*["'];?\s*$/gm)].length, 0);
+    expect(cached.map((c) => c.name).sort()).toEqual(["loadFrame", "loadPage"]);
+    expect(directives).toBe(cached.length);
+    for (const { file, args } of cached) {
+      expect(args, file).toMatch(/^tenantId: string\b/);
+      expect(readFileSync(path.join(root, file), "utf8"), file).toContain("cacheTag(`t:${tenantId}:contenido`, `t:${tenantId}:catalogo`)");
+    }
+  });
+});

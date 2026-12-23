@@ -2,9 +2,15 @@
 import { demoSiteA, demoSiteB, fakeMediaRef } from "@novusitios/esquema/fixtures";
 import type * as repository from "@/lib/tenancy/repositorio";
 import type { TenantContext } from "@/lib/tenancy/contexto";
-import type { resolveTenantByHost } from "@/lib/tenancy/resolucion";
+import type { contextFromInternalRoute, resolveTenantByHost } from "@/lib/tenancy/resolucion";
+import type { currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
 
-export type Repo = typeof repository & { resolveTenantByHost: typeof resolveTenantByHost };
+export type Repo = typeof repository & {
+  resolveTenantByHost: typeof resolveTenantByHost;
+  contextFromInternalRoute: typeof contextFromInternalRoute;
+  currentSiteHash: typeof currentSiteHash;
+  internalPath: typeof internalPath;
+};
 /** «error»: la lectura falló y no entregó datos; «fuga»: entregó un dato distinto del propio. */
 export type Leak = { kind: "fuga" | "error"; area: string; tenant: string; detail: string };
 
@@ -63,8 +69,25 @@ async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string
   };
 }
 
+/**
+ * La ruta interna de cada comercio es suya: distinta de las demás (aunque el hash del sitio coincida, como en A y C) y,
+ * leída como la lee la aplicación, lleva de vuelta al mismo comercio.
+ */
+async function checkInternalRoute(repo: Repo, ctx: TenantContext, seen: Map<string, string>): Promise<Leak[]> {
+  const route = repo.internalPath(ctx.tenantId, await repo.currentSiteHash(ctx), "/nosotros/");
+  const [, , tenantId = "", hash = ""] = route.split("/");
+  const back = await repo.contextFromInternalRoute(tenantId, hash);
+  const other = seen.get(route);
+  seen.set(route, ctx.tenantId);
+  const leaks: Leak[] = [];
+  if (other !== undefined) leaks.push({ kind: "fuga", area: "ruta interna: colisión", tenant: ctx.tenantId, detail: `misma ruta que ${other}` });
+  if (back?.tenantId !== ctx.tenantId) leaks.push({ kind: "fuga", area: "ruta interna: comercio", tenant: ctx.tenantId, detail: String(back?.tenantId) });
+  return leaks;
+}
+
 export async function checkIsolation(repo: Repo): Promise<Leak[]> {
   const leaks: Leak[] = [];
+  const routes = new Map<string, string>();
   for (const [tenant, expected] of Object.entries(EXPECTED)) {
     let ctx: TenantContext | null;
     try {
@@ -76,6 +99,11 @@ export async function checkIsolation(repo: Repo): Promise<Leak[]> {
     if (ctx === null || ctx.tenantId !== tenant) {
       leaks.push({ kind: "fuga", area: "resolución", tenant, detail: String(ctx?.tenantId) });
       continue;
+    }
+    try {
+      leaks.push(...(await checkInternalRoute(repo, ctx, routes)));
+    } catch (error) {
+      leaks.push({ kind: "error", area: "ruta interna", tenant, detail: (error as Error).message });
     }
     const actual = await readTenant(repo, ctx);
     const wanted: Record<string, unknown> = {

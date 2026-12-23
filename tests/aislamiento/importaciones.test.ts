@@ -23,6 +23,16 @@ describe("regla de importaciones", () => {
     ["app/x.ts", "@/lib/tenancy/datos-prueba"],
     ["app/x.ts", "@/lib/tenancy/secretos"],
     ["app/x.ts", "@/lib/tenancy/filtro"],
+    ["app/x.ts", "@/lib/tenancy/ruta-interna"],
+    ["app/sitio-interno/x.ts", "@/lib/tenancy/ruta-interna"],
+    ["app/x.js", "@/lib/tenancy/almacen"],
+    ["app/x.mts", "@/lib/tenancy/almacen"],
+    ["app/x.mjs", "@/lib/tenancy/almacen"],
+    ["app/x.jsx", "@/lib/tenancy/datos-prueba"],
+    ["app/x.cts", "@/lib/tenancy/secretos"],
+    ["instrumentation.ts", "@/lib/tenancy/almacen"],
+    ["components/x.tsx", "@/lib/tenancy/almacen"],
+    ["next.config.ts", "@/lib/tenancy/almacen"],
     ["app/x.ts", "../lib/tenancy/almacen-memoria"],
     ["lib/x.ts", "./tenancy/almacen"],
     ["proxy.ts", "@/lib/tenancy/almacen"],
@@ -50,6 +60,11 @@ describe("regla de importaciones", () => {
     ["app/x.ts", "y", "@/lib/tenancy/contexto"],
     ["lib/tenancy/x.ts", "y", "@novusitios/esquema/fixtures"],
     ["app/x.ts", "y", "@novusitios/comercio"],
+    ["proxy.ts", "internalPath", "@/lib/tenancy/ruta-interna"],
+    ["tests/x.ts", "y", "@/lib/tenancy/almacen"],
+    ["scripts/x.mts", "y", "@/lib/tenancy/almacen"],
+    ["paquetes/render/src/fixtures/x.ts", "y", "@novusitios/esquema/fixtures"],
+    ["paquetes/render/src/x.test.ts", "y", "@novusitios/esquema/fixtures"],
   ])("%s sí puede importar %s de %s", async (file, name, from) => {
     expect(await violations(file, use(name, from))).toBe(0);
   }, 120_000);
@@ -74,11 +89,47 @@ describe("regla de importaciones dinámicas", () => {
   }, 120_000);
 
   it.each([
+    ["app/x.ts", "name"],
+    ["app/x.js", "name"],
+    ["app/x.mts", "`@/lib/${name}`"],
+    ["app/x.ts", '"@/lib/" + name'],
+    ["app/sitio-interno/x.ts", "name"],
+    ["proxy.ts", "name"],
+    ["instrumentation.ts", "name"],
+    ["components/x.tsx", "name"],
+  ])("%s no puede cargar %s, que no es un literal", async (file, argument) => {
+    expect(await violations(file, `export const x = (name: string) => import(${argument});\n`.replace(/: string/, file.endsWith(".js") ? "" : ": string"))).toBe(1);
+  }, 120_000);
+
+  it.each([
     ["app/x.ts", '"@/lib/tenancy/repositorio"'],
     ["app/sitio-interno/x.ts", '"@/lib/tenancy/resolucion"'],
     ["lib/tenancy/x.ts", '"@novusitios/esquema/fixtures"'],
   ])("%s sí puede cargar %s", async (file, from) => {
     expect(await violations(file, load(from))).toBe(0);
+  }, 120_000);
+});
+
+describe("el código de producción no importa de tests/ ni de scripts/", () => {
+  it.each([
+    ["app/x.ts", "@/tests/ayuda-documentos"],
+    ["app/sitio-interno/x.ts", "../../tests/x"],
+    ["lib/x.ts", "../scripts/criterio3/huellas.mts"],
+    ["lib/tenancy/x.ts", "../../tests/x"],
+    ["paquetes/render/src/x.ts", "../../../tests/x"],
+    ["proxy.ts", "./scripts/x"],
+  ])("%s no puede importar %s", async (file, from) => {
+    expect(await violations(file, use("y", from))).toBe(1);
+    expect(await violations(file, `export const x = () => import("${from}");\n`)).toBe(1);
+  }, 120_000);
+
+  it.each([
+    ["tests/x.ts", "@/tests/ayuda-documentos"],
+    ["paquetes/render/src/x.test.ts", "../../../tests/x"],
+    ["paquetes/render/src/fixtures/x.ts", "../../../../tests/x"],
+    ["scripts/x.mts", "./criterio3/huellas.mts"],
+  ])("%s sí puede importar %s", async (file, from) => {
+    expect(await violations(file, use("y", from))).toBe(0);
   }, 120_000);
 });
 
