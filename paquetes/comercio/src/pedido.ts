@@ -48,6 +48,14 @@ export function toPublicOrder({ ref, status, createdAt, lines, totalCents, payme
   return { ref, status, createdAt, lines: lines.map((line) => ({ ...line })), totalCents, payment: { ...payment } };
 }
 
+/** El comercio rechazó el cambio: solo un pedido pendiente admite cambios. */
+export class OrderStateError extends Error {
+  constructor() {
+    super("El pedido ya no admite cambios");
+    this.name = "OrderStateError";
+  }
+}
+
 /** Error de negocio de un pedido, con el estado HTTP que le corresponde. */
 export class OrderError extends Error {
   constructor(

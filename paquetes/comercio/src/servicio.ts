@@ -1,21 +1,25 @@
 // Pedidos de prueba de un comercio. El estado, el reloj y el azar entran como dependencias; el comercio y los montos los fija
 // el servidor.
 
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { canonicalJson } from "@novusitios/esquema";
 import { sha256Hex } from "@novusitios/esquema/hash";
 import { ExpiredPaymentError, type QrPaymentProvider } from "./pagos-simulado.ts";
-import { OrderError, toPublicOrder, type Order, type PlaceOrderRequest, type PublicOrder } from "./pedido.ts";
+import { OrderError, OrderStateError, toPublicOrder, type Order, type PlaceOrderRequest, type PublicOrder } from "./pedido.ts";
 import type { CommerceProvider } from "./puerto.ts";
 
 export { OrderError };
 
 export type PlacedOrder = { order: PublicOrder; token: string };
 
+/** Lo que se conserva de un pedido creado para repetir su respuesta: nunca el token ni nada que baste para calcularlo. */
+type CreatedOrder = { order: PublicOrder; nonce: Buffer };
+
 /** Estado de pedidos de **un** comercio. */
 export type TenantOrderState = {
   orders: Map<string, Order>;
-  idempotency: Map<string, { fingerprint: string; createdAt: number; result: Promise<PlacedOrder> }>;
+  /** Por hash de la clave de idempotencia. */
+  idempotency: Map<string, { fingerprint: string; createdAt: number; result: Promise<CreatedOrder> }>;
 };
 
 export type CheckoutDeps = {
@@ -47,12 +51,22 @@ function makeRoom(map: Map<string, unknown>, max: number): void {
   }
 }
 
-function purgeKeys(state: TenantOrderState, now: number): void {
+/**
+ * Borra las claves de más de 10 minutos y los pedidos de más de 24 horas. Se ejecuta al crear y al leer: sin tráfico del
+ * comercio, lo vencido sigue en memoria, así que esos plazos no son un máximo de permanencia garantizado (sí de servicio).
+ */
+function purgeExpired(state: TenantOrderState, now: number): void {
   for (const [key, entry] of state.idempotency) if (now - entry.createdAt >= IDEMPOTENCY_TTL_MS) state.idempotency.delete(key);
+  for (const [ref, order] of state.orders) if (now - Date.parse(order.createdAt) >= ORDER_TTL_MS) state.orders.delete(ref);
 }
 
-function purgeOrders(state: TenantOrderState, now: number): void {
-  for (const [ref, order] of state.orders) if (now - Date.parse(order.createdAt) >= ORDER_TTL_MS) state.orders.delete(ref);
+/**
+ * Token de acceso de un pedido: HMAC de un valor aleatorio del servidor, con la clave de idempotencia del cliente. Permite
+ * repetir la respuesta sin guardar el token: el servidor tiene el valor aleatorio y solo el hash de la clave; quien conozca la
+ * clave no tiene el valor aleatorio.
+ */
+function tokenFor(idempotencyKey: string, nonce: Buffer): string {
+  return createHmac("sha256", idempotencyKey).update(nonce).digest("base64url");
 }
 
 async function newRef(d: CheckoutDeps): Promise<string> {
@@ -63,25 +77,24 @@ async function newRef(d: CheckoutDeps): Promise<string> {
   throw new Error("No se pudo generar una referencia de pedido libre");
 }
 
-async function createPlacedOrder(d: CheckoutDeps, input: PlaceOrderRequest): Promise<PlacedOrder> {
+async function createOrder(d: CheckoutDeps, input: PlaceOrderRequest, idempotencyKey: string): Promise<CreatedOrder> {
   // Los precios salen siempre del catálogo del comercio, en este momento.
   const quote = await d.commerce.quote(input.items);
   if (quote.issues.length > 0) throw new OrderError("Hay productos del carrito que requieren atención", 409, quote.issues);
   if (quote.lines.length === 0) throw new OrderError("El carrito está vacío", 422);
   if (!Number.isSafeInteger(quote.totalCents) || quote.totalCents <= 0) throw new OrderError("El total del pedido no es cobrable", 422);
   const ref = await newRef(d);
-  const token = d.random(32).toString("base64url");
+  const nonce = d.random(32);
   const qr = d.payments.createQr({ orderRef: ref, amountCents: quote.totalCents, expiresInMinutes: QR_MINUTES });
-  purgeOrders(d.state, d.clock());
   makeRoom(d.state.orders, MAX_ORDERS);
   const order = await d.commerce.createOrder({
     ref,
     quote,
     customer: input.customer,
-    accessTokenHash: sha256Hex(token),
+    accessTokenHash: sha256Hex(tokenFor(idempotencyKey, nonce)),
     payment: { transactionId: qr.transactionId, amountCents: quote.totalCents, expiresAt: qr.expiresAt, paidAt: null, simulated: true },
   });
-  return { order: toPublicOrder(order), token };
+  return { order: toPublicOrder(order), nonce };
 }
 
 /**
@@ -92,20 +105,22 @@ export function placeOrder(d: CheckoutDeps, input: PlaceOrderRequest, idempotenc
   const now = d.clock();
   const fingerprint = sha256Hex(canonicalJson({ items: input.items, customer: input.customer }));
   const keys = d.state.idempotency;
-  purgeKeys(d.state, now);
-  const prior = keys.get(idempotencyKey);
+  const keyHash = sha256Hex(idempotencyKey);
+  const answer = (result: Promise<CreatedOrder>, replayed: boolean) => result.then(({ order, nonce }) => ({ placed: { order, token: tokenFor(idempotencyKey, nonce) }, replayed }));
+  purgeExpired(d.state, now);
+  const prior = keys.get(keyHash);
   if (prior !== undefined) {
     if (prior.fingerprint !== fingerprint) return Promise.reject(new OrderError("La clave de idempotencia ya se usó con otro pedido", 409));
-    return prior.result.then((placed) => ({ placed, replayed: true }));
+    return answer(prior.result, true);
   }
-  const result = createPlacedOrder(d, input);
+  const result = createOrder(d, input, idempotencyKey);
   const entry = { fingerprint, createdAt: now, result };
   makeRoom(keys, MAX_IDEMPOTENCY_KEYS);
-  keys.set(idempotencyKey, entry);
+  keys.set(keyHash, entry);
   result.catch(() => {
-    if (keys.get(idempotencyKey) === entry) keys.delete(idempotencyKey);
+    if (keys.get(keyHash) === entry) keys.delete(keyHash);
   });
-  return result.then((placed) => ({ placed, replayed: false }));
+  return answer(result, false);
 }
 
 function tokenMatches(expectedHash: string, token: string): boolean {
@@ -116,12 +131,19 @@ function tokenMatches(expectedHash: string, token: string): boolean {
 
 /** Pedido de este comercio al que el token da acceso, con el vencimiento ya aplicado. */
 async function authorized(d: CheckoutDeps, ref: string, token: string): Promise<Order> {
+  purgeExpired(d.state, d.clock());
   const order = await d.commerce.getOrder(ref);
   // El mismo error si no existe, si es de otro comercio o si el token no es el suyo.
   if (order === null || order.tenantId !== d.tenantId || !tokenMatches(order.accessTokenHash, token)) throw notFound();
   if (order.status !== "pending_payment" || d.clock() <= Date.parse(order.payment.expiresAt)) return order;
   const late: Order = { ...order, status: "expired" };
-  await d.commerce.saveOrder(late);
+  try {
+    await d.commerce.saveOrder(late);
+  } catch (error) {
+    if (!(error instanceof OrderStateError)) throw error;
+    // Otra petición lo cambió mientras tanto (por ejemplo, lo pagó): vale lo guardado.
+    return authorized(d, ref, token);
+  }
   return late;
 }
 
@@ -138,6 +160,15 @@ export async function simulatePayment(d: CheckoutDeps, ref: string, token: strin
     if (error instanceof ExpiredPaymentError) throw expired();
     throw error;
   }
-  await d.commerce.saveOrder(paid);
+  // Ya estaba pagado: no hay nada que guardar.
+  if (paid === order) return toPublicOrder(order);
+  try {
+    await d.commerce.saveOrder(paid);
+  } catch (error) {
+    if (!(error instanceof OrderStateError)) throw error;
+    const current = await authorized(d, ref, token);
+    if (current.status !== "paid") throw expired();
+    return toPublicOrder(current);
+  }
   return toPublicOrder(paid);
 }

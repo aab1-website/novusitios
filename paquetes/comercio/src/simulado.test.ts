@@ -55,5 +55,8 @@ describe("createSimulatedCommerce", () => {
     expect(await other.getOrder(input.ref)).toBeNull();
     await expect(other.saveOrder(created)).rejects.toThrow("El pedido no es de este comercio");
     await expect(other.saveOrder({ ...created, tenantId: "demo-c" })).rejects.toThrow("El pedido no es de este comercio");
+    await commerce.saveOrder({ ...created, status: "paid" });
+    for (const status of ["expired", "pending_payment", "paid"] as const) await expect(commerce.saveOrder({ ...created, status })).rejects.toThrow("El pedido ya no admite cambios");
+    expect((await commerce.getOrder(input.ref))?.status).toBe("paid");
   });
 });

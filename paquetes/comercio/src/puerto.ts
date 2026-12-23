@@ -11,5 +11,6 @@ export type CommerceProvider = {
   createLead(input: LeadInput): Promise<void>;
   createOrder(input: { ref: string; quote: Quote; customer: Customer; accessTokenHash: string; payment: Order["payment"] }): Promise<Order>;
   getOrder(ref: string): Promise<Order | null>;
+  /** Solo un pedido pendiente admite cambios; si no, lanza `OrderStateError` (comprobación y escritura, en un solo paso). */
   saveOrder(order: Order): Promise<void>;
 };

@@ -126,6 +126,82 @@ describe("servicio de pedidos", () => {
     expect(await simulatePayment(deps, placed.order.ref, placed.token)).toMatchObject({ status: "paid", totalCents: 20000 });
   });
 
+  it("al leer no sirve un pedido de más de 24 horas y purga las claves vencidas", async () => {
+    const { deps, state, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    advance(10 * 60_000);
+    await readOrder(deps, placed.order.ref, placed.token);
+    expect(state.idempotency.size).toBe(0);
+    advance(24 * 60 * 60_000 - 10 * 60_000);
+    expect(await error(readOrder(deps, placed.order.ref, placed.token))).toMatchObject({ status: 404 });
+    expect(state.orders.size).toBe(0);
+  });
+
+  /** Comercio cuya siguiente lectura autorizada ejecuta `between` antes de entregar la copia, ya antigua. */
+  function interleaved(deps: CheckoutDeps, between: () => Promise<unknown>): CheckoutDeps {
+    let pending = true;
+    const getOrder = async (ref: string) => {
+      const copy = await deps.commerce.getOrder(ref);
+      if (pending) {
+        pending = false;
+        await between();
+      }
+      return copy;
+    };
+    return { ...deps, commerce: { ...deps.commerce, getOrder } };
+  }
+
+  it("una lectura tardía no devuelve a vencido un pedido pagado entretanto", async () => {
+    const { deps, state, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    const { ref } = placed.order;
+    const late = interleaved(deps, async () => {
+      await simulatePayment(deps, ref, placed.token);
+      advance(15 * 60_000 + 1);
+    });
+    // La lectura tardía toma la copia pendiente; el pago ocurre antes del vencimiento y ella decide y escribe después.
+    expect((await readOrder(late, ref, placed.token)).status).toBe("paid");
+    expect(state.orders.get(ref)!.status).toBe("paid");
+  });
+
+  it("un pago que se escribe después del vencimiento no revive el pedido vencido", async () => {
+    const { deps, state, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    const { ref } = placed.order;
+    const saveOrder: CheckoutDeps["commerce"]["saveOrder"] = async (order) => {
+      advance(15 * 60_000 + 1);
+      await readOrder(deps, ref, placed.token);
+      await deps.commerce.saveOrder(order);
+    };
+    expect(await error(simulatePayment({ ...deps, commerce: { ...deps.commerce, saveOrder } }, ref, placed.token))).toMatchObject({ message: "El código de pago venció.", status: 409 });
+    expect(state.orders.get(ref)!.status).toBe("expired");
+  });
+
+  it("dos pagos cruzados conservan el primero", async () => {
+    const { deps, state, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    const { ref } = placed.order;
+    let first: string | null = null;
+    const late = interleaved(deps, async () => {
+      first = (await simulatePayment(deps, ref, placed.token)).payment.paidAt;
+      advance(1000);
+    });
+    expect((await simulatePayment(late, ref, placed.token)).payment.paidAt).toBe(first);
+    expect(state.orders.get(ref)!.payment.paidAt).toBe(first);
+  });
+
+  it("no guarda el token ni la clave de idempotencia, y aun así repite la respuesta", async () => {
+    const { deps, state } = setup();
+    const key = crypto.randomUUID();
+    const first = await placeOrder(deps, request(), key);
+    const entries = [...state.idempotency];
+    const stored = JSON.stringify([entries, await Promise.all(entries.map(([, entry]) => entry.result)), [...state.orders]]);
+    expect(stored).not.toContain(first.placed.token);
+    expect(stored).not.toContain(key);
+    expect((await placeOrder(deps, request(), key)).placed.token).toBe(first.placed.token);
+    expect((await placeOrder(deps, request(), crypto.randomUUID())).placed.token).not.toBe(first.placed.token);
+  });
+
   it("el tope de 200 pedidos desplaza al más antiguo", async () => {
     const { deps, state } = setup();
     const first = (await placeOrder(deps, request(), "k0")).placed;

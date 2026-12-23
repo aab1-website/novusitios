@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { ValidCatalog } from "./catalogo.ts";
 import type { CartItems } from "./cotizacion.ts";
 import { quoteCart } from "./cotizacion.ts";
-import type { Order } from "./pedido.ts";
+import { OrderStateError, type Order } from "./pedido.ts";
 import type { CommerceProvider } from "./puerto.ts";
 import type { TenantOrderState } from "./servicio.ts";
 
@@ -72,7 +72,10 @@ export function createSimulatedCommerce(options: {
       return order === undefined || order.tenantId !== tenantId ? null : structuredClone(order);
     },
     saveOrder: async (order: Order) => {
-      if (order.tenantId !== tenantId || state.orders.get(order.ref)?.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      const current = state.orders.get(order.ref);
+      if (order.tenantId !== tenantId || current?.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      // Sin esperas entre la comprobación y la escritura: un pedido pagado o vencido no vuelve atrás.
+      if (current.status !== "pending_payment") throw new OrderStateError();
       state.orders.set(order.ref, structuredClone(order));
     },
   };
