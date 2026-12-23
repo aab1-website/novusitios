@@ -2,11 +2,10 @@ import { IdempotencyKeySchema, PlaceOrderRequestSchema, simulatedPaymentsAllowed
 import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
 import { limitarPedido } from "@/lib/http/pedido-guardas";
 import { logInfo } from "@/lib/http/registro";
-import { isJsonRequest, leerJson, leerTexto, sameOriginStrict } from "@/lib/http/solicitud";
+import { isJsonRequest, leerJson, leerTexto, MAX_API_BODY_BYTES, sameOriginStrict } from "@/lib/http/solicitud";
 import { getCheckout } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
-const MAX_BODY_BYTES = 8192;
 const MAX_REQUESTS = 6;
 const WINDOW_MS = 10 * 60_000;
 
@@ -23,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
   const key = IdempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
   if (!key.success) return fail("Falta la clave de idempotencia", 400);
   try {
-    const body = PlaceOrderRequestSchema.safeParse(leerJson(await leerTexto(request, MAX_BODY_BYTES)));
+    const body = PlaceOrderRequestSchema.safeParse(leerJson(await leerTexto(request, MAX_API_BODY_BYTES)));
     if (!body.success) return reply({ error: "Datos inválidos", issues: body.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) }, 422);
     const { placed, replayed } = await getCheckout(tenant).place(body.data, key.data);
     if (replayed) return reply({ order: toOrderDto(placed.order), token: placed.token }, 200, { "idempotent-replayed": "true" });
