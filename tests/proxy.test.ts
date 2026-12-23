@@ -169,12 +169,16 @@ describe("direcciones inexistentes", () => {
     "/%6Eosotros/",
     "/favicon.ico",
     "/_no-encontrada/",
-  ])("%s va a la ruta fija del comercio", async (path) => {
-    expect(rewrittenPath(await run(path))).toBe(missing("demo-a", HASH_A));
+  ])("%s va a la ruta fija del comercio, con estado 404", async (path) => {
+    const response = await run(path);
+    expect(rewrittenPath(response)).toBe(missing("demo-a", HASH_A));
+    expect(response.status).toBe(404);
   });
 
   it.each(["/", "/nosotros/", "/tienda/", "/carrito/", "/pago/", "/buscar/", "/product/chal-demo/", "/product-category/chales/"])("%s existe y conserva su ruta", async (path) => {
-    expect(rewrittenPath(await run(path))).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    const response = await run(path);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(response.status).toBe(200);
   });
 
   it("cada comercio responde según sus páginas, sus direcciones y su catálogo", async () => {

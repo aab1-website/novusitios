@@ -75,16 +75,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const hash = await currentSiteHash(tenant);
   let destination: URL;
+  let status: number | undefined;
   if (await routeExists(tenant, pathname)) {
     destination = request.nextUrl.clone();
     destination.pathname = internalPath(tenant.tenantId, hash, pathname);
   } else {
-    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que responde 404 con el armazón del
-    // comercio. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la dirección pedida no la tenía.
+    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
+    // del comercio y sin almacenarse; el estado 404 se fija aquí. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la
+    // dirección pedida no la tenía.
     destination = new URL(internalPath(tenant.tenantId, hash, NOT_FOUND_PATH), request.url);
+    status = 404;
   }
   headers.set(MARK_HEADER, MARK);
-  return NextResponse.rewrite(destination, { request: { headers } });
+  return NextResponse.rewrite(destination, { request: { headers }, status });
 }
 
 export const config = {
