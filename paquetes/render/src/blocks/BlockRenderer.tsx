@@ -1,4 +1,5 @@
 import type { Block, BlockType, Site } from "@novusitios/esquema";
+import { unstable_rethrow } from "next/navigation";
 import type { ReactElement, ReactNode } from "react";
 import type { PageData } from "../catalog.ts";
 import type { RenderContext } from "../context.ts";
@@ -20,6 +21,7 @@ import { Locations } from "./Locations.tsx";
 import { MediaText } from "./MediaText.tsx";
 import { News } from "./News.tsx";
 import { TextBlock } from "./TextBlock.tsx";
+import { BlockBoundary } from "./BlockBoundary.tsx";
 import type { BlockComponent } from "./types.ts";
 
 /** Un componente por tipo de bloque: el tipo obliga a tener los 17. */
@@ -134,14 +136,42 @@ type Page = Site["pages"][number];
  * Dibuja los bloques de una página. El `h1` es siempre el primer título del documento: lo usa el primer bloque dibujado si
  * aporta un título; si no, se agrega antes de él un `h1` solo para lectores de pantalla y todos los bloques usan `h2` (y sus
  * elementos `h2` o `h3`, sin saltos de nivel). Si el primer bloque dibujado no es un héroe, un carrusel o una franja, se agrega el
- * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar se omiten.
+ * espaciador bajo la cabecera fija. Los bloques sin nada que mostrar, o que lanzan al dibujarse, se omiten (`onBlockError` los avisa;
+ * si no se pasa, se registra solo el tipo y la posición del bloque). Las señales de control de Next y de React no se tragan.
  */
-export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderContext; data: PageData }): ReactNode {
+export type BlockErrorInfo = { blockId: string; blockType: BlockType; error: unknown };
+
+/** Mensaje de `SuspenseException`, que `use()` lanza en React 19 (el paquete de cliente de producción lo minifica como código 460; en el servidor conserva el texto).
+ * El signo de número va escapado para que la regla F2 de colores no lo confunda con un color. */
+const SUSPENSE_EXCEPTION = /^(Suspense Exception:|Minified React error \u0023460;)/;
+
+/**
+ * Vuelve a lanzar lo que no es un fallo del bloque: `notFound()`, `redirect()` y demás señales de Next
+ * (`unstable_rethrow`, ver `next/dist/docs/app/api-reference/functions/unstable_rethrow.md`), las promesas lanzadas y la
+ * excepción de suspensión de `use()`.
+ */
+function rethrowControlSignals(error: unknown): void {
+  unstable_rethrow(error);
+  if (typeof (error as { then?: unknown } | null | undefined)?.then === "function") throw error;
+  if (error instanceof Error && SUSPENSE_EXCEPTION.test(error.message)) throw error;
+}
+
+export function BlockRenderer({ page, ctx, data, onBlockError }: { page: Page; ctx: RenderContext; data: PageData; onBlockError?: (info: BlockErrorInfo) => void }): ReactNode {
   let h1Taken = false;
   const rendered: { block: Block; element: ReactElement }[] = [];
-  for (const block of page.blocks) {
+  for (const [position, block] of page.blocks.entries()) {
     const isFirst = rendered.length === 0;
-    const element = renderBlock(block, { ctx, data, headingLevel: isFirst ? 1 : 2 });
+    let element: ReactElement | null;
+    try {
+      element = renderBlock(block, { ctx, data, headingLevel: isFirst ? 1 : 2 });
+    } catch (error) {
+      rethrowControlSignals(error);
+      // Un bloque que falla se omite: la página y los demás bloques siguen. Quien llama decide cómo registrarlo.
+      if (onBlockError) onBlockError({ blockId: block.id, blockType: block.type, error });
+      // Una línea JSON, sin datos personales ni contenido: ni el mensaje del error ni la pila.
+      else console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", blockType: block.type, index: position }));
+      element = null;
+    }
     if (element === null) continue;
     // Solo el primer bloque dibujado puede llevar el `h1`: uno posterior lo dejaría después de otros títulos.
     if (isFirst) h1Taken = usesHeadingLevel(block, ctx.site);
@@ -156,7 +186,7 @@ export function BlockRenderer({ page, ctx, data }: { page: Page; ctx: RenderCont
       {rendered.map(({ block, element }, index) => (
         // `data-heroe` solo en el primer bloque: vuelve transparente la cabecera mientras se está arriba de la página.
         <section key={block.id} data-block={block.type} data-heroe={index === 0 && startsBelowHeader ? "" : undefined} id={"anchor" in block ? block.anchor : undefined}>
-          {element}
+          <BlockBoundary>{element}</BlockBoundary>
         </section>
       ))}
     </>

@@ -13,10 +13,10 @@ import { catalogOf, viewsOf } from "./ayuda-documentos.tsx";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-/** Documento sin el atributo `style` de `<html>` (donde van las variables del tema): lo demás debe ser idéntico. */
+/** Documento sin la hoja `<style>` del tema (donde van las variables): lo demás debe ser idéntico. */
 function withoutRootStyle(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.documentElement.removeAttribute("style");
+  for (const style of doc.querySelectorAll("style[data-precedence=tema]")) style.remove();
   return doc.documentElement.outerHTML;
 }
 
@@ -28,7 +28,7 @@ describe("segundo tema (F2)", () => {
     expect(themeCssVars(demoSiteA.theme)).not.toEqual(themeCssVars(demoSiteB.theme));
   });
 
-  it("A con el tema de B: cada página y vista es idéntica a la de A salvo el `style` de <html>", async () => {
+  it("A con el tema de B: cada página y vista es idéntica a la de A salvo el `<style>` del tema", async () => {
     const swapped: Site = { ...demoSiteA, theme: demoSiteB.theme };
     const original = await viewsOf(demoSiteA);
     // `catalogOf` elige por identidad del sitio: el sitio con el tema cambiado usa el catálogo de A, como el original.
@@ -38,7 +38,7 @@ describe("segundo tema (F2)", () => {
     for (const [i, view] of original.entries()) {
       const other = withTheme[i];
       expect(other, view.label).toBeDefined();
-      // El `style` de <html> sí cambia: lleva las variables del tema de B.
+      // El `<style>` del tema sí cambia: lleva las variables del tema de B.
       expect(other?.html, view.label).toContain(`--t-primary:${demoSiteB.theme.colors.primary}`);
       expect(view.html, view.label).toContain(`--t-primary:${demoSiteA.theme.colors.primary}`);
       expect(withoutRootStyle(other?.html ?? ""), view.label).toBe(withoutRootStyle(view.html));
