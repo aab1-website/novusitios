@@ -31,6 +31,8 @@ const nextConfig: NextConfig = {
   skipProxyUrlNormalize: true,
   // Sin escritura en disco de la caché de rutas: cada dirección inexistente crearía una entrada en `.next/server/route-cache`,
   // sin límite. Queda la caché en memoria, que sí tiene tope.
+  // También apaga la caché en disco del optimizador de imágenes (`next/server/image-optimizer`): hoy no hay imágenes; es un
+  // pendiente del bloque 5.
   experimental: {
     isrFlushToDisk: false,
     // El `proxy` copia en memoria el cuerpo de cada petición (10 MB por omisión). Lo que pasa de aquí se descarta por
