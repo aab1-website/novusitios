@@ -89,6 +89,29 @@ describe("cartStore", () => {
     subscribeCart(() => {})();
     expect(addToCart("chal-demo", "Chal", 1)).toBe("added");
     expect(getCart()).toHaveLength(1);
+    // Ni el siguiente cambio ni una vista que se monta después pierden la copia en memoria.
+    expect(addToCart("manta-demo", "Manta", 1)).toBe("added");
+    subscribeCart(() => {})();
+    expect(getCart()).toHaveLength(2);
+    // Con el almacenamiento de vuelta, el siguiente cambio lo guarda todo.
+    vi.restoreAllMocks();
+    setCartQuantity("chal-demo", 2);
+    expect(stored()).toHaveLength(2);
+  });
+
+  it("sin nadie escuchando, cada cambio parte de lo que otra pestaña dejó guardado", () => {
+    const other = { slug: "b", quantity: 1, name: "B" };
+    const elsewhere = (): void => localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), other]));
+    addToCart("a", "A", 1);
+    elsewhere();
+    addToCart("c", "C", 1);
+    expect(getCart().map((line) => line.slug)).toEqual(["a", "b", "c"]);
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), { ...other, slug: "d" }]));
+    setCartQuantity("a", 2);
+    expect(getCart().map((line) => line.slug)).toEqual(["a", "b", "c", "d"]);
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), { ...other, slug: "e" }]));
+    removeFromCart("a");
+    expect(getCart().map((line) => line.slug)).toEqual(["b", "c", "d", "e"]);
   });
 
   it("un cambio hecho en otra pestaña se vuelve a leer", () => {
