@@ -157,6 +157,22 @@ describe("pago de prueba", () => {
     expect(container.textContent).toContain("No pudimos crear el pedido.");
   });
 
+  it("con un 201 de cuerpo cortado, el reintento usa la misma clave y no duplica el pedido", async () => {
+    stubLocation("/pago/");
+    const answers = [new Response('{"order":{"ref":', { status: 201 }), Response.json({ order: { ref: REF }, token: TOKEN }, { status: 200 })];
+    const spy = checkoutFetch(() => answers.shift()!);
+    await render(<CheckoutPage ctx={ctx(true)} />);
+    await fillForm();
+    await submit();
+    expect(container.textContent).toContain("No pudimos crear el pedido.");
+    expect(assign).not.toHaveBeenCalled();
+    await submit();
+    const keys = posts(spy).map(([, init]) => keyOf(init));
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(assign).toHaveBeenCalledExactlyOnceWith(`/pago/pedido/${REF}/#t=${TOKEN}`);
+  });
+
   it("con un 409 muestra los productos que requieren atención", async () => {
     checkoutFetch(() => Response.json({ error: "x", issues: [{ slug: "chal-demo", message: "El producto ya no está disponible." }] }, { status: 409 }));
     await render(<CheckoutPage ctx={ctx(true)} />);

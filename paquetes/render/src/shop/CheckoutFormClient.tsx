@@ -43,9 +43,11 @@ export function CheckoutFormClient({ orderPrefix }: { orderPrefix: string }): Re
     let failure: Problem = { message: PLATFORM_TEXTS.orderError, issues: [] };
     try {
       const response = await fetch(ORDER_URL, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": pending.current.key }, body });
-      if (response.status < 500) pending.current = null;
+      // Primero se lee el cuerpo: si llega cortado (también con un 201), la clave se conserva y el reintento no duplica.
       const data = (await response.json()) as Answer;
+      if (!response.ok && response.status < 500) pending.current = null;
       if (response.ok && typeof data.order?.ref === "string" && typeof data.token === "string") {
+        pending.current = null;
         // El token va en el fragmento, que no llega al servidor, a sus registros ni a `Referer`. Navegación completa a
         // propósito: la página del pedido lee la referencia y el token de la dirección del navegador.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
