@@ -3,6 +3,8 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 // Acceso único a datos: fuera de `lib/tenancy` solo se importan la puerta (`repositorio`), la resolución y el contexto.
+// La regla vale para todo el código; las excepciones son explícitas.
+const DATA_ACCESS_EXCEPTIONS = ["lib/tenancy/**", "tests/**", "scripts/**", "**/fixtures/**", "**/*.test.{ts,tsx,mts,cts,js,jsx,mjs}"];
 const DATA_ACCESS_PATTERNS = [
   { regex: "(^|/)fixtures(/|$)", message: "Los datos de ejemplo solo se usan en pruebas y en lib/tenancy." },
   { regex: "(^@novusitios/comercio|/comercio/src)/simulado(\\.ts)?$", message: "El comercio se obtiene con getCommerce de lib/tenancy/repositorio." },
@@ -22,17 +24,23 @@ const dynamicImportSelectors = ({ regex, message }) => {
     { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.cooked=/${source}/]`, message },
   ];
 };
+// Un argumento que no es literal impide comprobar qué se carga: se prohíbe.
+const NON_LITERAL_IMPORT_MESSAGE = "import() solo admite una cadena literal.";
+const NON_LITERAL_IMPORT_SELECTORS = [
+  { selector: "ImportExpression[source.type!='Literal'][source.type!='TemplateLiteral']", message: NON_LITERAL_IMPORT_MESSAGE },
+  { selector: "ImportExpression > TemplateLiteral.source[expressions.length>0]", message: NON_LITERAL_IMPORT_MESSAGE },
+];
 const restrictImports = (patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
-  "no-restricted-syntax": ["error", ...patterns.flatMap(dynamicImportSelectors)],
+  "no-restricted-syntax": ["error", ...NON_LITERAL_IMPORT_SELECTORS, ...patterns.flatMap(dynamicImportSelectors)],
 });
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["app/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "proxy.ts", "paquetes/render/src/**/*.{ts,tsx}"],
-    ignores: ["lib/tenancy/**", "paquetes/render/src/**/*.test.{ts,tsx}", "paquetes/render/src/fixtures/**"],
+    files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
+    ignores: DATA_ACCESS_EXCEPTIONS,
     rules: restrictImports([...DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN]),
   },
   {
