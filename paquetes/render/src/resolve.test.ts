@@ -2,7 +2,7 @@ import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
 import { pageMetadata } from "./seo/metadata.ts";
 import { emptyPageData } from "./catalog.ts";
-import { cacheKeyPath, pathFromSegments, resolveRenderable, resolveRoute, settleResolution } from "./resolve.ts";
+import { pathFromSegments, resolveRenderable, resolveRoute, settleResolution } from "./resolve.ts";
 
 describe("pathFromSegments", () => {
   it("sin segmentos da la portada", () => {
@@ -95,11 +95,5 @@ describe("pedidos", () => {
     for (const bad of ["abc", "ped-0123456789a", "ped-0123456789abc", "ped-0123456789ai", `${ref}/otra`]) {
       expect(resolveRenderable(demoSiteA, `/pago/pedido/${bad}/`), bad).toEqual({ kind: "notFound" });
     }
-  });
-
-  it("cacheKeyPath colapsa toda referencia al prefijo", () => {
-    const { routes } = demoSiteA;
-    for (const other of [ref, "ped-zzzzzzzzzzzz"]) expect(cacheKeyPath(routes, `/pago/pedido/${other}/`)).toBe(routes.orderPrefix);
-    for (const path of ["/", "/nosotros/", "/pago/", "/pago/pedido/abc/", "/product/chal-demo/"]) expect(cacheKeyPath(routes, path)).toBe(path);
   });
 });

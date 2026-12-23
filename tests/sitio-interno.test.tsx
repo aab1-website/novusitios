@@ -98,11 +98,12 @@ describe("tienda en la ruta interna", () => {
     expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true, testPayments: true });
   });
 
-  // La clave de la caché es el prefijo, sin referencia: aun así se dibuja el armazón del pedido.
-  it("la confirmación de un pedido llega a su vista, sin la referencia en sus datos", async () => {
-    const element = await page(["pago", "pedido", "ped-0123456789ab"]);
+  // La referencia no llega a la ruta interna: todo pedido dibuja el mismo armazón.
+  it("la ruta fija de pedido dibuja su vista", async () => {
+    const element = await page(["_pedido"]);
     expect(element.props.routeKey).toBe("orderPrefix");
-    expect(JSON.stringify([element.props.data, (element.props.ctx as { currentPath: string }).currentPath])).not.toContain("ped-0123456789ab");
+    expect((element.props.ctx as { currentPath: string }).currentPath).toBe("");
+    expect(connection).not.toHaveBeenCalled();
   });
 
   // Con `searchParams`, Next guardaría la consulta de un visitante en el armazón que comparten todos.
