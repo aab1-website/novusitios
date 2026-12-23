@@ -6,7 +6,7 @@ import { hashSite } from "@novusitios/esquema/hash";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
-import { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
+import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
 
 // Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
 const cacheTag = vi.fn();
@@ -54,6 +54,23 @@ describe("armazón de la ruta interna", () => {
     const sampleParams = Promise.resolve(sample!);
     expect(renderToStaticMarkup(await TenantLayout({ children: <p>x</p>, params: sampleParams }))).toBe("<p>x</p>");
     await expect(generateMetadata({ params: sampleParams, searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+  });
+});
+
+describe("direcciones inexistentes", () => {
+  const page = (tenant: string, ruta: string[]) => Page({ params: params(tenant, ruta), searchParams: Promise.resolve({}) });
+
+  it.each([[["no-existe"]], [["product", "no-existe"]], [["product-category", "no-existe"]], [["pago", "pedido", "abc"]], [["Mayus"]], [["_no-encontrada"]]])(
+    "%j responde «no encontrado» y sin indexar",
+    async (ruta) => {
+      await expect(page("demo-a", ruta)).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+      const metadata = await generateMetadata({ params: params("demo-a", ruta), searchParams: Promise.resolve({}) });
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    },
+  );
+
+  it.each([[[]], [["nosotros"]], [["product", "chal-demo"]], [["product-category", "chales"]]])("%j existe", async (ruta) => {
+    await expect(page("demo-a", ruta)).resolves.toBeTruthy();
   });
 });
 

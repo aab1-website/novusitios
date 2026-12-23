@@ -30,11 +30,11 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("reescritura a la ruta interna", () => {
   it.each([
-    ["demo-a.example", "demo-a", HASH_A],
-    ["demo-b.example", "demo-b", HASH_B],
-    ["demo-c.example", "demo-c", HASH_A],
-  ])("%s va a la ruta de %s", async (host, tenant, hash) => {
-    expect(rewrittenPath(await run("/nosotros/", host))).toBe(`/sitio-interno/${tenant}/${hash}/nosotros/`);
+    ["demo-a.example", "demo-a", HASH_A, "/nosotros/"],
+    ["demo-b.example", "demo-b", HASH_B, "/contacto/"],
+    ["demo-c.example", "demo-c", HASH_A, "/nosotros/"],
+  ])("%s va a la ruta de %s", async (host, tenant, hash, path) => {
+    expect(rewrittenPath(await run(path, host))).toBe(`/sitio-interno/${tenant}/${hash}${path}`);
     expect(rewrittenPath(await run("/", host))).toBe(`/sitio-interno/${tenant}/${hash}/`);
   });
 
@@ -144,4 +144,47 @@ describe("matcher", () => {
   it.each(["/", "/healthy/", "/nosotros/", "/api/x/", "/robots.txt", "/sitio-interno/x/"])("corre en %s", (url) => {
     expect(matches(url)).toBe(true);
   });
+});
+
+describe("direcciones inexistentes", () => {
+  const missing = (tenant: string, hash: string) => `/sitio-interno/${tenant}/${hash}/_no-encontrada/`;
+
+  it.each([
+    "/no-existe/",
+    "/product/no-existe/",
+    "/product-category/no-existe/",
+    "/product/",
+    "/product/chal-demo/otra/",
+    "/pago/pedido/abc/",
+    "/Nosotros/",
+    "/%6Eosotros/",
+    "/favicon.ico",
+    "/_no-encontrada/",
+  ])("%s va a la ruta fija del comercio", async (path) => {
+    expect(rewrittenPath(await run(path))).toBe(missing("demo-a", HASH_A));
+  });
+
+  it.each(["/", "/nosotros/", "/tienda/", "/carrito/", "/pago/", "/buscar/", "/product/chal-demo/", "/product-category/chales/"])("%s existe y conserva su ruta", async (path) => {
+    expect(rewrittenPath(await run(path))).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+  });
+
+  it("cada comercio responde según sus páginas, sus direcciones y su catálogo", async () => {
+    expect(rewrittenPath(await run("/product/chal-demo/", "demo-b.example"))).toBe(missing("demo-b", HASH_B));
+    expect(rewrittenPath(await run("/tienda/", "demo-b.example"))).toBe(missing("demo-b", HASH_B));
+    expect(rewrittenPath(await run("/articulo/jarra-demo/", "demo-b.example"))).toBe(`/sitio-interno/demo-b/${HASH_B}/articulo/jarra-demo/`);
+    expect(rewrittenPath(await run("/product/jarra-demo/", "demo-a.example"))).toBe(missing("demo-a", HASH_A));
+  });
+
+  it("200 rutas inventadas producen un solo destino por comercio, es decir, una sola entrada de caché", async () => {
+    for (const [host, tenant, hash] of [["demo-a.example", "demo-a", HASH_A], ["demo-b.example", "demo-b", HASH_B]] as const) {
+      const destinations = new Set<string | null>();
+      for (let i = 0; i < 200; i++) {
+        const random = crypto.randomUUID();
+        for (const path of [`/${random}/`, `/product/${random}/`, `/product-category/${random}/`, `/${random}.php`]) {
+          destinations.add(rewrittenPath(await run(path, host)));
+        }
+      }
+      expect([...destinations]).toEqual([missing(tenant, hash)]);
+    }
+  }, 60_000);
 });

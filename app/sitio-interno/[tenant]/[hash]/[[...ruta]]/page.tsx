@@ -1,4 +1,4 @@
-import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
+import { BlockRenderer, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
 import type { RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
@@ -27,7 +27,7 @@ async function loadPage(tenantId: string, hash: string, path: string | null) {
   const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
   const requested = resolveRenderable(site, path);
   const data = await loadPageData(site, requested, catalog);
-  // Un producto o una categoría que el catálogo no tiene se dibujan como «no encontrado».
+  // Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado».
   return { site, env: tenant.env, data, resolution: settleResolution(requested, data) };
 }
 
@@ -66,10 +66,11 @@ export default async function Page({ params, searchParams }: Props) {
   const media = await getMediaResolver(tenant);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
   const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
-  // PLAN: decidido el 2026-12-19, una dirección inexistente responde 200 con `noindex` (lo da `pageMetadata`) y se dibuja
-  // aquí, completa y dentro del diseño del sitio, porque `notFound()` en la página deja un cuerpo vacío que solo se pinta en
-  // el cliente. Al llegar el `proxy` del bloque 4 se vuelve a `notFound()` con 404 real.
-  if (resolution.kind === "notFound") return <NotFoundContent ctx={ctx} />;
+  // Una dirección inexistente responde 404: `notFound()` corre durante el prerenderizado, antes de empezar la respuesta, y
+  // dibuja `not-found.tsx` dentro del armazón del comercio. El `proxy` envía todas a una sola ruta por comercio, para no
+  // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
+  // React y se pintan en el navegador; el HTML inicial solo trae el `noindex`.
+  if (resolution.kind === "notFound") notFound();
   if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} />;
   if (resolution.key === "search") {
     return (
