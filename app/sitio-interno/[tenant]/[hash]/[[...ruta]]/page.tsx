@@ -1,5 +1,5 @@
 import { BlockRenderer, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
-import type { RenderContext } from "@novusitios/render";
+import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
@@ -61,6 +61,11 @@ async function SearchResults({ searchParams, ctx, tenantId, hash }: { searchPara
   return <SearchBody ctx={ctx} query={data.view.query} results={data.view.results} />;
 }
 
+/** Una línea JSON por bloque que falla, con el comercio; sin el error, su mensaje ni la pila. */
+function logBlockError(tenantId: string) {
+  return ({ blockId, blockType }: BlockErrorInfo) => console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId, blockId, blockType }));
+}
+
 export default async function Page({ params, searchParams }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
   const media = await getMediaResolver(tenant);
@@ -71,7 +76,7 @@ export default async function Page({ params, searchParams }: Props) {
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
   // React y se pintan en el navegador; el HTML inicial solo trae el `noindex`.
   if (resolution.kind === "notFound") notFound();
-  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} />;
+  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} onBlockError={logBlockError(tenantId)} />;
   if (resolution.key === "search") {
     return (
       <SearchShell ctx={ctx}>

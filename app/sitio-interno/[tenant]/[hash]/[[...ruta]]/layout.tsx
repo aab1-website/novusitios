@@ -3,6 +3,7 @@ import type { Viewport } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
 import { isSample, routeTenant } from "./comercio-ruta";
+import { NavigationFocus } from "./foco-navegacion";
 
 export const instant = false;
 
@@ -44,6 +45,7 @@ export default async function TenantLayout({ children, params }: Props) {
       <SiteFrame ctx={ctx} categories={categories}>
         {children}
       </SiteFrame>
+      <NavigationFocus />
     </NotFoundTextsProvider>
   );
 }

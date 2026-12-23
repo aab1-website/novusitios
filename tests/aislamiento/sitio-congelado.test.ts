@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getSite } from "@/lib/tenancy/repositorio";
+import { getCatalogReader, getSite } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
 // El sitio que entrega la puerta de datos es el objeto compartido del proceso: nadie puede alterarlo.
@@ -26,5 +26,22 @@ describe("sitio congelado", () => {
       site.pages[0]!.path = "/otra/";
     }).toThrow(TypeError);
     expect((await getSite(ctx)).brand.name).toBe(brand);
+  });
+});
+
+describe("catálogo congelado", () => {
+  it.each(["demo-a", "demo-b", "demo-c"])("el de %s entrega categorías y productos congelados en profundidad", async (tenant) => {
+    const ctx = (await resolveTenantByHost(`${tenant}.example`, "staging"))!;
+    const reader = await getCatalogReader(ctx);
+    const categories = await reader.rootCategories();
+    expect(categories.length).toBeGreaterThan(0);
+    const category = categories[0]!;
+    const products = await reader.productsByCategory(category.slug);
+    for (const item of [category, await reader.categoryBySlug(category.slug), ...products]) expect(mutablePaths(item)).toEqual([]);
+    const name = category.name;
+    expect(() => {
+      category.name = "otro";
+    }).toThrow(TypeError);
+    expect((await (await getCatalogReader(ctx)).rootCategories())[0]!.name).toBe(name);
   });
 });

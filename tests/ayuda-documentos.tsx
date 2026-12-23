@@ -1,5 +1,5 @@
-// Ayuda de las pruebas F1 y F2: documentos completos de cada página y vista de un comercio, armados como `app/layout.tsx`
-// y `app/[[...ruta]]/page.tsx` (el armazón real depende de Next y de la fuente de datos, que no se cargan en Vitest).
+// Ayuda de las pruebas F1 y F2: documentos completos de cada página y vista de un comercio, armados como el layout y la
+// página de `app/sitio-interno/[tenant]/[hash]/[[...ruta]]/` (el armazón real depende de Next y de la fuente de datos, que no se cargan en Vitest).
 import type { Site } from "@novusitios/esquema";
 import { demoSiteB } from "@novusitios/esquema/fixtures";
 import {
@@ -53,7 +53,7 @@ export function withCatalogImages(base: CatalogReader): CatalogReader {
 
 export const ctxFor = (site: Site, media: MediaResolver = nullMediaResolver): RenderContext => ({ site, media, env: "staging", currentPath: "" });
 
-/** Documento completo como lo arma `app/layout.tsx`: el mismo `DocumentShell` de la aplicación, con el título que Next llevaría a `<head>`. */
+/** Documento completo como el de la aplicación: `DocumentShell` dibuja el mismo armazón (`ThemeStyle` y `SiteFrame`), con el título que Next llevaría a `<head>`. */
 export function documentOf(site: Site, title: string, ctx: RenderContext, categories: Awaited<ReturnType<CatalogReader["rootCategories"]>>, children: ReactNode): string {
   const html = renderToStaticMarkup(
     <DocumentShell ctx={ctx} categories={categories}>
@@ -85,7 +85,7 @@ export async function viewsOf(site: Site, media: MediaResolver = nullMediaResolv
 
   for (const page of site.pages) {
     const data = await loadPageData(site, { kind: "page", page }, catalog);
-    // Como `app/[[...ruta]]/page.tsx`: el contenido conoce la dirección de su página; la cabecera (layout) usa "".
+    // Como la página de la ruta interna: el contenido conoce la dirección de su página; la cabecera (layout) usa "".
     views.push({ label: `página ${page.path}`, html: documentOf(site, titleOf(page.path), ctx, categories, <BlockRenderer page={page} ctx={{ ...ctx, currentPath: page.path }} data={data} />) });
   }
 

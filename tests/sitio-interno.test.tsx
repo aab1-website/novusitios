@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashSite } from "@novusitios/esquema/hash";
+import type { BlockErrorInfo } from "@novusitios/render";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
@@ -71,6 +73,17 @@ describe("direcciones inexistentes", () => {
 
   it.each([[[]], [["nosotros"]], [["product", "chal-demo"]], [["product-category", "chales"]]])("%j existe", async (ruta) => {
     await expect(page("demo-a", ruta)).resolves.toBeTruthy();
+  });
+});
+
+describe("registro de un bloque con error", () => {
+  it("escribe una sola línea JSON con el comercio y el bloque, sin el error", async () => {
+    const element = await Page({ params: params("demo-a", ["nosotros"]), searchParams: Promise.resolve({}) });
+    const { onBlockError } = (element as ReactElement<{ onBlockError: (info: BlockErrorInfo) => void }>).props;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    onBlockError({ blockId: "bloque-1", blockType: "text", error: new Error("dato reservado") });
+    expect(log.mock.calls).toEqual([[JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId: "demo-a", blockId: "bloque-1", blockType: "text" })]]);
+    log.mockRestore();
   });
 });
 

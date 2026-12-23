@@ -110,6 +110,29 @@ describe("regla de importaciones dinámicas", () => {
   }, 120_000);
 });
 
+describe("el código de producción no importa de tests/ ni de scripts/", () => {
+  it.each([
+    ["app/x.ts", "@/tests/ayuda-documentos"],
+    ["app/sitio-interno/x.ts", "../../tests/x"],
+    ["lib/x.ts", "../scripts/criterio3/huellas.mts"],
+    ["lib/tenancy/x.ts", "../../tests/x"],
+    ["paquetes/render/src/x.ts", "../../../tests/x"],
+    ["proxy.ts", "./scripts/x"],
+  ])("%s no puede importar %s", async (file, from) => {
+    expect(await violations(file, use("y", from))).toBe(1);
+    expect(await violations(file, `export const x = () => import("${from}");\n`)).toBe(1);
+  }, 120_000);
+
+  it.each([
+    ["tests/x.ts", "@/tests/ayuda-documentos"],
+    ["paquetes/render/src/x.test.ts", "../../../tests/x"],
+    ["paquetes/render/src/fixtures/x.ts", "../../../../tests/x"],
+    ["scripts/x.mts", "./criterio3/huellas.mts"],
+  ])("%s sí puede importar %s", async (file, from) => {
+    expect(await violations(file, use("y", from))).toBe(0);
+  }, 120_000);
+});
+
 describe("código de producción", () => {
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "lib", "proxy.ts"], { cwd: root, encoding: "utf8" })
     .split("\n")

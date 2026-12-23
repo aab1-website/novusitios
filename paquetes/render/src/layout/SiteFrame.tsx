@@ -17,7 +17,7 @@ export function SiteFrame({ ctx, categories, children }: SiteFrameProps): ReactN
     <>
       <SkipLink />
       <Header ctx={ctx} categories={categories} />
-      <main id="contenido" className="flex-1">
+      <main id="contenido" tabIndex={-1} className="flex-1 outline-none">
         <ErrorTextsProvider texts={ctx.site.systemPages.error}>{children}</ErrorTextsProvider>
       </main>
       <Footer ctx={ctx} />
