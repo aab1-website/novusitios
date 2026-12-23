@@ -68,3 +68,12 @@ export function sameOrigin(request: Request): boolean {
     return false;
   }
 }
+
+/**
+ * Modo estricto para lo que escribe o envía datos (contacto, pedidos): exige una señal positiva del navegador, el `Origin`
+ * del mismo host o `Sec-Fetch-Site: same-origin`. Sin ambas se rechaza.
+ */
+export function sameOriginStrict(request: Request): boolean {
+  if (request.headers.get("origin") === null) return request.headers.get("sec-fetch-site") === "same-origin";
+  return sameOrigin(request);
+}

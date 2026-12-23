@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ipCliente, permitir } from "@/lib/http/limite";
-import { BodyError, isJsonRequest, leerJson, leerTexto, sameOrigin } from "@/lib/http/solicitud";
+import { BodyError, isJsonRequest, leerJson, leerTexto, sameOrigin, sameOriginStrict } from "@/lib/http/solicitud";
 
 const request = (headers: Record<string, string>, body?: BodyInit) => new Request("http://interno.invalid/", { method: "POST", headers, body, duplex: "half" } as RequestInit);
 
@@ -19,6 +19,22 @@ describe("sameOrigin", () => {
     [{ host: "demo-a.example", "sec-fetch-site": "same-site" }, false],
   ])("%j → %s", (headers, expected) => {
     expect(sameOrigin(request(headers))).toBe(expected);
+  });
+});
+
+describe("sameOriginStrict", () => {
+  it.each([
+    [{ host: "demo-a.example", origin: "https://demo-a.example" }, true],
+    [{ host: "demo-a.example", "sec-fetch-site": "same-origin" }, true],
+    [{ host: "demo-a.example" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "none" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "same-site" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "cross-site" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-c.example" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-c.example", "sec-fetch-site": "same-origin" }, false],
+    [{ host: "demo-a.example", origin: "null" }, false],
+  ])("%j → %s", (headers, expected) => {
+    expect(sameOriginStrict(request(headers))).toBe(expected);
   });
 });
 
