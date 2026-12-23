@@ -20,6 +20,11 @@ const INTERNAL_ROUTE_PATTERN = {
   importNames: ["contextFromInternalRoute"],
   message: "contextFromInternalRoute solo se usa en app/sitio-interno.",
 };
+// El código de producción no depende del de pruebas ni de las herramientas.
+const TEST_CODE_PATTERN = {
+  regex: "^(@|[.]{1,2})/(.*/)?(tests|scripts)(/|$)",
+  message: "El código de producción no importa desde tests/ ni scripts/.",
+};
 // `no-restricted-imports` no mira `import()`: las mismas reglas se repiten como selectores sobre el argumento literal
 // (cadena o plantilla sin interpolaciones). En un selector, la barra de la expresión se escribe como `\u002F`.
 const dynamicImportSelectors = ({ regex, message }) => {
@@ -46,15 +51,21 @@ const eslintConfig = defineConfig([
   {
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
     ignores: DATA_ACCESS_EXCEPTIONS,
-    rules: restrictImports([...DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN]),
+    rules: restrictImports([...DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, TEST_CODE_PATTERN]),
   },
   {
     files: ["proxy.ts"],
-    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN]),
+    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, TEST_CODE_PATTERN]),
   },
   {
     files: ["app/sitio-interno/**/*.{ts,tsx}"],
-    rules: restrictImports(DATA_ACCESS_PATTERNS),
+    rules: restrictImports([...DATA_ACCESS_PATTERNS, TEST_CODE_PATTERN]),
+  },
+  {
+    // Exento de las reglas de acceso a datos, no de esta.
+    files: ["lib/tenancy/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: restrictImports([TEST_CODE_PATTERN]),
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
