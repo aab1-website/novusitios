@@ -8,6 +8,10 @@ const lead = { subject: "Consulta", name: "Persona Ficticia", email: "persona@ex
 describe("createSimulatedCommerce", () => {
   it("lanza en producción", () => {
     expect(() => createSimulatedCommerce({ ...base, env: "production" })).toThrow("El comercio simulado no se usa en producción");
+    for (const env of ["PRODUCTION", "prod", "", " staging", "otro"]) {
+      expect(() => createSimulatedCommerce({ ...base, env })).toThrow("El comercio simulado no se usa en producción");
+    }
+    expect(() => createSimulatedCommerce({ ...base, env: "local" })).not.toThrow();
   });
 
   it("lanza CommerceAuthError con una clave ajena", () => {
