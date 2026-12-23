@@ -121,6 +121,8 @@ describe("pago de prueba", () => {
       ["email", true, true],
       ["phone", true, true],
     ]);
+    // Todo campo obligatorio lo dice en su etiqueta.
+    for (const label of container.querySelectorAll("form label")) expect(label.textContent).toContain("(requerido)");
     await fillForm();
     await submit();
     const [[, init]] = posts(spy) as [[string, RequestInit]];

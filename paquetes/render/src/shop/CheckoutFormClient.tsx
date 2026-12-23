@@ -76,7 +76,7 @@ export function CheckoutFormClient({ orderPrefix }: { orderPrefix: string }): Re
         <input className="campo" name="email" type="email" autoComplete="email" required maxLength={160} />
       </label>
       <label className="block">
-        <span className="etiqueta">{PLATFORM_TEXTS.formPhone}</span>
+        <span className="etiqueta">{PLATFORM_TEXTS.orderPhone}</span>
         <input className="campo" name="phone" type="tel" autoComplete="tel" required minLength={6} maxLength={30} />
       </label>
       <div className="text-center">

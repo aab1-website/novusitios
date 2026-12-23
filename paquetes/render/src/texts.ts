@@ -67,6 +67,8 @@ export const PLATFORM_TEXTS = Object.freeze({
   orderSimulatePay: "Simular pago aprobado",
   fakeQrLabel: "Código QR de prueba: no sirve para pagar",
   orderTotal: "Total",
+  // En el pedido el teléfono es obligatorio; en el formulario de contacto (`formPhone`) no.
+  orderPhone: "Teléfono (requerido)",
   // Cantidad acumulada del producto en el carrito, tras agregar.
   cartLineQuantity: "En el carrito:",
 });
