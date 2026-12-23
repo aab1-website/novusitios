@@ -57,9 +57,12 @@ async function readCatalogFile(path: string | undefined): Promise<unknown> {
   return readJson(path, "NOVUSITIOS_CATALOG_FILE");
 }
 
-/** Comercios de prueba. El archivo de sitio solo se admite en local; en los demás ambientes se ignora. */
+/**
+ * Comercios de prueba. El archivo de sitio solo se admite en local; en los demás ambientes se ignora. Falla cerrado si el
+ * argumento o el ambiente del proceso son producción.
+ */
 export async function testRecords(env: RenderEnv): Promise<TenantRecord[]> {
-  if (env === "production") throw new Error("Los datos de prueba no se sirven en producción");
+  if (env === "production" || process.env.APP_ENV === "production") throw new Error("Los datos de prueba no se sirven en producción");
   const records = [
     record("demo-a", demoSiteA, demoCommerceA, "valor-ficticio-a"),
     record("demo-b", demoSiteB, demoCommerceB, "valor-ficticio-b"),

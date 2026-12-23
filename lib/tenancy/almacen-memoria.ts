@@ -4,6 +4,7 @@ import { validateCatalog } from "@novusitios/comercio";
 import type { RenderEnv } from "@novusitios/render";
 import type { CommerceData, MediaEntry, StoredSite, TenantStore } from "./almacen";
 import { belongsTo } from "./filtro";
+import { SECRET_NAMES, secretName } from "./secretos";
 
 /**
  * Comercio propio de la plataforma para comparar en local. Su identificador está reservado en el esquema (ningún comercio
@@ -39,17 +40,22 @@ function toEntry(record: TenantRecord, env: RenderEnv): Entry {
   const tenantId = reference ? REFERENCE_TENANT_ID : config.config.tenantId;
   const site = parseSite(record.site);
   if (!site.ok) throw new Error(`El sitio del comercio ${tenantId} no cumple el esquema: ${describeIssues(site.issues)}`);
+  const { catalog, discarded } = validateCatalog(record.commerce.catalog);
+  if (discarded.length > 0) {
+    // Solo la cantidad: los registros pueden traer datos del comercio.
+    console.warn(JSON.stringify({ severity: "WARNING", message: "Registros de catálogo descartados", tenantId, count: discarded.length }));
+  }
   return {
     config: { ...config.config, tenantId },
     site: { site: site.site, hash: hashSite(site.site) },
-    commerce: { catalog: validateCatalog(record.commerce.catalog).catalog, expectedApiKey: record.commerce.expectedApiKey },
+    commerce: { catalog, expectedApiKey: record.commerce.expectedApiKey },
     media: new Map(record.media),
   };
 }
 
 /**
- * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio. Sin ambiente explícito se
- * asume producción, el caso más estricto.
+ * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio, o si un registro declara un
+ * secreto que no es suyo. Sin ambiente explícito se asume producción, el caso más estricto.
  */
 export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "production"): TenantStore {
   const entries = records.map((record) => toEntry(record, env));
@@ -63,7 +69,16 @@ export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "pro
       domains.add(domain);
     }
   }
-  const secrets = new Map(records.flatMap((record) => Object.entries(record.secrets)));
+  const secrets = new Map<string, string>();
+  records.forEach((record, index) => {
+    const { tenantId } = entries[index]!.config;
+    const admitted = new Set(SECRET_NAMES.map((name) => secretName(tenantId, name)));
+    for (const [fullName, value] of Object.entries(record.secrets)) {
+      if (!admitted.has(fullName)) throw new Error(`El comercio ${tenantId} declara un secreto que no le corresponde`);
+      if (secrets.has(fullName)) throw new Error("Nombre de secreto repetido entre comercios");
+      secrets.set(fullName, value);
+    }
+  });
   const find = (id: string) => entries.find((entry) => belongsTo(entry, id)) ?? null;
   return Object.freeze({
     byId: (id: string) => find(id)?.config ?? null,

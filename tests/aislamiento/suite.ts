@@ -11,7 +11,12 @@ export type Repo = typeof repository & {
   currentSiteHash: typeof currentSiteHash;
   internalPath: typeof internalPath;
 };
-export type Leak = { area: string; tenant: string; detail: string };
+/** «error»: la lectura falló y no entregó datos; «fuga»: entregó un dato distinto del propio. */
+export type Leak = { kind: "fuga" | "error"; area: string; tenant: string; detail: string };
+
+class Failure {
+  constructor(readonly message: string) {}
+}
 
 /** Misma referencia en los tres comercios, con otro texto en cada uno. */
 export const SHARED_MEDIA = fakeMediaRef(9001);
@@ -46,7 +51,7 @@ async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string
     try {
       return await get();
     } catch (error) {
-      return `error: ${(error as Error).message}`;
+      return new Failure((error as Error).message);
     }
   };
   const expected = EXPECTED[ctx.tenantId]!;
@@ -75,8 +80,8 @@ async function checkInternalRoute(repo: Repo, ctx: TenantContext, seen: Map<stri
   const other = seen.get(route);
   seen.set(route, ctx.tenantId);
   const leaks: Leak[] = [];
-  if (other !== undefined) leaks.push({ area: "ruta interna: colisión", tenant: ctx.tenantId, detail: `misma ruta que ${other}` });
-  if (back?.tenantId !== ctx.tenantId) leaks.push({ area: "ruta interna: comercio", tenant: ctx.tenantId, detail: String(back?.tenantId) });
+  if (other !== undefined) leaks.push({ kind: "fuga", area: "ruta interna: colisión", tenant: ctx.tenantId, detail: `misma ruta que ${other}` });
+  if (back?.tenantId !== ctx.tenantId) leaks.push({ kind: "fuga", area: "ruta interna: comercio", tenant: ctx.tenantId, detail: String(back?.tenantId) });
   return leaks;
 }
 
@@ -84,14 +89,22 @@ export async function checkIsolation(repo: Repo): Promise<Leak[]> {
   const leaks: Leak[] = [];
   const routes = new Map<string, string>();
   for (const [tenant, expected] of Object.entries(EXPECTED)) {
-    const ctx = await repo.resolveTenantByHost(`${tenant}.example`, "staging");
-    if (ctx === null || ctx.tenantId !== tenant) {
-      leaks.push({ area: "resolución", tenant, detail: String(ctx?.tenantId) });
+    let ctx: TenantContext | null;
+    try {
+      ctx = await repo.resolveTenantByHost(`${tenant}.example`, "staging");
+    } catch (error) {
+      leaks.push({ kind: "error", area: "resolución", tenant, detail: (error as Error).message });
       continue;
     }
-    // `contextFromInternalRoute` toma el ambiente del proceso: el mismo que el de la resolución.
-    process.env.APP_ENV = "staging";
-    leaks.push(...(await checkInternalRoute(repo, ctx, routes)));
+    if (ctx === null || ctx.tenantId !== tenant) {
+      leaks.push({ kind: "fuga", area: "resolución", tenant, detail: String(ctx?.tenantId) });
+      continue;
+    }
+    try {
+      leaks.push(...(await checkInternalRoute(repo, ctx, routes)));
+    } catch (error) {
+      leaks.push({ kind: "error", area: "ruta interna", tenant, detail: (error as Error).message });
+    }
     const actual = await readTenant(repo, ctx);
     const wanted: Record<string, unknown> = {
       "contenido: marca": expected.brand,
@@ -106,7 +119,9 @@ export async function checkIsolation(repo: Repo): Promise<Leak[]> {
       "configuración: contraste": [],
     };
     for (const [area, value] of Object.entries(wanted)) {
-      if (JSON.stringify(actual[area]) !== JSON.stringify(value)) leaks.push({ area, tenant, detail: JSON.stringify(actual[area]) });
+      const got = actual[area];
+      if (got instanceof Failure) leaks.push({ kind: "error", area, tenant, detail: got.message });
+      else if (JSON.stringify(got) !== JSON.stringify(value)) leaks.push({ kind: "fuga", area, tenant, detail: JSON.stringify(got) });
     }
   }
   return leaks;
