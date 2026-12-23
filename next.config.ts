@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   cacheComponents: true,
+  // Sin escritura en disco de la caché de rutas: cada dirección inexistente crearía una entrada en `.next/server/route-cache`,
+  // sin límite. Queda la caché en memoria, que sí tiene tope.
+  experimental: { isrFlushToDisk: false },
   // Plazo de las páginas de un comercio (el medido en el bloque 1); la cabecera para la CDN la pone Next, nunca a mano.
   cacheLife: { sitio: { stale: 30, revalidate: 30, expire: 300 } },
   // Tailwind 4 se procesa con su cargador de Turbopack (guía de Next 16: getting-started/css).
