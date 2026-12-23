@@ -40,13 +40,27 @@ function prune(windows: Map<string, Window>, now: number): void {
 }
 
 /**
- * IP del cliente. Detrás de Cloud Run el único valor fiable de `X-Forwarded-For` es **el último**: lo agrega Cloud Run con
- * la IP que se conectó. Todos los anteriores los envía el propio visitante, y usarlos permitiría evadir el límite cambiando
- * la cabecera en cada solicitud. Si se antepone un balanceador, este agrega además su IP y hay que ajustar la posición.
- * En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
+ * Saltos de confianza de `X-Forwarded-For` (`NOVUSITIOS_TRUSTED_PROXY_HOPS`, leída en cada llamada; por omisión 1). Un valor
+ * inválido es un error de configuración y se lanza: no se adivina qué posición es fiable.
+ */
+function trustedHops(): number {
+  const raw = process.env.NOVUSITIOS_TRUSTED_PROXY_HOPS;
+  if (raw === undefined) return 1;
+  if (!/^[1-9]\d?$/.test(raw)) throw new Error("NOVUSITIOS_TRUSTED_PROXY_HOPS debe ser un entero entre 1 y 99");
+  return Number(raw);
+}
+
+/**
+ * IP del cliente: el valor de `X-Forwarded-For` situado a tantos saltos del final como indique la configuración. Con 1
+ * (Cloud Run directo) es **el último**, que agrega Cloud Run con la IP que se conectó; con un balanceador delante son 2 y
+ * el cliente es el penúltimo. Todo lo anterior lo envía el propio visitante y usarlo permitiría evadir el límite.
+ *
+ * Al anteponer un balanceador hay que restringir además el ingreso del servicio de Cloud Run (solo balanceador): con el
+ * ingreso abierto, quien llame directo a Cloud Run elige el penúltimo valor. Si hay menos valores que saltos se devuelve
+ * «desconocida». En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
  */
 export function ipCliente(request: Request): string {
-  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim().split("%")[0];
+  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-trustedHops())?.trim().split("%")[0];
   if (!ip) return "desconocida";
   return isIPv6(ip) ? ipv6Network(ip) : ip;
 }

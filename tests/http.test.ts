@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ipCliente, permitir } from "@/lib/http/limite";
 import { BodyError, isJsonRequest, leerJson, leerTexto, sameOrigin } from "@/lib/http/solicitud";
 
@@ -101,5 +101,31 @@ describe("límite de solicitudes", () => {
   it("solo cuenta el último valor de X-Forwarded-For: lo que anteponga el visitante no cambia la IP", () => {
     const seen = ["1.1.1.1", "2.2.2.2, 3.3.3.3"].map((forged) => ipCliente(request({ "x-forwarded-for": `${forged}, 203.0.113.7` })));
     expect(seen).toEqual(["203.0.113.7", "203.0.113.7"]);
+  });
+
+  describe("saltos de confianza", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const forwarded = request({ "x-forwarded-for": "1.1.1.1, 198.51.100.9, 203.0.113.7" });
+
+    it.each([
+      ["1", "203.0.113.7"],
+      ["2", "198.51.100.9"],
+    ])("con %s toma %s", (hops, expected) => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", hops);
+      expect(ipCliente(forwarded)).toBe(expected);
+    });
+
+    it("con menos valores que saltos no toma uno del visitante", () => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "2");
+      expect(ipCliente(request({ "x-forwarded-for": "203.0.113.7" }))).toBe("desconocida");
+    });
+
+    it.each(["", "0", "-1", "1.5", "dos", " 2", "100"])("el valor inválido %j falla cerrado", (hops) => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", hops);
+      expect(() => ipCliente(forwarded)).toThrow("NOVUSITIOS_TRUSTED_PROXY_HOPS");
+    });
   });
 });
