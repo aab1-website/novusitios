@@ -48,8 +48,9 @@ function toCatalogProduct({ priceCents, ...product }: CommerceProduct): CatalogP
 }
 
 export async function getCatalogReader(ctx: TenantContext): Promise<CatalogReader> {
-  const { categories, products } = await (await getCommerce(ctx)).catalog();
-  const listed = products.map(toCatalogProduct);
+  // Las categorías y los productos se entregan por referencia: se congelan, como el sitio.
+  const { categories, products } = deepFreeze(await (await getCommerce(ctx)).catalog());
+  const listed = deepFreeze(products.map(toCatalogProduct));
   return Object.freeze({
     rootCategories: async () => categories.filter((c) => c.parentSlug === null),
     categoryBySlug: async (slug: string) => categories.find((c) => c.slug === slug) ?? null,
