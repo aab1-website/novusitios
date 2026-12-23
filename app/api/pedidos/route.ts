@@ -1,6 +1,6 @@
 import { IdempotencyKeySchema, PlaceOrderRequestSchema, simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
-import { permitirPedido } from "@/lib/http/pedido-guardas";
+import { limitarPedido } from "@/lib/http/pedido-guardas";
 import { logInfo } from "@/lib/http/registro";
 import { isJsonRequest, leerJson, leerTexto, sameOriginStrict } from "@/lib/http/solicitud";
 import { getCheckout } from "@/lib/tenancy/repositorio";
@@ -17,7 +17,8 @@ export async function POST(request: Request): Promise<Response> {
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return fail("No encontrado", 404);
   if (!sameOriginStrict(request)) return fail("Origen no permitido", 403);
-  if (!permitirPedido("pedido-crear", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS)) return fail("Demasiadas solicitudes", 429);
+  const limited = limitarPedido("pedido-crear", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
+  if (limited !== null) return limited;
   if (!isJsonRequest(request)) return fail("El contenido debe ser application/json", 415);
   const key = IdempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
   if (!key.success) return fail("Falta la clave de idempotencia", 400);

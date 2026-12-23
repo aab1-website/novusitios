@@ -63,6 +63,7 @@ const REF = "ped-000000000000";
 const TOKEN = "a".repeat(43);
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.stubEnv("APP_ENV", "staging");
   forced.productionTenant = false;
   stateSpy.mockClear();
@@ -155,6 +156,19 @@ describe("API de pedidos de prueba", () => {
     expect((await read(REF, TOKEN, { ip: "192.0.2.61" })).status).toBe(429);
     for (let i = 0; i < 10; i++) expect((await simulate(REF, TOKEN, { ip: "192.0.2.62" })).status).toBe(404);
     expect((await simulate(REF, TOKEN, { ip: "192.0.2.62" })).status).toBe(429);
+  });
+
+  it("con la configuración de saltos inválida, las tres rutas dan 500 sin detalle y sin almacenarse", async () => {
+    vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "cero");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const response of [await create(), await read(REF, TOKEN), await simulate(REF, TOKEN)]) {
+      expect(response.status).toBe(500);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ error: "Error interno" });
+    }
+    expect(JSON.stringify(error.mock.calls)).not.toContain("NOVUSITIOS");
+    expect(stateSpy).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   it("un cuerpo de 9 KiB da 413", async () => {
