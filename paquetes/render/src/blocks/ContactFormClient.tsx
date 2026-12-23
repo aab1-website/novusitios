@@ -57,7 +57,7 @@ export function ContactFormClient({ blockId, enabled, submitLabel }: { blockId: 
       </label>
       <label className="block">
         <span className="etiqueta">{PLATFORM_TEXTS.formPhone}</span>
-        <input name="phone" type="tel" maxLength={30} autoComplete="tel" className="campo" />
+        <input name="phone" type="tel" maxLength={20} pattern="(?=(?:[^0-9]*[0-9]){6})[0-9 \+\(\)\-]{6,20}" autoComplete="tel" className="campo" />
       </label>
       <label className="block">
         <span className="etiqueta">{PLATFORM_TEXTS.formMessage}</span>

@@ -22,8 +22,26 @@ describe("ContactInputSchema", () => {
     ["message", "a".repeat(CONTACT_LIMITS.message.max + 1)],
     ["blockId", "../otro"],
     ["website", "https://spam.invalid"],
+    ["name", "Ana\r\nBcc: v@x.example"],
+    ["name", "Ana\u0000Prueba"],
+    ["name", "Ana\u202EPrueba"],
+    ["name", "Ana\u2066Prueba"],
+    ["phone", "123\r\nX: y"],
+    ["phone", "70000000\u0000"],
+    ["phone", "7000\u202E0000"],
+    ["phone", "abc no telefono"],
+    ["phone", "12345"],
+    ["phone", "(+-) 12 3"],
+    ["message", "Mensaje ficticio\u0000 de prueba."],
+    ["message", "Mensaje ficticio\r de prueba."],
+    ["message", "Mensaje ficticio\u001b[31m de prueba."],
   ])("rechaza %s = %s", (field, value) => {
     expect(ok({ [field]: value })).toBe(false);
+  });
+
+  it("admite en el mensaje saltos de línea y tabulaciones", () => {
+    expect(ContactInputSchema.parse({ ...valid, message: "Primera línea\r\n\tSegunda línea" }).message).toBe("Primera línea\n\tSegunda línea");
+    expect(ok({ phone: "+591 (7) 000-0000" })).toBe(true);
   });
 
   it.each(["subject", "tenantId"])("rechaza el campo ajeno %s", (field) => {

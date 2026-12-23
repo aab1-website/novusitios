@@ -77,6 +77,14 @@ describe("ContactFormClient", () => {
     expect(status()).toBe(PLATFORM_TEXTS.formError);
   });
 
+  it("el patrón del teléfono coincide con el del servidor", () => {
+    mount(true);
+    // El navegador compila `pattern` con la marca `v` y lo ancla a los extremos.
+    const pattern = new RegExp(`^(?:${field("phone").getAttribute("pattern")})$`, "v");
+    for (const phone of ["+591 70000000", "(2) 244-0000"]) expect(pattern.test(phone)).toBe(true);
+    for (const phone of ["12345", "abc no telefono", "(+-) 12 3", "1".repeat(21)]) expect(pattern.test(phone)).toBe(false);
+  });
+
   it("deshabilitado no envía", async () => {
     mount(false);
     await submit();

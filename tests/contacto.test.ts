@@ -156,6 +156,11 @@ describe("POST /api/contacto/", () => {
     ["un arreglo", []],
     ["sin correo", { ...VALID, email: undefined }],
     ["mensaje corto", { ...VALID, message: "corto" }],
+    ["un nombre con salto de línea", { ...VALID, name: "Ana\r\nBcc: v@x.example" }],
+    ["un nombre con nulo", { ...VALID, name: "Ana\u0000Prueba" }],
+    ["un nombre con control de dirección", { ...VALID, name: "Ana\u202EPrueba" }],
+    ["un teléfono con salto de línea", { ...VALID, phone: "123\r\nX: y" }],
+    ["un teléfono con letras", { ...VALID, phone: "abc no telefono" }],
   ])("%s da 422", async (_name, body) => {
     const response = await post(body);
     expect(response.status).toBe(422);
