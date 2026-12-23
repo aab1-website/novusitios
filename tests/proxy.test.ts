@@ -83,6 +83,35 @@ describe("reescritura a la ruta interna", () => {
   });
 });
 
+describe("cuerpo de las peticiones a /api/", () => {
+  const send = (method: string, length: string | null, path = "/api/carrito/cotizar/") => {
+    vi.stubEnv("APP_ENV", "staging");
+    const headers: Record<string, string> = { host: "demo-a.example", ...(length === null ? {} : { "content-length": length }) };
+    return proxy(new NextRequest(new URL(path, "http://interno.invalid"), { method, headers, nextConfig: { trailingSlash: true } }));
+  };
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])("%s sin longitud declarada: 411; mayor que el tope: 413; en el tope pasa", async (method) => {
+    for (const [length, status] of [[null, 411], ["8193", 413], ["20480", 413], ["8192", 200], ["0", 200]] as const) {
+      const response = await send(method, length);
+      expect(response.status, `${length}`).toBe(status);
+      if (status !== 200) {
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.text()).toBe("");
+      }
+    }
+  });
+
+  it.each(["", "-1", "1.5", "0x10", "1e3", "diez", "45, 45"])("la longitud %j no es un entero decimal: 411", async (length) => {
+    expect((await send("POST", length)).status).toBe(411);
+  });
+
+  it("no afecta a los métodos sin cuerpo ni a lo que no es /api/", async () => {
+    expect((await send("GET", null)).status).toBe(200);
+    expect((await send("HEAD", null)).status).toBe(200);
+    expect((await send("POST", null, "/nosotros/")).status).toBe(200);
+  });
+});
+
 describe("la ruta interna no se sirve desde fuera", () => {
   const internal = `/sitio-interno/demo-a/${HASH_A}`;
 
