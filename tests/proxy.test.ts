@@ -166,7 +166,7 @@ describe("direcciones inexistentes", () => {
     "/product/chal-demo/otra/",
     "/pago/pedido/abc/",
     "/Nosotros/",
-    "/%6Eosotros/",
+    "/%4Eosotros/",
     "/favicon.ico",
     "/_no-encontrada/",
   ])("%s va a la ruta fija del comercio, con estado 404", async (path) => {
@@ -177,6 +177,18 @@ describe("direcciones inexistentes", () => {
 
   it.each(["/", "/nosotros/", "/tienda/", "/carrito/", "/pago/", "/buscar/", "/product/chal-demo/", "/product-category/chales/"])("%s existe y conserva su ruta", async (path) => {
     const response = await run(path);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(response.status).toBe(200);
+  });
+
+  it.each([
+    ["/%6Eosotros/", "/nosotros/"],
+    ["/%256Eosotros/", "/nosotros/"],
+    ["/product/chal%2Ddemo/", "/product/chal-demo/"],
+    ["/product%2Fchal-demo/", "/product/chal-demo/"],
+  ])("%s existe y va al mismo destino que %s, es decir, a la misma entrada de caché", async (encoded, path) => {
+    const response = await run(encoded);
+    expect(rewrittenPath(response)).toBe(rewrittenPath(await run(path)));
     expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
     expect(response.status).toBe(200);
   });

@@ -76,9 +76,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const hash = await currentSiteHash(tenant);
   let destination: URL;
   let status: number | undefined;
-  if (await routeExists(tenant, pathname)) {
+  // Con la ruta decodificada, una dirección con caracteres codificados responde como la normal y comparte su entrada de caché.
+  if (await routeExists(tenant, decoded)) {
     destination = request.nextUrl.clone();
-    destination.pathname = internalPath(tenant.tenantId, hash, pathname);
+    destination.pathname = internalPath(tenant.tenantId, hash, decoded);
   } else {
     // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
     // del comercio y sin almacenarse; el estado 404 se fija aquí. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la
