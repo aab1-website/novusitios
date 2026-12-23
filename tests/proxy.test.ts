@@ -125,6 +125,15 @@ describe("la ruta interna no se sirve desde fuera", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("con la marca del proceso, el `Host` de A no abre la ruta interna de B", async () => {
+    const mark = forwardedMark(await run("/"))!;
+    for (const path of [`/sitio-interno/demo-b/${HASH_B}/`, `/sitio-interno/demo-c/${HASH_A}/`, `/sitio-interno/demo-a/${HASH_B}/`]) {
+      const response = await run(path, "demo-a.example", { [MARK_HEADER]: mark });
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get("x-middleware-next"), path).toBeNull();
+    }
+  });
+
   it.each(["/%", "/%E0%A4%A/", "/%2525252573itio-interno/"])("%s, que no se puede decodificar del todo, da 404", async (path) => {
     expect((await run(path)).status).toBe(404);
   });

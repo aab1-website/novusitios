@@ -60,11 +60,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const decoded = fullyDecoded(pathname);
   if (decoded === null) return notFound();
-  if (pointsToInternalRoute(decoded)) return request.headers.get(MARK_HEADER) === MARK ? NextResponse.next() : notFound();
+  const secondPass = pointsToInternalRoute(decoded);
+  if (secondPass && request.headers.get(MARK_HEADER) !== MARK) return notFound();
 
   // Solo `Host`: nunca la cabecera reenviada.
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return notFound();
+  // La segunda pasada solo entra a la ruta interna del comercio de ese `Host`.
+  if (secondPass) return pathname.startsWith(internalPath(tenant.tenantId, await currentSiteHash(tenant), "/")) ? NextResponse.next() : notFound();
 
   const headers = new Headers(request.headers);
   headers.delete(MARK_HEADER);
