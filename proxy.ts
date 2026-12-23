@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SEARCH_HEADER, encodeSearchHeader, isCanonicalQuery } from "@/lib/http/direccion";
@@ -18,6 +19,15 @@ const MARK_HEADER = "x-novusitios-interno";
 const HOST_HEADER = "x-novusitios-dominio";
 const processScope = globalThis as { __novusitiosMarca?: string };
 const MARK = (processScope.__novusitiosMarca ??= crypto.randomUUID());
+
+const MARK_BYTES = Buffer.from(MARK);
+
+/** Compara la marca entrante en tiempo constante; el largo (en bytes) no es secreto. El `proxy` corre en Node. */
+function isProcessMark(value: string | null): boolean {
+  if (value === null) return false;
+  const bytes = Buffer.from(value);
+  return bytes.length === MARK_BYTES.length && timingSafeEqual(bytes, MARK_BYTES);
+}
 
 const INTERNAL_SEGMENT = "sitio-interno";
 const MAX_DECODING_ROUNDS = 4;
@@ -87,7 +97,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const decoded = fullyDecoded(pathname);
   if (decoded === null) return notFound();
-  const inner = request.headers.get(MARK_HEADER) === MARK;
+  const inner = isProcessMark(request.headers.get(MARK_HEADER));
   const secondPass = pointsToInternalRoute(decoded);
   if (secondPass && !inner) return notFound();
 
