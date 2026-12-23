@@ -11,7 +11,7 @@ const eslint = new ESLint({ cwd: root });
 
 async function violations(filePath: string, code: string): Promise<number> {
   const [result] = await eslint.lintText(code, { filePath: path.join(root, filePath) });
-  return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports").length;
+  return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax").length;
 }
 
 const use = (name: string, from: string): string => `import { ${name} } from "${from}";\nexport const x = ${name};\n`;
@@ -52,6 +52,33 @@ describe("regla de importaciones", () => {
     ["app/x.ts", "y", "@novusitios/comercio"],
   ])("%s sí puede importar %s de %s", async (file, name, from) => {
     expect(await violations(file, use(name, from))).toBe(0);
+  }, 120_000);
+});
+
+describe("regla de importaciones dinámicas", () => {
+  const load = (from: string): string => `export const x = () => import(${from});\n`;
+
+  it.each([
+    ["app/x.ts", '"@/lib/tenancy/almacen-memoria"'],
+    ["app/x.ts", "`@/lib/tenancy/datos-prueba`"],
+    ["lib/x.ts", '"./tenancy/almacen"'],
+    ["proxy.ts", '"@/lib/tenancy/secretos"'],
+    ["app/sitio-interno/x.ts", '"@/lib/tenancy/filtro"'],
+    ["app/x.ts", '"@novusitios/esquema/fixtures"'],
+    ["paquetes/render/src/x.ts", '"./fixtures/index.ts"'],
+    ["app/x.ts", '"@novusitios/comercio/simulado"'],
+    // Con `import()` se obtiene el módulo entero, incluido contextFromInternalRoute.
+    ["app/x.ts", '"@/lib/tenancy/resolucion"'],
+  ])("%s no puede cargar %s", async (file, from) => {
+    expect(await violations(file, load(from))).toBe(1);
+  }, 120_000);
+
+  it.each([
+    ["app/x.ts", '"@/lib/tenancy/repositorio"'],
+    ["app/sitio-interno/x.ts", '"@/lib/tenancy/resolucion"'],
+    ["lib/tenancy/x.ts", '"@novusitios/esquema/fixtures"'],
+  ])("%s sí puede cargar %s", async (file, from) => {
+    expect(await violations(file, load(from))).toBe(0);
   }, 120_000);
 });
 

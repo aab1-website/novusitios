@@ -13,7 +13,19 @@ const INTERNAL_ROUTE_PATTERN = {
   importNames: ["contextFromInternalRoute"],
   message: "contextFromInternalRoute solo se usa en app/sitio-interno.",
 };
-const restrictImports = (patterns) => ({ "no-restricted-imports": ["error", { patterns }] });
+// `no-restricted-imports` no mira `import()`: las mismas reglas se repiten como selectores sobre el argumento literal
+// (cadena o plantilla sin interpolaciones). En un selector, la barra de la expresión se escribe como `\u002F`.
+const dynamicImportSelectors = ({ regex, message }) => {
+  const source = regex.replaceAll("/", "\\u002F");
+  return [
+    { selector: `ImportExpression > Literal[value=/${source}/]`, message },
+    { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.cooked=/${source}/]`, message },
+  ];
+};
+const restrictImports = (patterns) => ({
+  "no-restricted-imports": ["error", { patterns }],
+  "no-restricted-syntax": ["error", ...patterns.flatMap(dynamicImportSelectors)],
+});
 
 const eslintConfig = defineConfig([
   ...nextVitals,
