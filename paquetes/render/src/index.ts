@@ -5,6 +5,7 @@ export * from "./media.tsx";
 export * from "./links.ts";
 export * from "./resolve.ts";
 export * from "./catalog.ts";
+export { formatBobCents } from "./currency.ts";
 export * from "./texts.ts";
 export { SiteLink, type SiteLinkProps } from "./SiteLink.tsx";
 export { Header, type HeaderProps } from "./layout/Header.tsx";
