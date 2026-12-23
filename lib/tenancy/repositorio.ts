@@ -2,7 +2,7 @@ import "server-only";
 import { createSimulatedCommerce, type SimulatedCommerce } from "@novusitios/comercio/simulado";
 import type { CommerceProduct } from "@novusitios/comercio";
 import type { Site, TenantConfig } from "@novusitios/esquema";
-import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver } from "@novusitios/render";
+import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver, type RenderContext } from "@novusitios/render";
 import { getStore } from "./almacen";
 import type { TenantContext } from "./contexto";
 import { SECRET_NAMES, secretName, type SecretName } from "./secretos";
@@ -59,8 +59,18 @@ export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolve
   return Object.freeze({
     resolve: (ref) => {
       const entry = media.get(ref);
-      // PLAN: el bloque 5 define la dirección real de los archivos; hoy el registro de datos está vacío.
+      // PLAN: `/medios/<ref>` es provisional hasta el bloque 5, que define la dirección real de los archivos; hoy el
+      // registro de datos está vacío y ninguna referencia llega a esta línea.
       return entry === undefined ? null : { src: `/medios/${ref}`, ...entry };
     },
   } satisfies MediaResolver);
+}
+
+/**
+ * Capacidades del comercio que se entregan al render. Sus consumidores llegan con el carrito (PR G) y el formulario de
+ * contacto (PR H); hasta entonces las páginas no la pasan y todo sigue deshabilitado.
+ */
+export async function getRenderFeatures(ctx: TenantContext): Promise<NonNullable<RenderContext["features"]>> {
+  const { commerce } = await getTenantConfig(ctx);
+  return { contactForm: commerce.leads, shopActions: true };
 }

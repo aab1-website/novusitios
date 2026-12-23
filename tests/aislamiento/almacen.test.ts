@@ -91,6 +91,17 @@ describe("repositorio", () => {
     expect(await catalog.search("zzz")).toEqual([]);
   });
 
+  it("las capacidades salen de la configuración del comercio", async () => {
+    const { repo, ctx } = await open("demo-a");
+    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: true, shopActions: true });
+    const { getStore } = await import("@/lib/tenancy/almacen");
+    const store = await getStore("staging");
+    const config = store.byId("demo-a")!;
+    const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, byId: () => ({ ...config, commerce: { ...config.commerce, leads: false } }) });
+    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: false, shopActions: true });
+    spy.mockRestore();
+  });
+
   it("el comercio cotiza con el catálogo del propio comercio", async () => {
     const { repo, ctx } = await open("demo-c");
     const quote = await (await repo.getCommerce(ctx)).quote([{ slug: "chal-demo", quantity: 2 }]);
