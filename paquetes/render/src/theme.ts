@@ -45,7 +45,7 @@ function lookup<K extends string>(table: Readonly<Record<K, string>>, key: unkno
   return table[key as K];
 }
 
-/** Las 14 variables `--t-*` que el armazón fija en `<html style>`. */
+/** Las 14 variables `--t-*` que `ThemeStyle` escribe en la hoja `:root`. */
 export function themeCssVars(theme: Theme): Record<`--t-${string}`, string> {
   const c = theme.colors;
   return {

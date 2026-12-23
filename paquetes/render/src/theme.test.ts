@@ -1,5 +1,5 @@
 import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BODY_WEIGHT, DENSITY, FONT_STACKS, RADIUS, themeCssText, themeCssVars } from "./theme.ts";
 
 const COLOR_VARS = [
@@ -86,5 +86,17 @@ describe("themeCssText", () => {
   it("un tema hostil lanza antes de producir texto", () => {
     const hostile = { ...demoSiteA.theme, colors: { ...demoSiteA.theme.colors, primary: "#000000;}</style><script>" } };
     expect(() => themeCssText(hostile)).toThrow(RangeError);
+  });
+});
+
+describe("themeCssText: guarda propia de la hoja", () => {
+  // `themeCssVars` ya filtra los valores; aquí se simulan las variables para probar la segunda barrera por sí sola.
+  it.each([";", "{", "}", "<", ">"])("rechaza un valor con %s", (character) => {
+    const spy = vi.spyOn(Object, "entries").mockReturnValueOnce([["--t-text", `#000000${character}`]]);
+    try {
+      expect(() => themeCssText(demoSiteA.theme)).toThrow("Valor de tema no admitido en la hoja de estilo");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -3,7 +3,7 @@
 
 /*
  * Los colores, la tipografía y el radio no se escriben aquí: salen de `site.theme` y el
- * armazón los fija como variables `--t-*` en <html style>. Ver paquetes/render/src/theme.ts.
+ * armazón los fija como variables `--t-*` en una hoja `:root`. Ver paquetes/render/src/theme.ts.
  */
 @theme inline {
   /* Anula la paleta por defecto de Tailwind: todo color sale del tema del comercio. */
