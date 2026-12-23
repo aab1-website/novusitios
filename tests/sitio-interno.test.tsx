@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashSite } from "@novusitios/esquema/hash";
+import type { BlockErrorInfo } from "@novusitios/render";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
-import { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
+import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
 
 // Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
 const cacheTag = vi.fn();
@@ -54,6 +56,17 @@ describe("armazón de la ruta interna", () => {
     const sampleParams = Promise.resolve(sample!);
     expect(renderToStaticMarkup(await TenantLayout({ children: <p>x</p>, params: sampleParams }))).toBe("<p>x</p>");
     await expect(generateMetadata({ params: sampleParams, searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+  });
+});
+
+describe("registro de un bloque con error", () => {
+  it("escribe una sola línea JSON con el comercio y el bloque, sin el error", async () => {
+    const element = await Page({ params: params("demo-a", ["nosotros"]), searchParams: Promise.resolve({}) });
+    const { onBlockError } = (element as ReactElement<{ onBlockError: (info: BlockErrorInfo) => void }>).props;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    onBlockError({ blockId: "bloque-1", blockType: "text", error: new Error("dato reservado") });
+    expect(log.mock.calls).toEqual([[JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId: "demo-a", blockId: "bloque-1", blockType: "text" })]]);
+    log.mockRestore();
   });
 });
 

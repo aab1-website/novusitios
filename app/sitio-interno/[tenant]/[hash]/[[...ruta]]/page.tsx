@@ -1,5 +1,5 @@
 import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
-import type { RenderContext } from "@novusitios/render";
+import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
@@ -61,6 +61,11 @@ async function SearchResults({ searchParams, ctx, tenantId, hash }: { searchPara
   return <SearchBody ctx={ctx} query={data.view.query} results={data.view.results} />;
 }
 
+/** Una línea JSON por bloque que falla, con el comercio; sin el error, su mensaje ni la pila. */
+function logBlockError(tenantId: string) {
+  return ({ blockId, blockType }: BlockErrorInfo) => console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId, blockId, blockType }));
+}
+
 export default async function Page({ params, searchParams }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
   const media = await getMediaResolver(tenant);
@@ -70,7 +75,7 @@ export default async function Page({ params, searchParams }: Props) {
   // aquí, completa y dentro del diseño del sitio, porque `notFound()` en la página deja un cuerpo vacío que solo se pinta en
   // el cliente. Al llegar el `proxy` del bloque 4 se vuelve a `notFound()` con 404 real.
   if (resolution.kind === "notFound") return <NotFoundContent ctx={ctx} />;
-  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} />;
+  if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} onBlockError={logBlockError(tenantId)} />;
   if (resolution.key === "search") {
     return (
       <SearchShell ctx={ctx}>
