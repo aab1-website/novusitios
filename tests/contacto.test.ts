@@ -131,6 +131,28 @@ describe("POST /api/contacto/", () => {
     expect((await send(62, "demo-c.example")).status).toBe(201);
   });
 
+  it("al alcanzar el tope del comercio registra una sola advertencia por ventana, sin datos del visitante", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const warning = [JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto alcanzado", tenantId: "demo-a" })];
+      const warnings = () => logged.filter((args) => String(args[0]).includes("WARNING"));
+      const fill = async () => {
+        for (let i = 1; i <= 60; i++) expect((await post(VALID, { ip: `203.0.113.${i}` })).status).toBe(201);
+      };
+      await fill();
+      expect(warnings()).toEqual([]);
+      for (const i of [61, 62]) expect((await post(VALID, { ip: `203.0.113.${i}` })).status).toBe(429);
+      expect(warnings()).toEqual([warning]);
+      // Ventana siguiente: vuelve a avisar, una vez.
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      await fill();
+      expect((await post(VALID, { ip: "203.0.113.63" })).status).toBe(429);
+      expect(warnings()).toEqual([warning, warning]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("una configuración de saltos inválida da 500 sin almacenar y sin detalle", async () => {
     vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "0");
     const response = await post(VALID);

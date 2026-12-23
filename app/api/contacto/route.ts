@@ -81,7 +81,13 @@ async function receive(request: Request, tenant: TenantContext, progress: Progre
   if (page === undefined || block?.type !== "contact" || block.form === undefined) return reply(404);
   if (!(await getRenderFeatures(tenant)).contactForm) return reply(409);
   // Se cuenta solo lo que se va a entregar: una solicitud rechazada no gasta el cupo del comercio.
-  if (!permitir("contacto-total", tenant.tenantId, MAX_TENANT_MESSAGES, WINDOW_MS)) return reply(429);
+  if (!permitir("contacto-total", tenant.tenantId, MAX_TENANT_MESSAGES, WINDOW_MS)) {
+    // Un solo aviso por ventana, sin datos de quien envía: el tope deja a todos los visitantes sin formulario.
+    if (permitir("contacto-total-aviso", tenant.tenantId, 1, WINDOW_MS)) {
+      console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto alcanzado", tenantId: tenant.tenantId }));
+    }
+    return reply(429);
+  }
 
   try {
     await (await getCommerce(tenant)).createLead({ subject: block.form.subject, name, email, ...(phone ? { phone } : {}), message });
