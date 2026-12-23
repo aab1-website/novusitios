@@ -45,5 +45,6 @@ export function quoteCart(catalog: ValidCatalog, items: CartItems): Quote {
     totalCents += subtotalCents;
     lines.push({ slug: product.slug, name: product.name, quantity: item.quantity, unitPriceCents: product.priceCents, subtotalCents });
   }
+  if (!Number.isSafeInteger(totalCents) || totalCents < 0) throw new Error("El total de la cotización no es un entero válido");
   return { lines, issues, totalCents };
 }

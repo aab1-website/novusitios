@@ -22,7 +22,7 @@ describe("validateCatalog", () => {
     expect(discarded[0]).toMatchObject({ kind: "product", index: 0 });
   });
 
-  it.each([1.5, -1, Number.MAX_SAFE_INTEGER + 1, Number.NaN])("descarta el precio %s", (priceCents) => {
+  it.each([1.5, -1, Number.MAX_SAFE_INTEGER + 1, Number.NaN, 10_000_000_001])("descarta el precio %s", (priceCents) => {
     const raw = clone(demoCommerceA);
     raw.products[0]!.priceCents = priceCents;
     const { catalog, discarded } = validateCatalog(raw);

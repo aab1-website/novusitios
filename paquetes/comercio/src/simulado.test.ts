@@ -14,6 +14,11 @@ describe("createSimulatedCommerce", () => {
     expect(() => createSimulatedCommerce({ ...base, env: "local" })).not.toThrow();
   });
 
+  it("lanza CommerceAuthError con la clave vacía, aunque la esperada también lo esté", () => {
+    expect(() => createSimulatedCommerce({ ...base, apiKey: "", expectedApiKey: "" })).toThrow(CommerceAuthError);
+    expect(() => createSimulatedCommerce({ ...base, apiKey: "valor-ficticio-a2" })).toThrow(CommerceAuthError);
+  });
+
   it("lanza CommerceAuthError con una clave ajena", () => {
     expect(() => createSimulatedCommerce({ ...base, apiKey: "valor-ficticio-c" })).toThrow(CommerceAuthError);
   });

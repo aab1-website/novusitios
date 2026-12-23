@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CartItems } from "./cotizacion.ts";
 import { CartItemsSchema, quoteCart } from "./cotizacion.ts";
 import { demoCommerceA, demoCommerceC } from "./fixtures/index.ts";
 
@@ -26,6 +27,19 @@ describe("CartItemsSchema", () => {
 });
 
 describe("quoteCart", () => {
+  it("ignora un precio que llegue en la entrada: el precio sale solo del catálogo", () => {
+    const items = [{ slug: "chal-demo", quantity: 2, priceCents: 1 }] as unknown as CartItems;
+    const quote = quoteCart(demoCommerceA, items);
+    expect(quote.lines[0]?.unitPriceCents).toBe(demoCommerceA.products.find((p) => p.slug === "chal-demo")?.priceCents);
+    expect(quote.totalCents).toBe(quote.lines[0]!.unitPriceCents * 2);
+  });
+
+  it("lanza si el total deja de ser un entero seguro o es negativo", () => {
+    const huge = { ...demoCommerceA, products: demoCommerceA.products.map((p) => ({ ...p, inStock: true, priceCents: Number.MAX_SAFE_INTEGER })) };
+    expect(() => quoteCart(huge, [{ slug: "chal-demo", quantity: 10 }])).toThrow("entero válido");
+    expect(() => quoteCart(demoCommerceA, [{ slug: "chal-demo", quantity: -3 }])).toThrow("entero válido");
+  });
+
   it("cotiza en centavos y avisa del producto agotado", () => {
     const items = CartItemsSchema.parse([
       { slug: "chal-demo", quantity: 2 },

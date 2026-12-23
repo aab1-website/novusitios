@@ -30,12 +30,15 @@ export const CommerceCategorySchema = z.strictObject({
   image: CommerceImageSchema.nullable(),
 });
 
+/** Tope del precio (Bs 100 millones): con 30 líneas de 10 unidades el total sigue siendo un entero seguro. */
+export const MAX_PRICE_CENTS = 10_000_000_000;
+
 export const CommerceProductSchema = z.strictObject({
   slug: SlugSchema,
   name: plainText(160),
   sku: z.string().regex(/^[A-Za-z0-9._-]{1,40}$/, "SKU inválido"),
   /** Precio en centavos de boliviano: entero seguro no negativo. Única fuente del precio. */
-  priceCents: z.number().int().safe().min(0),
+  priceCents: z.number().int().safe().min(0).max(MAX_PRICE_CENTS),
   inStock: z.boolean(),
   categorySlugs: z.array(SlugSchema).max(20),
   images: z.array(CommerceImageSchema).min(1).max(12),

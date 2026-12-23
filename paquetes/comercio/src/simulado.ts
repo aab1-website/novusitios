@@ -1,6 +1,6 @@
 // Comercio simulado: catálogo en memoria, sin pedidos ni datos guardados. Prohibido en producción.
 
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { ValidCatalog } from "./catalogo.ts";
 import type { CartItems } from "./cotizacion.ts";
 import { quoteCart } from "./cotizacion.ts";
@@ -15,14 +15,12 @@ export class CommerceAuthError extends Error {
 
 export type SimulatedCommerce = CommerceProvider & { leadCount(): number };
 
-// Compara dos claves sin filtrar por tiempo ni por largo: HMAC con una llave aleatoria del proceso
-// iguala el largo antes de `timingSafeEqual`. No guarda ni deriva la clave.
-const COMPARE_KEY = randomBytes(32);
-
+// Compara dos claves sin filtrar por tiempo. Solo revela el largo, que en un simulado con claves
+// ficticias no importa. Una clave vacía nunca vale: así un secreto ausente no abre el comercio.
 function sameSecret(a: string, b: string): boolean {
-  const da = createHmac("sha256", COMPARE_KEY).update(a).digest();
-  const db = createHmac("sha256", COMPARE_KEY).update(b).digest();
-  return timingSafeEqual(da, db);
+  const ba = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  return ba.length > 0 && ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
 // Falla cerrado: solo los ambientes nombrados admiten el comercio simulado.
