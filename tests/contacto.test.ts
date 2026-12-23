@@ -176,9 +176,48 @@ describe("POST /api/contacto/", () => {
     const response = await post({ ...VALID, phone: "", website: "" }, { type: "application/x-www-form-urlencoded", headers: { referer: "https://atacante.invalid/" } });
     expect(response.status).toBe(303);
     const page = demoSiteA.pages.find((p) => p.blocks.some((b) => b.id === "contact-block"))!;
-    expect(response.headers.get("location")).toBe(page.path);
+    expect(response.headers.get("location")).toBe(`${page.path}#enviado`);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await counts()).toEqual([before[0]! + 1, before[1]]);
+  });
+
+  describe("errores de un formulario sin JavaScript", () => {
+    const navigation = { type: "application/x-www-form-urlencoded", headers: { accept: "text/html,application/xhtml+xml" } };
+
+    async function expectErrorNotice(response: Response) {
+      expect(response.status).toBe(303);
+      // Ni consulta ni datos del visitante en la dirección: solo la página del sitio y el fragmento.
+      expect(response.headers.get("location")).toBe("/contacto/#error");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+
+    it.each([
+      ["datos inválidos", { ...VALID, message: "corto" }],
+      ["un bloque inexistente", { ...VALID, blockId: "no-existe" }],
+      ["un cuerpo demasiado grande", { ...VALID, message: "a".repeat(9000) }],
+      ["un campo repetido", `${new URLSearchParams(VALID).toString()}&name=otro`],
+    ])("con %s vuelve a la página con #error", async (_name, body) => {
+      const before = await counts();
+      await expectErrorNotice(await post(body, navigation));
+      expect(await counts()).toEqual(before);
+    });
+
+    it("el sexto envío y un fallo de entrega también", async () => {
+      vi.spyOn(await commerceOf("demo-a"), "createLead").mockRejectedValueOnce(new Error("falló"));
+      await expectErrorNotice(await post(VALID, navigation));
+      for (let i = 0; i < 4; i++) expect((await post(VALID, navigation)).headers.get("location")).toBe("/contacto/#enviado");
+      await expectErrorNotice(await post(VALID, navigation));
+    });
+
+    it("el campo trampa lleno se ve como un envío correcto y no envía nada", async () => {
+      const before = await counts();
+      expect((await post({ ...VALID, website: "x" }, navigation)).headers.get("location")).toBe("/contacto/#enviado");
+      expect(await counts()).toEqual(before);
+    });
+
+    it("un envío desde otro sitio sigue dando 403", async () => {
+      expect((await post(VALID, { ...navigation, origin: "https://atacante.invalid" })).status).toBe(403);
+    });
   });
 
   it.each(["no-existe", "home-contact"])("el bloque %s (inexistente o sin formulario) da 404", async (blockId) => {
@@ -225,6 +264,8 @@ describe("formulario del bloque de contacto", () => {
     expect(tag).toContain('action="/api/contacto/"');
     expect(html).toContain('name="blockId" value="contact-block"');
     expect(html).toContain('name="website"');
+    // Avisos del envío sin JavaScript: ocultos hasta que la dirección apunte a ellos.
+    for (const id of ["enviado", "error"]) expect(html).toMatch(new RegExp(`<p id="${id}" class="hidden [^"]*target:block"`));
     expect(html).not.toContain("Consulta desde el sitio de ejemplo");
     expect(html).not.toContain("disabled");
   });

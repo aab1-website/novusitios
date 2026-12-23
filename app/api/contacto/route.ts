@@ -6,7 +6,10 @@ import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 import type { TenantContext } from "@/lib/tenancy/contexto";
 
 // Envío del formulario de contacto. El comercio sale solo de `Host`; el destino y el asunto, de sus datos. Ni los
-// registros ni las respuestas llevan datos de la persona.
+// registros, las respuestas ni las direcciones llevan datos de la persona.
+//
+// Un formulario sin JavaScript vuelve por 303 a su página, con `#enviado` o `#error`: el fragmento no llega al servidor ni a
+// las cachés, y el aviso lo muestra CSS (`:target`).
 
 const MAX_REQUESTS = 5;
 /** Tope de mensajes entregados por comercio: una red amplia de direcciones no evade con él el límite por dirección. */
@@ -20,6 +23,27 @@ function reply(status: number): Response {
   return Response.json({ ok: status < 300 }, { status, headers: NO_STORE });
 }
 
+/** Redirección a una página del propio comercio. */
+function redirect(location: string): Response {
+  return new Response(null, { status: 303, headers: { ...NO_STORE, location } });
+}
+
+/** El navegador envió el formulario como navegación (sin JavaScript): espera una página, no JSON. */
+function expectsPage(request: Request): boolean {
+  return isFormRequest(request) && request.headers.get("accept")?.includes("text/html") === true;
+}
+
+function isFormRequest(request: Request): boolean {
+  return request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === FORM_TYPE;
+}
+
+/** Dirección de la página del bloque o, si no se conoce, de la primera con formulario. Sale del sitio, nunca del `Referer`. */
+async function formPath(tenant: TenantContext, blockId: string | undefined): Promise<string | undefined> {
+  const { pages } = await getSite(tenant);
+  const withForm = pages.flatMap((p) => p.blocks.flatMap((b) => (b.type === "contact" && b.form !== undefined ? [{ id: b.id, path: p.path }] : [])));
+  return (withForm.find((b) => b.id === blockId) ?? withForm[0])?.path;
+}
+
 /** Campos de un formulario, o `undefined` si alguno viene repetido: no se elige entre dos valores. */
 function formFields(text: string): Record<string, string> | undefined {
   const entries = [...new URLSearchParams(text)];
@@ -27,16 +51,23 @@ function formFields(text: string): Record<string, string> | undefined {
   return Object.keys(fields).length === entries.length ? fields : undefined;
 }
 
-async function receive(request: Request, tenant: TenantContext): Promise<Response> {
+/** Lo que se alcanzó a saber de la solicitud, para volver a la página correcta. */
+type Progress = { blockId?: string };
+
+async function receive(request: Request, tenant: TenantContext, progress: Progress): Promise<Response> {
   // `ipCliente` lanza si la configuración de saltos es inválida: quien llama responde 500.
   if (!permitir(`contacto:${tenant.tenantId}`, ipCliente(request), MAX_REQUESTS, WINDOW_MS)) return reply(429);
 
   const isJson = isJsonRequest(request);
-  if (!isJson && request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== FORM_TYPE) return reply(415);
+  if (!isJson && !isFormRequest(request)) return reply(415);
   const text = await leerTexto(request, MAX_API_BODY_BYTES);
   const body = isJson ? leerJson(text) : formFields(text);
+  if (typeof body === "object" && body !== null && "blockId" in body && typeof body.blockId === "string") progress.blockId = body.blockId;
   // Campo trampa lleno: se responde como un envío correcto y no se envía nada.
-  if (typeof body === "object" && body !== null && "website" in body && body.website !== "") return reply(200);
+  if (typeof body === "object" && body !== null && "website" in body && body.website !== "") {
+    const path = expectsPage(request) ? await formPath(tenant, progress.blockId) : undefined;
+    return path === undefined ? reply(200) : redirect(`${path}#enviado`);
+  }
   const input = ContactInputSchema.safeParse(body);
   if (!input.success) return reply(422);
 
@@ -57,8 +88,15 @@ async function receive(request: Request, tenant: TenantContext): Promise<Respons
     return reply(502);
   }
   console.log(JSON.stringify({ severity: "INFO", message: "Contacto recibido", tenantId: tenant.tenantId }));
-  // Sin JavaScript se vuelve a la página del formulario: su dirección sale del sitio, nunca del `Referer`.
-  return isJson ? reply(201) : new Response(null, { status: 303, headers: { ...NO_STORE, location: page.path } });
+  return isJson ? reply(201) : redirect(`${page.path}#enviado`);
+}
+
+/** Respuesta ante un fallo inesperado o un cuerpo que no se puede leer. */
+function failure(error: unknown, tenant: TenantContext): Response {
+  if (error instanceof BodyError) return reply(error.status);
+  // Sin el error ni la entrada: solo qué falló y en qué comercio.
+  console.error(JSON.stringify({ severity: "ERROR", message: "Fallo al recibir un contacto", tenantId: tenant.tenantId }));
+  return reply(500);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -66,12 +104,10 @@ export async function POST(request: Request): Promise<Response> {
   if (tenant === null) return reply(404);
   // Admite `x-www-form-urlencoded`, que otro sitio puede enviar sin permiso previo: exige una señal positiva del navegador.
   if (!sameOriginStrict(request)) return reply(403);
-  try {
-    return await receive(request, tenant);
-  } catch (error) {
-    if (error instanceof BodyError) return reply(error.status);
-    // Sin el error ni la entrada: solo qué falló y en qué comercio.
-    console.error(JSON.stringify({ severity: "ERROR", message: "Fallo al recibir un contacto", tenantId: tenant.tenantId }));
-    return reply(500);
-  }
+  const progress: Progress = {};
+  const response = await receive(request, tenant, progress).catch((error: unknown) => failure(error, tenant));
+  if (response.status < 400 || !expectsPage(request)) return response;
+  // Sin JavaScript no se muestra JSON: se vuelve a la página del formulario con el aviso. Si ni eso se puede, queda el estado.
+  const path = await formPath(tenant, progress.blockId).catch(() => undefined);
+  return path === undefined ? response : redirect(`${path}#error`);
 }

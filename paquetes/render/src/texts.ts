@@ -33,6 +33,7 @@ export const PLATFORM_TEXTS = Object.freeze({
   formSent: "Gracias. Su mensaje fue enviado.",
   formError: "No pudimos enviar su mensaje. Intente nuevamente.",
   formTooMany: "Demasiados mensajes. Intente más tarde.",
+  formRedirectError: "No pudimos enviar su mensaje. Revise los datos e intente nuevamente más tarde.",
   soldOut: "Agotado",
   emptyProducts: "No hay productos en esta sección por el momento.",
   searchButton: "Buscar",
