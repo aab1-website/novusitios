@@ -15,8 +15,18 @@ function required<T>(value: T | null, what: string): T {
   return value;
 }
 
+/** Congela el objeto y todo lo que contiene. */
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** El sitio es el objeto compartido del proceso: se entrega congelado para que ninguna petición lo altere para las demás. */
 export async function getSite(ctx: TenantContext): Promise<Site> {
-  return required((await getStore(ctx.env)).site(ctx.tenantId), "sitio").site;
+  return deepFreeze(required((await getStore(ctx.env)).site(ctx.tenantId), "sitio").site);
 }
 
 export async function getTenantConfig(ctx: TenantContext): Promise<TenantConfig> {
