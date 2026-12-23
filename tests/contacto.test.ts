@@ -3,7 +3,6 @@ import { BlockRenderer, emptyPageData, nullMediaResolver } from "@novusitios/ren
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { leerTexto, permitir, sameOrigin } from "@/app/api/contacto/http-provisional";
 import { POST } from "@/app/api/contacto/route";
 import * as almacen from "@/lib/tenancy/almacen";
 import { getCommerce, getRenderFeatures } from "@/lib/tenancy/repositorio";
@@ -25,6 +24,8 @@ beforeEach(() => {
   for (const method of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, method).mockImplementation((...args) => void logged.push(args));
   // Cada prueba usa otra dirección de visitante: el límite no se comparte entre pruebas.
   visitor += 1;
+  // Las ventanas del límite viven en el proceso: cada prueba empieza de cero.
+  (globalThis as { __novusitiosAmbitos?: Map<string, unknown> }).__novusitiosAmbitos?.clear();
 });
 
 afterEach(() => {
@@ -107,6 +108,38 @@ describe("POST /api/contacto/", () => {
     expect((await post(VALID, { host: "demo-c.example" })).status).toBe(201);
   });
 
+  it("sin Origin admite solo Sec-Fetch-Site: same-origin", async () => {
+    for (const site of ["same-site", "none", "cross-site"]) expect((await post(VALID, { origin: null, headers: { "sec-fetch-site": site } })).status).toBe(403);
+    expect((await post(VALID, { origin: null, headers: { "sec-fetch-site": "same-origin" } })).status).toBe(201);
+  });
+
+  it.each(["name", "email", "message", "blockId", "website"])("el campo %s repetido da 422 y no envía nada", async (field) => {
+    const before = await counts();
+    const form = new URLSearchParams({ ...VALID, website: "" });
+    form.append(field, form.get(field)!);
+    const response = await post(form.toString(), { type: "application/x-www-form-urlencoded" });
+    expect(response.status).toBe(422);
+    expect(await counts()).toEqual(before);
+  });
+
+  it("el comercio admite 60 mensajes en la ventana, aunque vengan de direcciones distintas", async () => {
+    const send = (i: number, host = "demo-a.example") => post(VALID, { host, ip: `203.0.113.${i}` });
+    // Los rechazados no gastan el cupo del comercio.
+    expect((await post({ ...VALID, message: "corto" }, { ip: "192.0.2.1" })).status).toBe(422);
+    for (let i = 1; i <= 60; i++) expect((await send(i)).status).toBe(201);
+    expect((await send(61)).status).toBe(429);
+    expect((await send(62, "demo-c.example")).status).toBe(201);
+  });
+
+  it("una configuración de saltos inválida da 500 sin almacenar y sin detalle", async () => {
+    vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "0");
+    const response = await post(VALID);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ ok: false });
+    expect(logged).toEqual([[JSON.stringify({ severity: "ERROR", message: "Fallo al recibir un contacto", tenantId: "demo-a" })]]);
+  });
+
   it("un cuerpo de más de 8 KiB da 413, aunque no declare su largo", async () => {
     expect((await post({ ...VALID, message: "a".repeat(9000) })).status).toBe(413);
   });
@@ -115,8 +148,11 @@ describe("POST /api/contacto/", () => {
     expect((await post("hola", { type: "text/plain" })).status).toBe(415);
   });
 
+  it("un JSON roto da 400", async () => {
+    expect((await post("{")).status).toBe(400);
+  });
+
   it.each([
-    ["JSON roto", "{"],
     ["un arreglo", []],
     ["sin correo", { ...VALID, email: undefined }],
     ["mensaje corto", { ...VALID, message: "corto" }],
@@ -199,28 +235,5 @@ describe("formulario del bloque de contacto", () => {
     expect(html).not.toContain('name="blockId"');
     expect(html).toContain("disabled");
     expect(html).toContain("El envío de mensajes aún no está disponible en este sitio.");
-  });
-});
-
-describe("utilidades provisionales", () => {
-  it("leerTexto corta un cuerpo sin Content-Length que pasa del tope", async () => {
-    const stream = new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array(6)), c.enqueue(new Uint8Array(6)), c.close()) });
-    const request = new Request("http://x.invalid", { method: "POST", body: stream, duplex: "half" } as RequestInit);
-    expect(await leerTexto(request, 10)).toBeNull();
-    expect(await leerTexto(new Request("http://x.invalid"), 10)).toBe("");
-  });
-
-  it.each([
-    ["demo-a.localhost:3000", "http://demo-a.localhost:3000", true],
-    ["demo-a.example:443", "https://demo-a.example", true],
-    ["DEMO-A.example", "https://demo-a.example", true],
-    ["evil.invalid@demo-a.example", "https://demo-a.example", false],
-    ["demo-a.example", "file://demo-a.example", false],
-  ])("sameOrigin con Host %s y Origin %s", (host, origin, expected) => {
-    expect(sameOrigin(new Request("http://x.invalid", { headers: { host, origin } }))).toBe(expected);
-  });
-
-  it("permitir reinicia la cuenta al vencer la ventana", () => {
-    expect([permitir("k", 1, 100, 0), permitir("k", 1, 100, 50), permitir("k", 1, 100, 101)]).toEqual([true, false, true]);
   });
 });
