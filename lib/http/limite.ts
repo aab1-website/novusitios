@@ -3,30 +3,36 @@
 
 import { isIPv6 } from "node:net";
 
-type Window = { start: number; count: number };
+type Window = { expiresAt: number; count: number };
 
-/** Tope de claves: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
+/** Tope de claves por ámbito: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
 const MAX_KEYS = 10_000;
 
-const scope = globalThis as { __novusitiosLimites?: Map<string, Window> };
-const windows = (scope.__novusitiosLimites ??= new Map<string, Window>());
+const scope = globalThis as { __novusitiosAmbitos?: Map<string, Map<string, Window>> };
+const scopes = (scope.__novusitiosAmbitos ??= new Map<string, Map<string, Window>>());
 
-/** Cuenta una solicitud de `key` y devuelve `false` si pasa de `max` en la ventana. */
-export function permitir(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+/**
+ * Cuenta una solicitud de `key` dentro de `ambito` y devuelve `false` si pasa de `max` en la ventana. Cada ámbito tiene su
+ * propio mapa y su tope: las claves de uno no desalojan las de otro. El ámbito lo fija el servidor (ruta y comercio), nunca
+ * el visitante, porque el número de ámbitos no tiene tope.
+ */
+export function permitir(ambito: string, key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  let windows = scopes.get(ambito);
+  if (windows === undefined) scopes.set(ambito, (windows = new Map()));
   const current = windows.get(key);
-  if (current === undefined || now - current.start >= windowMs) {
+  if (current === undefined || now >= current.expiresAt) {
     // Se reinserta al final: el orden del mapa es el de antigüedad de cada ventana.
     windows.delete(key);
-    windows.set(key, { start: now, count: 1 });
-    if (windows.size > MAX_KEYS) prune(now, windowMs);
+    windows.set(key, { expiresAt: now + windowMs, count: 1 });
+    if (windows.size > MAX_KEYS) prune(windows, now);
     return true;
   }
   current.count += 1;
   return current.count <= max;
 }
 
-function prune(now: number, windowMs: number): void {
-  for (const [key, window] of windows) if (now - window.start >= windowMs) windows.delete(key);
+function prune(windows: Map<string, Window>, now: number): void {
+  for (const [key, window] of windows) if (now >= window.expiresAt) windows.delete(key);
   for (const key of windows.keys()) {
     if (windows.size <= MAX_KEYS) break;
     windows.delete(key);

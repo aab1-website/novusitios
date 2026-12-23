@@ -62,16 +62,30 @@ describe("leerTexto y leerJson", () => {
 
 describe("límite de solicitudes", () => {
   it("cuenta por clave en una ventana fija", () => {
-    expect([1, 2, 3].map(() => permitir("prueba:a", 2, 1000, 0))).toEqual([true, true, false]);
-    expect(permitir("prueba:b", 2, 1000, 0)).toBe(true);
-    expect(permitir("prueba:a", 2, 1000, 1000)).toBe(true);
+    expect([1, 2, 3].map(() => permitir("prueba", "a", 2, 1000, 0))).toEqual([true, true, false]);
+    expect(permitir("prueba", "b", 2, 1000, 0)).toBe(true);
+    expect(permitir("prueba", "a", 2, 1000, 1000)).toBe(true);
   });
 
   it("al pasar del tope de claves quita las más antiguas", () => {
-    expect(permitir("tope:primera", 1, 1000, 0)).toBe(true);
-    for (let i = 0; i < 10_000; i++) permitir(`tope:${i}`, 1, 1000, 1);
+    expect(permitir("tope", "primera", 1, 1000, 0)).toBe(true);
+    for (let i = 0; i < 10_000; i++) permitir("tope", `${i}`, 1, 1000, 1);
     // La primera se descartó: vuelve a contar desde cero.
-    expect(permitir("tope:primera", 1, 1000, 2)).toBe(true);
+    expect(permitir("tope", "primera", 1, 1000, 2)).toBe(true);
+  });
+
+  it("10.000 claves nuevas en un ámbito no borran el límite agotado en otro", () => {
+    expect([1, 2].map(() => permitir("ambito-a", "victima", 1, 60_000, 0))).toEqual([true, false]);
+    // Con una ventana más corta y más adelante: la poda de este ámbito no alcanza al otro.
+    for (let i = 0; i <= 10_000; i++) permitir("ambito-b", `${i}`, 1, 10, 5000);
+    expect(permitir("ambito-a", "victima", 1, 60_000, 5001)).toBe(false);
+  });
+
+  it("la poda respeta el vencimiento de cada entrada, no la ventana de quien la provoca", () => {
+    expect(permitir("mixto", "larga", 1, 60_000, 0)).toBe(true);
+    for (let i = 0; i < 9999; i++) permitir("mixto", `${i}`, 1, 10, 1);
+    permitir("mixto", "ultima", 1, 10, 5000);
+    expect(permitir("mixto", "larga", 1, 60_000, 5001)).toBe(false);
   });
 
   it.each([
