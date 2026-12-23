@@ -84,8 +84,8 @@ function sourceFiles(): Record<string, string> {
   return files;
 }
 
-/** Única excepción: la fuente de datos de prueba, que el bloque 4 reemplaza por el contexto del comercio. */
-const FIXTURE_EXCEPTION = "lib/sitio/fuente.ts";
+/** Única excepción: los datos de prueba de los comercios ficticios (el almacén en memoria del bloque 4). */
+const FIXTURE_EXCEPTION = "lib/tenancy/datos-prueba.ts";
 const FORBIDDEN_WORDS = ["fixtures", "demoSite", "Demo Telares", "Demo Cerámica"];
 
 /** Archivos que nombran datos de ejemplo, por `archivo (palabra)`. */
@@ -105,7 +105,7 @@ describe("los datos de ejemplo no entran en el código de producción (F2)", () 
     expect(findFixtureUses({ [FIXTURE_EXCEPTION]: "demoSiteA fixtures" }, FIXTURE_EXCEPTION)).toEqual([]);
   });
 
-  it("solo `lib/sitio/fuente.ts` los nombra", () => {
+  it("solo `lib/tenancy/datos-prueba.ts` los nombra", () => {
     const files = sourceFiles();
     expect(Object.keys(files).length).toBeGreaterThan(40);
     expect(Object.keys(files)).toContain(FIXTURE_EXCEPTION);

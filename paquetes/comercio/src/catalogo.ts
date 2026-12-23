@@ -41,7 +41,8 @@ export const CommerceProductSchema = z.strictObject({
   priceCents: z.number().int().safe().min(0).max(MAX_PRICE_CENTS),
   inStock: z.boolean(),
   categorySlugs: z.array(SlugSchema).max(20),
-  images: z.array(CommerceImageSchema).min(1).max(12),
+  /** Sin mínimo: un producto puede no tener foto y el render dibuja un marcador en su lugar. */
+  images: z.array(CommerceImageSchema).max(12),
 });
 
 export type CommerceImage = z.infer<typeof CommerceImageSchema>;

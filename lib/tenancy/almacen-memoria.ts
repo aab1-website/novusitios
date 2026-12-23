@@ -1,0 +1,91 @@
+import { parseSite, parseTenantConfig, type MediaRef, type SchemaIssue, type TenantConfig } from "@novusitios/esquema";
+import { hashSite } from "@novusitios/esquema/hash";
+import { validateCatalog } from "@novusitios/comercio";
+import type { RenderEnv } from "@novusitios/render";
+import type { CommerceData, MediaEntry, StoredSite, TenantStore } from "./almacen";
+import { belongsTo } from "./filtro";
+import { SECRET_NAMES, secretName } from "./secretos";
+
+/**
+ * Comercio propio de la plataforma para comparar en local. Su identificador está reservado en el esquema (ningún comercio
+ * puede llamarse así), por lo que el almacén valida el resto de su configuración con un identificador provisional. La
+ * excepción vale solo para este identificador exacto y nunca en producción; los demás reservados siguen prohibidos.
+ */
+export const REFERENCE_TENANT_ID = "referencia";
+const PLACEHOLDER_ID = "comercio-plataforma";
+
+export type TenantRecord = {
+  config: TenantConfig;
+  site: unknown;
+  /** Catálogo crudo y la clave que el comercio espera recibir. */
+  commerce: { catalog: unknown; expectedApiKey: string };
+  media?: ReadonlyMap<MediaRef, MediaEntry>;
+  /** Secretos por nombre completo. */
+  secrets: Readonly<Record<string, string>>;
+};
+
+type Entry = { config: TenantConfig; site: StoredSite; commerce: CommerceData; media: ReadonlyMap<MediaRef, MediaEntry> };
+
+function describeIssues(issues: SchemaIssue[]): string {
+  return issues
+    .slice(0, 20)
+    .map((i) => `${i.path === "" ? "/" : i.path}: ${i.message}`)
+    .join("; ");
+}
+
+function toEntry(record: TenantRecord, env: RenderEnv): Entry {
+  const reference = env !== "production" && record.config.tenantId === REFERENCE_TENANT_ID;
+  const config = parseTenantConfig(reference ? { ...record.config, tenantId: PLACEHOLDER_ID } : record.config);
+  if (!config.ok) throw new Error(`La configuración de un comercio no cumple el esquema: ${describeIssues(config.issues)}`);
+  const tenantId = reference ? REFERENCE_TENANT_ID : config.config.tenantId;
+  const site = parseSite(record.site);
+  if (!site.ok) throw new Error(`El sitio del comercio ${tenantId} no cumple el esquema: ${describeIssues(site.issues)}`);
+  const { catalog, discarded } = validateCatalog(record.commerce.catalog);
+  if (discarded.length > 0) {
+    // Solo la cantidad: los registros pueden traer datos del comercio.
+    console.warn(JSON.stringify({ severity: "WARNING", message: "Registros de catálogo descartados", tenantId, count: discarded.length }));
+  }
+  return {
+    config: { ...config.config, tenantId },
+    site: { site: site.site, hash: hashSite(site.site) },
+    commerce: { catalog, expectedApiKey: record.commerce.expectedApiKey },
+    media: new Map(record.media),
+  };
+}
+
+/**
+ * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio, o si un registro declara un
+ * secreto que no es suyo. Sin ambiente explícito se asume producción, el caso más estricto.
+ */
+export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "production"): TenantStore {
+  const entries = records.map((record) => toEntry(record, env));
+  const ids = new Set<string>();
+  const domains = new Set<string>();
+  for (const { config } of entries) {
+    if (ids.has(config.tenantId)) throw new Error(`Identificador de comercio repetido: ${config.tenantId}`);
+    ids.add(config.tenantId);
+    for (const domain of config.domains) {
+      if (domains.has(domain)) throw new Error(`El dominio ${domain} está en dos comercios`);
+      domains.add(domain);
+    }
+  }
+  const secrets = new Map<string, string>();
+  records.forEach((record, index) => {
+    const { tenantId } = entries[index]!.config;
+    const admitted = new Set(SECRET_NAMES.map((name) => secretName(tenantId, name)));
+    for (const [fullName, value] of Object.entries(record.secrets)) {
+      if (!admitted.has(fullName)) throw new Error(`El comercio ${tenantId} declara un secreto que no le corresponde`);
+      if (secrets.has(fullName)) throw new Error("Nombre de secreto repetido entre comercios");
+      secrets.set(fullName, value);
+    }
+  });
+  const find = (id: string) => entries.find((entry) => belongsTo(entry, id)) ?? null;
+  return Object.freeze({
+    byId: (id: string) => find(id)?.config ?? null,
+    byDomain: (host: string) => entries.find((entry) => entry.config.domains.includes(host))?.config ?? null,
+    site: (id: string) => find(id)?.site ?? null,
+    commerceData: (id: string) => find(id)?.commerce ?? null,
+    media: (id: string) => find(id)?.media ?? new Map<MediaRef, MediaEntry>(),
+    secret: (fullName: string) => secrets.get(fullName) ?? null,
+  });
+}

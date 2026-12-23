@@ -2,9 +2,19 @@ import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, lo
 import type { RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
 import { Suspense, cache } from "react";
-import { obtenerSitioActual } from "@/lib/sitio/fuente";
+import { notFound } from "next/navigation";
+import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
+import { currentTenant } from "../comercio-actual";
 
 export const instant = false;
+
+/** Datos del comercio de la petición. */
+const loadTenant = cache(async () => {
+  const tenant = await currentTenant();
+  if (tenant === null) notFound();
+  const [site, catalog, media] = await Promise.all([getSite(tenant), getCatalogReader(tenant), getMediaResolver(tenant)]);
+  return { site, catalog, media, env: tenant.env };
+});
 
 /**
  * Carga los datos de la página una sola vez por petición: `generateMetadata` y `Page` la llaman con la misma ruta (cadena o nulo)
@@ -12,7 +22,7 @@ export const instant = false;
  * estado de módulo ni `'use cache'` (los datos del comercio no se comparten entre peticiones).
  */
 const loadRequest = cache(async (path: string | null) => {
-  const current = await obtenerSitioActual();
+  const current = await loadTenant();
   const requested = resolveRenderable(current.site, path);
   const data = await loadPageData(current.site, requested, current.catalog);
   // Un producto o una categoría que el catálogo no tiene se dibujan como «no encontrado».
@@ -26,7 +36,7 @@ async function resolveRequest(params: PageProps<"/[[...ruta]]">["params"]) {
 
 /** Resultados de una búsqueda, por texto ya normalizado (cadena): una sola carga por petición. */
 const loadSearch = cache(async (query: string) => {
-  const { site, catalog } = await obtenerSitioActual();
+  const { site, catalog } = await loadTenant();
   return loadPageData(site, { kind: "system", key: "search" }, catalog, query);
 });
 

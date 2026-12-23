@@ -1,0 +1,101 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+// Acceso único a datos: la regla de ESLint se prueba con código sembrado.
+
+const root = path.resolve(import.meta.dirname, "../..");
+const eslint = new ESLint({ cwd: root });
+
+async function violations(filePath: string, code: string): Promise<number> {
+  const [result] = await eslint.lintText(code, { filePath: path.join(root, filePath) });
+  return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax").length;
+}
+
+const use = (name: string, from: string): string => `import { ${name} } from "${from}";\nexport const x = ${name};\n`;
+
+describe("regla de importaciones", () => {
+  it.each([
+    ["app/x.ts", "@/lib/tenancy/almacen-memoria"],
+    ["app/x.ts", "@/lib/tenancy/almacen"],
+    ["app/x.ts", "@/lib/tenancy/datos-prueba"],
+    ["app/x.ts", "@/lib/tenancy/secretos"],
+    ["app/x.ts", "@/lib/tenancy/filtro"],
+    ["app/x.ts", "../lib/tenancy/almacen-memoria"],
+    ["lib/x.ts", "./tenancy/almacen"],
+    ["proxy.ts", "@/lib/tenancy/almacen"],
+    ["app/sitio-interno/x.ts", "@/lib/tenancy/almacen-memoria"],
+    ["app/x.ts", "@novusitios/esquema/fixtures"],
+    ["paquetes/render/src/x.ts", "@novusitios/render/fixtures"],
+    ["paquetes/render/src/x.ts", "./fixtures/index.ts"],
+    ["app/x.ts", "@novusitios/comercio/simulado"],
+    ["lib/x.ts", "../paquetes/comercio/src/simulado.ts"],
+  ])("%s no puede importar %s", async (file, from) => {
+    expect(await violations(file, use("y", from))).toBe(1);
+  }, 120_000);
+
+  it("contextFromInternalRoute solo se importa desde app/sitio-interno", async () => {
+    const code = use("contextFromInternalRoute", "@/lib/tenancy/resolucion");
+    expect(await violations("app/x.ts", code)).toBe(1);
+    expect(await violations("lib/x.ts", code)).toBe(1);
+    expect(await violations("proxy.ts", code)).toBe(1);
+    expect(await violations("app/sitio-interno/x.ts", code)).toBe(0);
+  }, 120_000);
+
+  it.each([
+    ["app/x.ts", "getSite", "@/lib/tenancy/repositorio"],
+    ["app/x.ts", "resolveTenantByHost", "@/lib/tenancy/resolucion"],
+    ["app/x.ts", "y", "@/lib/tenancy/contexto"],
+    ["lib/tenancy/x.ts", "y", "@novusitios/esquema/fixtures"],
+    ["app/x.ts", "y", "@novusitios/comercio"],
+  ])("%s sí puede importar %s de %s", async (file, name, from) => {
+    expect(await violations(file, use(name, from))).toBe(0);
+  }, 120_000);
+});
+
+describe("regla de importaciones dinámicas", () => {
+  const load = (from: string): string => `export const x = () => import(${from});\n`;
+
+  it.each([
+    ["app/x.ts", '"@/lib/tenancy/almacen-memoria"'],
+    ["app/x.ts", "`@/lib/tenancy/datos-prueba`"],
+    ["lib/x.ts", '"./tenancy/almacen"'],
+    ["proxy.ts", '"@/lib/tenancy/secretos"'],
+    ["app/sitio-interno/x.ts", '"@/lib/tenancy/filtro"'],
+    ["app/x.ts", '"@novusitios/esquema/fixtures"'],
+    ["paquetes/render/src/x.ts", '"./fixtures/index.ts"'],
+    ["app/x.ts", '"@novusitios/comercio/simulado"'],
+    // Con `import()` se obtiene el módulo entero, incluido contextFromInternalRoute.
+    ["app/x.ts", '"@/lib/tenancy/resolucion"'],
+  ])("%s no puede cargar %s", async (file, from) => {
+    expect(await violations(file, load(from))).toBe(1);
+  }, 120_000);
+
+  it.each([
+    ["app/x.ts", '"@/lib/tenancy/repositorio"'],
+    ["app/sitio-interno/x.ts", '"@/lib/tenancy/resolucion"'],
+    ["lib/tenancy/x.ts", '"@novusitios/esquema/fixtures"'],
+  ])("%s sí puede cargar %s", async (file, from) => {
+    expect(await violations(file, load(from))).toBe(0);
+  }, 120_000);
+});
+
+describe("código de producción", () => {
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "lib", "proxy.ts"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter((f) => f !== "" && existsSync(path.join(root, f)));
+  const naming = (word: string) => files.filter((f) => readFileSync(path.join(root, f), "utf8").includes(word));
+
+  it("solo los datos de prueba nombran los datos de ejemplo", () => {
+    expect(files).toContain("lib/tenancy/repositorio.ts");
+    expect(naming("fixtures")).toEqual(["lib/tenancy/datos-prueba.ts"]);
+  });
+
+  it("el comercio se resuelve solo por `Host`: nadie lee la cabecera reenviada", () => {
+    // Los comentarios pueden nombrarla para prohibirla; lo que no puede haber es una lectura.
+    const reading = files.filter((f) => /(get|has)\(\s*["'`]x-forwarded-host/i.test(readFileSync(path.join(root, f), "utf8")));
+    expect(reading).toEqual([]);
+  });
+});

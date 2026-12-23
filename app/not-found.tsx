@@ -1,7 +1,10 @@
 import { NotFoundContent } from "@novusitios/render";
-import { obtenerSitioActual } from "@/lib/sitio/fuente";
+import { getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
+import { currentTenant } from "./comercio-actual";
 
 export default async function NotFound() {
-  const { site, media, env } = await obtenerSitioActual();
-  return <NotFoundContent ctx={{ site, media, env, currentPath: "" }} />;
+  const tenant = await currentTenant();
+  if (tenant === null) return null;
+  const [site, media] = await Promise.all([getSite(tenant), getMediaResolver(tenant)]);
+  return <NotFoundContent ctx={{ site, media, env: tenant.env, currentPath: "" }} />;
 }
