@@ -12,6 +12,8 @@ import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-intern
 
 // Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
 const cacheTag = vi.fn();
+const connection = vi.fn(async () => {});
+vi.mock("next/server", () => ({ connection: () => connection() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheTag: (...tags: string[]) => cacheTag(...tags), cacheLife: () => {} }));
 
@@ -25,6 +27,7 @@ async function frame(tenant: string, ruta: string[]): Promise<string> {
 
 beforeEach(() => {
   cacheTag.mockClear();
+  connection.mockClear();
   vi.stubEnv("APP_ENV", "staging");
 });
 
@@ -73,6 +76,15 @@ describe("direcciones inexistentes", () => {
 
   it.each([[[]], [["nosotros"]], [["product", "chal-demo"]], [["product-category", "chales"]]])("%j existe", async (ruta) => {
     await expect(page("demo-a", ruta)).resolves.toBeTruthy();
+    expect(connection).not.toHaveBeenCalled();
+  });
+
+  // Next incluye en la respuesta la dirección pedida: la de la ruta fija no puede guardarse y servirse a otro visitante.
+  it("la ruta fija espera a la petición antes de responder, así que no se guarda compartida", async () => {
+    connection.mockImplementationOnce(() => Promise.reject(new Error("espera la petición")));
+    await expect(page("demo-a", ["_no-encontrada"])).rejects.toThrow("espera la petición");
+    connection.mockImplementationOnce(() => Promise.reject(new Error("espera la petición")));
+    await expect(generateMetadata({ params: params("demo-a", ["_no-encontrada"]), searchParams: Promise.resolve({}) })).rejects.toThrow("espera la petición");
   });
 });
 

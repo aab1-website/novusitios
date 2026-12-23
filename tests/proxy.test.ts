@@ -83,6 +83,35 @@ describe("reescritura a la ruta interna", () => {
   });
 });
 
+describe("cuerpo de las peticiones a /api/", () => {
+  const send = (method: string, length: string | null, path = "/api/carrito/cotizar/") => {
+    vi.stubEnv("APP_ENV", "staging");
+    const headers: Record<string, string> = { host: "demo-a.example", ...(length === null ? {} : { "content-length": length }) };
+    return proxy(new NextRequest(new URL(path, "http://interno.invalid"), { method, headers, nextConfig: { trailingSlash: true } }));
+  };
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])("%s sin longitud declarada: 411; mayor que el tope: 413; en el tope pasa", async (method) => {
+    for (const [length, status] of [[null, 411], ["8193", 413], ["20480", 413], ["8192", 200], ["0", 200]] as const) {
+      const response = await send(method, length);
+      expect(response.status, `${length}`).toBe(status);
+      if (status !== 200) {
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.text()).toBe("");
+      }
+    }
+  });
+
+  it.each(["", "-1", "1.5", "0x10", "1e3", "diez", "45, 45"])("la longitud %j no es un entero decimal: 411", async (length) => {
+    expect((await send("POST", length)).status).toBe(411);
+  });
+
+  it("no afecta a los métodos sin cuerpo ni a lo que no es /api/", async () => {
+    expect((await send("GET", null)).status).toBe(200);
+    expect((await send("HEAD", null)).status).toBe(200);
+    expect((await send("POST", null, "/nosotros/")).status).toBe(200);
+  });
+});
+
 describe("la ruta interna no se sirve desde fuera", () => {
   const internal = `/sitio-interno/demo-a/${HASH_A}`;
 
@@ -166,15 +195,31 @@ describe("direcciones inexistentes", () => {
     "/product/chal-demo/otra/",
     "/pago/pedido/abc/",
     "/Nosotros/",
-    "/%6Eosotros/",
+    "/%4Eosotros/",
     "/favicon.ico",
     "/_no-encontrada/",
-  ])("%s va a la ruta fija del comercio", async (path) => {
-    expect(rewrittenPath(await run(path))).toBe(missing("demo-a", HASH_A));
+  ])("%s va a la ruta fija del comercio, con estado 404", async (path) => {
+    const response = await run(path);
+    expect(rewrittenPath(response)).toBe(missing("demo-a", HASH_A));
+    expect(response.status).toBe(404);
   });
 
   it.each(["/", "/nosotros/", "/tienda/", "/carrito/", "/pago/", "/buscar/", "/product/chal-demo/", "/product-category/chales/"])("%s existe y conserva su ruta", async (path) => {
-    expect(rewrittenPath(await run(path))).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    const response = await run(path);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(response.status).toBe(200);
+  });
+
+  it.each([
+    ["/%6Eosotros/", "/nosotros/"],
+    ["/%256Eosotros/", "/nosotros/"],
+    ["/product/chal%2Ddemo/", "/product/chal-demo/"],
+    ["/product%2Fchal-demo/", "/product/chal-demo/"],
+  ])("%s existe y va al mismo destino que %s, es decir, a la misma entrada de caché", async (encoded, path) => {
+    const response = await run(encoded);
+    expect(rewrittenPath(response)).toBe(rewrittenPath(await run(path)));
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(response.status).toBe(200);
   });
 
   it("cada comercio responde según sus páginas, sus direcciones y su catálogo", async () => {

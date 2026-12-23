@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCart, getServerCart, MAX_CART_QUANTITY, removeFromCart, setCartQuantity, subscribeCart } from "../shop/cartStore.ts";
 import { SiteLink } from "../SiteLink.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
@@ -57,61 +57,87 @@ export function CartView({ mode, emptyText, checkoutHref }: CartViewProps): Reac
   const items = useSyncExternalStore(subscribeCart, getCart, getServerCart);
   const request = items.length === 0 ? null : JSON.stringify({ items: items.map(({ slug, quantity }) => ({ slug, quantity })) });
   const { quote, failed, retry } = useQuote(request);
-  if (items.length === 0) return <p className="text-center">{emptyText}</p>;
+  const root = useRef<HTMLDivElement>(null);
+  /** Posición de la línea recién quitada, hasta que se mueva el foco. */
+  const removedAt = useRef<number | null>(null);
+  const empty = items.length === 0;
   const editable = mode === "cart";
+  // El botón pulsado desaparece con su línea: el foco pasa al «Quitar» siguiente (o al anterior) y, sin líneas, al título.
+  useEffect(() => {
+    const index = removedAt.current;
+    if (index === null) return;
+    removedAt.current = null;
+    const buttons = root.current?.querySelectorAll<HTMLButtonElement>("button[data-cart-remove]") ?? [];
+    const target = buttons[Math.min(index, buttons.length - 1)] ?? root.current?.closest("section")?.querySelector<HTMLElement>("h1");
+    target?.focus();
+  }, [items]);
   return (
-    <div className="mx-auto max-w-3xl">
-      <ul className="divide-y divide-line border-y border-line">
-        {items.map((item) => {
-          const line = quote?.lines.find((l) => l.slug === item.slug);
-          const issue = quote?.issues.find((i) => i.slug === item.slug);
-          const name = line?.name ?? item.name;
-          return (
-            <li key={item.slug} data-cart-line={item.slug} className="flex flex-wrap items-center justify-between gap-4 py-5">
-              <div className="min-w-48 flex-1">
-                <p className="text-ink">{name}</p>
-                {line !== undefined && (
-                  <p className="text-[13px]">
-                    {PLATFORM_TEXTS.cartUnitPrice}: {line.unitPriceLabel}
+    <div ref={root} className="mx-auto max-w-3xl">
+      {!empty && (
+        <ul className="divide-y divide-line border-y border-line">
+          {items.map((item, index) => {
+            const line = quote?.lines.find((l) => l.slug === item.slug);
+            const issue = quote?.issues.find((i) => i.slug === item.slug);
+            const name = line?.name ?? item.name;
+            return (
+              <li key={item.slug} data-cart-line={item.slug} className="flex flex-wrap items-center justify-between gap-4 py-5">
+                <div className="min-w-48 flex-1">
+                  <p className="text-ink">{name}</p>
+                  {line !== undefined && (
+                    <p className="text-[13px]">
+                      {PLATFORM_TEXTS.cartUnitPrice}: {line.unitPriceLabel}
+                    </p>
+                  )}
+                  {issue !== undefined && <p className="text-[13px] font-semibold text-ink">{issue.message}</p>}
+                </div>
+                {editable ? (
+                  <label className="flex items-center gap-2">
+                    <span className="etiqueta">{PLATFORM_TEXTS.quantity}</span>
+                    <select className="campo w-20" aria-label={`${PLATFORM_TEXTS.quantity}: ${name}`} value={item.quantity} onChange={(event) => setCartQuantity(item.slug, Number(event.target.value))}>
+                      {QUANTITIES.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p>
+                    {PLATFORM_TEXTS.quantity}: {item.quantity}
                   </p>
                 )}
-                {issue !== undefined && <p className="text-[13px] font-semibold text-ink">{issue.message}</p>}
-              </div>
-              {editable ? (
-                <label className="flex items-center gap-2">
-                  <span className="etiqueta">{PLATFORM_TEXTS.quantity}</span>
-                  <select className="campo w-20" aria-label={`${PLATFORM_TEXTS.quantity}: ${name}`} value={item.quantity} onChange={(event) => setCartQuantity(item.slug, Number(event.target.value))}>
-                    {QUANTITIES.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p>
-                  {PLATFORM_TEXTS.quantity}: {item.quantity}
+                <p className="min-w-28 text-right text-ink">
+                  {line !== undefined && (
+                    <>
+                      <span className="sr-only">{PLATFORM_TEXTS.cartSubtotal}: </span>
+                      {line.subtotalLabel}
+                    </>
+                  )}
                 </p>
-              )}
-              <p className="min-w-28 text-right text-ink">
-                {line !== undefined && (
-                  <>
-                    <span className="sr-only">{PLATFORM_TEXTS.cartSubtotal}: </span>
-                    {line.subtotalLabel}
-                  </>
+                {editable && (
+                  <button
+                    type="button"
+                    data-cart-remove
+                    className="text-[13px] underline"
+                    aria-label={`${PLATFORM_TEXTS.cartRemove}: ${name}`}
+                    onClick={() => {
+                      removedAt.current = index;
+                      removeFromCart(item.slug);
+                    }}
+                  >
+                    {PLATFORM_TEXTS.cartRemove}
+                  </button>
                 )}
-              </p>
-              {editable && (
-                <button type="button" className="text-[13px] underline" aria-label={`${PLATFORM_TEXTS.cartRemove}: ${name}`} onClick={() => removeFromCart(item.slug)}>
-                  {PLATFORM_TEXTS.cartRemove}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <div role="status" className="mt-6 text-right">
-        {quote !== null ? (
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {/* Siempre montada: así se anuncia también que el carrito quedó vacío. */}
+      <div role="status" className={empty ? "text-center" : "mt-6 text-right"}>
+        {empty ? (
+          <p>{emptyText}</p>
+        ) : quote !== null ? (
           <p className="text-[22px] text-ink">
             {PLATFORM_TEXTS.cartTotal}: {quote.totalLabel}
           </p>

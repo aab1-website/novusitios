@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ipCliente, permitir } from "@/lib/http/limite";
-import { BodyError, isJsonRequest, leerJson, leerTexto, sameOrigin } from "@/lib/http/solicitud";
+import { BodyError, isJsonRequest, leerJson, leerTexto, sameOrigin, sameOriginStrict } from "@/lib/http/solicitud";
 
 const request = (headers: Record<string, string>, body?: BodyInit) => new Request("http://interno.invalid/", { method: "POST", headers, body, duplex: "half" } as RequestInit);
 
@@ -19,6 +19,22 @@ describe("sameOrigin", () => {
     [{ host: "demo-a.example", "sec-fetch-site": "same-site" }, false],
   ])("%j → %s", (headers, expected) => {
     expect(sameOrigin(request(headers))).toBe(expected);
+  });
+});
+
+describe("sameOriginStrict", () => {
+  it.each([
+    [{ host: "demo-a.example", origin: "https://demo-a.example" }, true],
+    [{ host: "demo-a.example", "sec-fetch-site": "same-origin" }, true],
+    [{ host: "demo-a.example" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "none" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "same-site" }, false],
+    [{ host: "demo-a.example", "sec-fetch-site": "cross-site" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-c.example" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-c.example", "sec-fetch-site": "same-origin" }, false],
+    [{ host: "demo-a.example", origin: "null" }, false],
+  ])("%j → %s", (headers, expected) => {
+    expect(sameOriginStrict(request(headers))).toBe(expected);
   });
 });
 
@@ -62,16 +78,30 @@ describe("leerTexto y leerJson", () => {
 
 describe("límite de solicitudes", () => {
   it("cuenta por clave en una ventana fija", () => {
-    expect([1, 2, 3].map(() => permitir("prueba:a", 2, 1000, 0))).toEqual([true, true, false]);
-    expect(permitir("prueba:b", 2, 1000, 0)).toBe(true);
-    expect(permitir("prueba:a", 2, 1000, 1000)).toBe(true);
+    expect([1, 2, 3].map(() => permitir("prueba", "a", 2, 1000, 0))).toEqual([true, true, false]);
+    expect(permitir("prueba", "b", 2, 1000, 0)).toBe(true);
+    expect(permitir("prueba", "a", 2, 1000, 1000)).toBe(true);
   });
 
   it("al pasar del tope de claves quita las más antiguas", () => {
-    expect(permitir("tope:primera", 1, 1000, 0)).toBe(true);
-    for (let i = 0; i < 10_000; i++) permitir(`tope:${i}`, 1, 1000, 1);
+    expect(permitir("tope", "primera", 1, 1000, 0)).toBe(true);
+    for (let i = 0; i < 10_000; i++) permitir("tope", `${i}`, 1, 1000, 1);
     // La primera se descartó: vuelve a contar desde cero.
-    expect(permitir("tope:primera", 1, 1000, 2)).toBe(true);
+    expect(permitir("tope", "primera", 1, 1000, 2)).toBe(true);
+  });
+
+  it("10.000 claves nuevas en un ámbito no borran el límite agotado en otro", () => {
+    expect([1, 2].map(() => permitir("ambito-a", "victima", 1, 60_000, 0))).toEqual([true, false]);
+    // Con una ventana más corta y más adelante: la poda de este ámbito no alcanza al otro.
+    for (let i = 0; i <= 10_000; i++) permitir("ambito-b", `${i}`, 1, 10, 5000);
+    expect(permitir("ambito-a", "victima", 1, 60_000, 5001)).toBe(false);
+  });
+
+  it("la poda respeta el vencimiento de cada entrada, no la ventana de quien la provoca", () => {
+    expect(permitir("mixto", "larga", 1, 60_000, 0)).toBe(true);
+    for (let i = 0; i < 9999; i++) permitir("mixto", `${i}`, 1, 10, 1);
+    permitir("mixto", "ultima", 1, 10, 5000);
+    expect(permitir("mixto", "larga", 1, 60_000, 5001)).toBe(false);
   });
 
   it.each([
@@ -87,5 +117,31 @@ describe("límite de solicitudes", () => {
   it("solo cuenta el último valor de X-Forwarded-For: lo que anteponga el visitante no cambia la IP", () => {
     const seen = ["1.1.1.1", "2.2.2.2, 3.3.3.3"].map((forged) => ipCliente(request({ "x-forwarded-for": `${forged}, 203.0.113.7` })));
     expect(seen).toEqual(["203.0.113.7", "203.0.113.7"]);
+  });
+
+  describe("saltos de confianza", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const forwarded = request({ "x-forwarded-for": "1.1.1.1, 198.51.100.9, 203.0.113.7" });
+
+    it.each([
+      ["1", "203.0.113.7"],
+      ["2", "198.51.100.9"],
+    ])("con %s toma %s", (hops, expected) => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", hops);
+      expect(ipCliente(forwarded)).toBe(expected);
+    });
+
+    it("con menos valores que saltos no toma uno del visitante", () => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "2");
+      expect(ipCliente(request({ "x-forwarded-for": "203.0.113.7" }))).toBe("desconocida");
+    });
+
+    it.each(["", "0", "-1", "1.5", "dos", " 2", "100"])("el valor inválido %j falla cerrado", (hops) => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", hops);
+      expect(() => ipCliente(forwarded)).toThrow("NOVUSITIOS_TRUSTED_PROXY_HOPS");
+    });
   });
 });

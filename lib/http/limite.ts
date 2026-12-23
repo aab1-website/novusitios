@@ -3,30 +3,36 @@
 
 import { isIPv6 } from "node:net";
 
-type Window = { start: number; count: number };
+type Window = { expiresAt: number; count: number };
 
-/** Tope de claves: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
+/** Tope de claves por ámbito: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
 const MAX_KEYS = 10_000;
 
-const scope = globalThis as { __novusitiosLimites?: Map<string, Window> };
-const windows = (scope.__novusitiosLimites ??= new Map<string, Window>());
+const scope = globalThis as { __novusitiosAmbitos?: Map<string, Map<string, Window>> };
+const scopes = (scope.__novusitiosAmbitos ??= new Map<string, Map<string, Window>>());
 
-/** Cuenta una solicitud de `key` y devuelve `false` si pasa de `max` en la ventana. */
-export function permitir(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+/**
+ * Cuenta una solicitud de `key` dentro de `ambito` y devuelve `false` si pasa de `max` en la ventana. Cada ámbito tiene su
+ * propio mapa y su tope: las claves de uno no desalojan las de otro. El ámbito lo fija el servidor (ruta y comercio), nunca
+ * el visitante, porque el número de ámbitos no tiene tope.
+ */
+export function permitir(ambito: string, key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  let windows = scopes.get(ambito);
+  if (windows === undefined) scopes.set(ambito, (windows = new Map()));
   const current = windows.get(key);
-  if (current === undefined || now - current.start >= windowMs) {
+  if (current === undefined || now >= current.expiresAt) {
     // Se reinserta al final: el orden del mapa es el de antigüedad de cada ventana.
     windows.delete(key);
-    windows.set(key, { start: now, count: 1 });
-    if (windows.size > MAX_KEYS) prune(now, windowMs);
+    windows.set(key, { expiresAt: now + windowMs, count: 1 });
+    if (windows.size > MAX_KEYS) prune(windows, now);
     return true;
   }
   current.count += 1;
   return current.count <= max;
 }
 
-function prune(now: number, windowMs: number): void {
-  for (const [key, window] of windows) if (now - window.start >= windowMs) windows.delete(key);
+function prune(windows: Map<string, Window>, now: number): void {
+  for (const [key, window] of windows) if (now >= window.expiresAt) windows.delete(key);
   for (const key of windows.keys()) {
     if (windows.size <= MAX_KEYS) break;
     windows.delete(key);
@@ -34,13 +40,27 @@ function prune(now: number, windowMs: number): void {
 }
 
 /**
- * IP del cliente. Detrás de Cloud Run el único valor fiable de `X-Forwarded-For` es **el último**: lo agrega Cloud Run con
- * la IP que se conectó. Todos los anteriores los envía el propio visitante, y usarlos permitiría evadir el límite cambiando
- * la cabecera en cada solicitud. Si se antepone un balanceador, este agrega además su IP y hay que ajustar la posición.
- * En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
+ * Saltos de confianza de `X-Forwarded-For` (`NOVUSITIOS_TRUSTED_PROXY_HOPS`, leída en cada llamada; por omisión 1). Un valor
+ * inválido es un error de configuración y se lanza: no se adivina qué posición es fiable.
+ */
+function trustedHops(): number {
+  const raw = process.env.NOVUSITIOS_TRUSTED_PROXY_HOPS;
+  if (raw === undefined) return 1;
+  if (!/^[1-9]\d?$/.test(raw)) throw new Error("NOVUSITIOS_TRUSTED_PROXY_HOPS debe ser un entero entre 1 y 99");
+  return Number(raw);
+}
+
+/**
+ * IP del cliente: el valor de `X-Forwarded-For` situado a tantos saltos del final como indique la configuración. Con 1
+ * (Cloud Run directo) es **el último**, que agrega Cloud Run con la IP que se conectó; con un balanceador delante son 2 y
+ * el cliente es el penúltimo. Todo lo anterior lo envía el propio visitante y usarlo permitiría evadir el límite.
+ *
+ * Al anteponer un balanceador hay que restringir además el ingreso del servicio de Cloud Run (solo balanceador): con el
+ * ingreso abierto, quien llame directo a Cloud Run elige el penúltimo valor. Si hay menos valores que saltos se devuelve
+ * «desconocida». En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
  */
 export function ipCliente(request: Request): string {
-  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim().split("%")[0];
+  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-trustedHops())?.trim().split("%")[0];
   if (!ip) return "desconocida";
   return isIPv6(ip) ? ipv6Network(ip) : ip;
 }

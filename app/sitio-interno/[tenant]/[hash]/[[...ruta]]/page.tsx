@@ -3,6 +3,7 @@ import type { BlockErrorInfo, RenderContext, RouteResolution } from "@novusitios
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { getCatalogReader, getMediaResolver, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
@@ -39,7 +40,11 @@ async function resolveRequest(params: Props["params"]) {
   const tenant = await routeTenant(tenantId, hash);
   const path = pathFromSegments(ruta);
   const { routes } = await getSite(tenant);
-  return { tenantId, hash, tenant, ...(await loadPage(tenantId, hash, path === null ? null : cacheKeyPath(routes, path))) };
+  const page = await loadPage(tenantId, hash, path === null ? null : cacheKeyPath(routes, path));
+  // La ruta fija de «no encontrada» es común a toda dirección inexistente del comercio y Next incluye en los datos de React la
+  // dirección que se pidió: se renderiza en cada petición y no se guarda, para que nadie reciba la de otro visitante.
+  if (page.resolution.kind === "notFound") await connection();
+  return { tenantId, hash, tenant, ...page };
 }
 
 /**
@@ -78,8 +83,8 @@ export default async function Page({ params, searchParams }: Props) {
   const media = await getMediaResolver(tenant);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
   const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features: await getRenderFeatures(tenant) };
-  // Una dirección inexistente responde 404: `notFound()` corre durante el prerenderizado, antes de empezar la respuesta, y
-  // dibuja `not-found.tsx` dentro del armazón del comercio. El `proxy` envía todas a una sola ruta por comercio, para no
+  // Una dirección inexistente dibuja `not-found.tsx` dentro del armazón del comercio; el estado 404 lo fija el `proxy`, porque
+  // tras `connection()` `notFound()` ya no puede cambiarlo. El `proxy` envía todas a una sola ruta por comercio, para no
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
   // React y se pintan en el navegador; el HTML inicial solo trae el `noindex`.
   if (resolution.kind === "notFound") notFound();

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { MAX_API_BODY_BYTES } from "@/lib/http/solicitud";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 import { NOT_FOUND_PATH, currentSiteHash, internalPath, routeExists } from "@/lib/tenancy/ruta-interna";
 
@@ -51,6 +52,20 @@ function passesThrough(pathname: string): boolean {
   return pathname.startsWith("/api/") || pathname === "/robots.txt" || pathname === "/sitemap.xml";
 }
 
+const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Next recorta sin error el cuerpo que pasa de `proxyClientMaxBodySize` y después ajusta `Content-Length`, así que la ruta
+ * no puede notarlo. Aquí la cabecera aún es la original: un cuerpo de `/api/` solo entra con una longitud declarada que no
+ * pase del tope, muy por debajo de ese recorte. Devuelve el rechazo (411 o 413, sin cuerpo) o `null`.
+ */
+function rejectedBody(request: NextRequest): NextResponse | null {
+  if (!BODY_METHODS.has(request.method)) return null;
+  const length = request.headers.get("content-length");
+  const status = length === null || !/^\d+$/.test(length) ? 411 : Number(length) > MAX_API_BODY_BYTES ? 413 : null;
+  return status === null ? null : new NextResponse(null, { status, headers: { "cache-control": "no-store" } });
+}
+
 function notFound(): NextResponse {
   return new NextResponse("No encontrado", { status: 404 });
 }
@@ -71,20 +86,28 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const headers = new Headers(request.headers);
   headers.delete(MARK_HEADER);
+  if (pathname.startsWith("/api/")) {
+    const rejected = rejectedBody(request);
+    if (rejected !== null) return rejected;
+  }
   if (passesThrough(pathname)) return NextResponse.next({ request: { headers } });
 
   const hash = await currentSiteHash(tenant);
   let destination: URL;
-  if (await routeExists(tenant, pathname)) {
+  let status: number | undefined;
+  // Con la ruta decodificada, una dirección con caracteres codificados responde como la normal y comparte su entrada de caché.
+  if (await routeExists(tenant, decoded)) {
     destination = request.nextUrl.clone();
-    destination.pathname = internalPath(tenant.tenantId, hash, pathname);
+    destination.pathname = internalPath(tenant.tenantId, hash, decoded);
   } else {
-    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que responde 404 con el armazón del
-    // comercio. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la dirección pedida no la tenía.
+    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
+    // del comercio y sin almacenarse; el estado 404 se fija aquí. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la
+    // dirección pedida no la tenía.
     destination = new URL(internalPath(tenant.tenantId, hash, NOT_FOUND_PATH), request.url);
+    status = 404;
   }
   headers.set(MARK_HEADER, MARK);
-  return NextResponse.rewrite(destination, { request: { headers } });
+  return NextResponse.rewrite(destination, { request: { headers }, status });
 }
 
 export const config = {

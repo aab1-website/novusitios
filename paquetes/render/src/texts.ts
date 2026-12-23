@@ -67,4 +67,6 @@ export const PLATFORM_TEXTS = Object.freeze({
   orderSimulatePay: "Simular pago aprobado",
   fakeQrLabel: "Código QR de prueba: no sirve para pagar",
   orderTotal: "Total",
+  // Cantidad acumulada del producto en el carrito, tras agregar.
+  cartLineQuantity: "En el carrito:",
 });

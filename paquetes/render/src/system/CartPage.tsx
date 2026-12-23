@@ -11,7 +11,10 @@ export function CartPage({ ctx }: { ctx: RenderContext }): ReactNode {
     <>
       <HeaderSpacer />
       <section data-system="cart" className="contenedor py-14">
-        <h1 className="titulo-seccion mb-10">{ctx.site.systemPages.cart.title}</h1>
+        {/* `tabIndex`: recibe el foco al quitar la última línea. */}
+        <h1 className="titulo-seccion mb-10" tabIndex={-1}>
+          {ctx.site.systemPages.cart.title}
+        </h1>
         <CartView mode="cart" emptyText={PLATFORM_TEXTS.cartEmpty} checkoutHref={ctx.site.routes.checkout} />
       </section>
     </>

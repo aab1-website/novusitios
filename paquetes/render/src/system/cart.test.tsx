@@ -89,6 +89,29 @@ describe("cartStore", () => {
     subscribeCart(() => {})();
     expect(addToCart("chal-demo", "Chal", 1)).toBe("added");
     expect(getCart()).toHaveLength(1);
+    // Ni el siguiente cambio ni una vista que se monta después pierden la copia en memoria.
+    expect(addToCart("manta-demo", "Manta", 1)).toBe("added");
+    subscribeCart(() => {})();
+    expect(getCart()).toHaveLength(2);
+    // Con el almacenamiento de vuelta, el siguiente cambio lo guarda todo.
+    vi.restoreAllMocks();
+    setCartQuantity("chal-demo", 2);
+    expect(stored()).toHaveLength(2);
+  });
+
+  it("sin nadie escuchando, cada cambio parte de lo que otra pestaña dejó guardado", () => {
+    const other = { slug: "b", quantity: 1, name: "B" };
+    const elsewhere = (): void => localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), other]));
+    addToCart("a", "A", 1);
+    elsewhere();
+    addToCart("c", "C", 1);
+    expect(getCart().map((line) => line.slug)).toEqual(["a", "b", "c"]);
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), { ...other, slug: "d" }]));
+    setCartQuantity("a", 2);
+    expect(getCart().map((line) => line.slug)).toEqual(["a", "b", "c", "d"]);
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify([...getCart(), { ...other, slug: "e" }]));
+    removeFromCart("a");
+    expect(getCart().map((line) => line.slug)).toEqual(["b", "c", "d", "e"]);
   });
 
   it("un cambio hecho en otra pestaña se vuelve a leer", () => {
@@ -110,7 +133,9 @@ describe("AddToCartButton", () => {
     await choose(container.querySelector("select")!, "2");
     await click(container.querySelector("button"));
     expect(stored()).toEqual([{ slug: "chal-demo", name: "Chal de ejemplo", quantity: 2 }]);
-    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito");
+    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito. En el carrito: 2");
+    await click(container.querySelector("button"));
+    expect(container.querySelector("[role=status]")?.textContent).toBe("Agregado al carrito. En el carrito: 4");
     await choose(container.querySelector("select")!, "10");
     await click(container.querySelector("button"));
     expect(container.querySelector("[role=status]")?.textContent).toBe("Máximo 10 unidades por producto.");
@@ -169,6 +194,31 @@ describe("CartView", () => {
     for (const button of [...container.querySelectorAll("button")]) await click(button);
     expect(stored()).toEqual([]);
     expect(container.textContent).toBe("Su carrito está vacío.");
+  });
+
+  it("al quitar, el foco pasa al «Quitar» siguiente o al título, y el vacío se anuncia en la misma región", async () => {
+    reset(JSON.stringify(["a", "b", "c"].map((slug) => ({ slug, quantity: 1, name: slug.toUpperCase() }))));
+    stubQuote();
+    await render(
+      <section>
+        <h1 tabIndex={-1}>Carrito</h1>
+        {view("cart")}
+      </section>,
+    );
+    const status = container.querySelector("[role=status]")!;
+    const remove = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="Quitar: ${name}"]`)!;
+    const press = async (name: string): Promise<void> => {
+      remove(name).focus();
+      await click(remove(name));
+    };
+    await press("B");
+    expect(document.activeElement).toBe(remove("C"));
+    await press("C");
+    expect(document.activeElement).toBe(remove("A"));
+    await press("A");
+    expect(document.activeElement).toBe(container.querySelector("h1"));
+    expect(container.querySelector("[role=status]")).toBe(status);
+    expect(status.textContent).toBe("Su carrito está vacío.");
   });
 
   it("el resumen no deja cambiar, quitar ni seguir", async () => {

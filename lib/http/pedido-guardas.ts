@@ -10,9 +10,7 @@ export function strictSameOrigin(request: Request): boolean {
   return sameOrigin(request);
 }
 
-// PROVISIONAL: con la rama G la llamada pasa a `permitir(`pedidos:${tenantId}`, `${scope}:${ipCliente(request)}`, max, windowMs)`;
-// solo cambia la línea de abajo. Allí `ipCliente` puede lanzar: la llamada debe quedar cubierta por el manejo de errores.
 /** Cuenta la petición en el ámbito, el comercio y la IP. El límite es por instancia: no evita pedidos duplicados. */
 export function permitirPedido(scope: string, tenantId: string, request: Request, max: number, windowMs: number): boolean {
-  return permitir(`${tenantId}:${scope}:${ipCliente(request)}`, max, windowMs);
+  return permitir(`pedidos:${tenantId}`, `${scope}:${ipCliente(request)}`, max, windowMs);
 }

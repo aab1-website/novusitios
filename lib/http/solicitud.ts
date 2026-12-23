@@ -1,6 +1,12 @@
 // Comprobaciones comunes de los manejadores de `/api/`. El comercio y el origen salen solo de `Host`, nunca de una
 // cabecera reenviada.
 
+/**
+ * Tope común del cuerpo de `/api/`: lo aplica el `proxy` a la longitud declarada y cada ruta a los bytes que lee. Debe ser
+ * menor que `proxyClientMaxBodySize` (`next.config.ts`).
+ */
+export const MAX_API_BODY_BYTES = 8192;
+
 /** Cuerpo que no se puede aceptar: demasiado grande (413) o que no es JSON (400). */
 export class BodyError extends Error {
   constructor(
@@ -67,4 +73,13 @@ export function sameOrigin(request: Request): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Modo estricto para lo que escribe o envía datos (contacto, pedidos): exige una señal positiva del navegador, el `Origin`
+ * del mismo host o `Sec-Fetch-Site: same-origin`. Sin ambas se rechaza.
+ */
+export function sameOriginStrict(request: Request): boolean {
+  if (request.headers.get("origin") === null) return request.headers.get("sec-fetch-site") === "same-origin";
+  return sameOrigin(request);
 }
