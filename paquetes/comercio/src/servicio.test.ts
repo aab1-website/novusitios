@@ -202,6 +202,18 @@ describe("servicio de pedidos", () => {
     expect((await placeOrder(deps, request(), crypto.randomUUID())).placed.token).not.toBe(first.placed.token);
   });
 
+  it("la misma clave de idempotencia en dos comercios, y en dos pedidos del mismo, da tokens distintos", async () => {
+    const { deps, advance } = setup();
+    const key = crypto.randomUUID();
+    const first = (await placeOrder(deps, request(), key)).placed;
+    const otherTenant = (await placeOrder(setup().deps, request(), key)).placed;
+    // Vencida la clave, la misma vuelve a crear un pedido.
+    advance(10 * 60_000);
+    const second = (await placeOrder(deps, request(), key)).placed;
+    expect(second.order.ref).not.toBe(first.order.ref);
+    expect(new Set([first.token, otherTenant.token, second.token]).size).toBe(3);
+  });
+
   it("el tope de 200 pedidos desplaza al más antiguo", async () => {
     const { deps, state } = setup();
     const first = (await placeOrder(deps, request(), "k0")).placed;
