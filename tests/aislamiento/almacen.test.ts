@@ -1,0 +1,99 @@
+import { demoSiteA } from "@novusitios/esquema/fixtures";
+import { hashSite } from "@novusitios/esquema/hash";
+import { describe, expect, it, vi } from "vitest";
+import { createMemoryStore, type TenantRecord } from "@/lib/tenancy/almacen-memoria";
+import { testRecords } from "@/lib/tenancy/datos-prueba";
+import { belongsTo } from "@/lib/tenancy/filtro";
+import { SECRET_NAMES, secretName, type SecretName } from "@/lib/tenancy/secretos";
+
+vi.mock("server-only", () => ({}));
+
+const records = await testRecords("staging");
+const [a, b] = records as [TenantRecord, TenantRecord, TenantRecord];
+
+describe("secretName", () => {
+  it("separa con «--» y la lista de nombres es cerrada", () => {
+    expect(SECRET_NAMES).toEqual(["commerce-api-key"]);
+    expect(secretName("demo-a", "commerce-api-key")).toBe("tenant-demo-a--commerce-api-key");
+    // Dos pares distintos nunca dan el mismo nombre.
+    expect(secretName("demo", "x-commerce-api-key" as SecretName)).not.toBe(secretName("demo-x", "commerce-api-key"));
+  });
+
+  it("el repositorio rechaza un nombre fuera de la lista", async () => {
+    const { getSecret } = await import("@/lib/tenancy/repositorio");
+    const { resolveTenantByHost } = await import("@/lib/tenancy/resolucion");
+    const ctx = (await resolveTenantByHost("demo-a.example", "staging"))!;
+    await expect(getSecret(ctx, "otro-secreto" as SecretName)).rejects.toThrow("fuera de la lista");
+  });
+});
+
+describe("belongsTo", () => {
+  it("compara el identificador completo", () => {
+    expect(belongsTo(a, "demo-a")).toBe(true);
+    expect(belongsTo(a, "demo-b")).toBe(false);
+    expect(belongsTo(a, "demo")).toBe(false);
+  });
+});
+
+describe("createMemoryStore", () => {
+  it("entrega cada dato por comercio y null para uno desconocido", () => {
+    const store = createMemoryStore(records);
+    expect(store.byId("demo-b")?.domains).toEqual(["demo-b.example"]);
+    expect(store.byDomain("demo-c.example")?.tenantId).toBe("demo-c");
+    expect(store.site("demo-c")?.hash).toBe(hashSite(demoSiteA));
+    expect(store.byId("nadie")).toBeNull();
+    expect(store.byDomain("nadie.example")).toBeNull();
+    expect(store.site("nadie")).toBeNull();
+    expect(store.commerceData("nadie")).toBeNull();
+    expect(store.media("nadie").size).toBe(0);
+    expect(store.secret("tenant-nadie--commerce-api-key")).toBeNull();
+  });
+
+  it("falla si un dominio está en dos comercios", () => {
+    const copy = { ...b, config: { ...b.config, domains: ["demo-b.example", "demo-a.example"] } };
+    expect(() => createMemoryStore([a, copy])).toThrow("El dominio demo-a.example está en dos comercios");
+  });
+
+  it("falla si se repite un identificador", () => {
+    const copy = { ...a, config: { ...a.config, domains: ["otro.example"], canonicalOrigin: "https://otro.example" } };
+    expect(() => createMemoryStore([a, copy])).toThrow("Identificador de comercio repetido");
+  });
+
+  it("valida la configuración y el sitio, y descarta los registros inválidos del catálogo", () => {
+    expect(() => createMemoryStore([{ ...a, config: { ...a.config, canonicalOrigin: "https://ajeno.example" } }])).toThrow("configuración");
+    expect(() => createMemoryStore([{ ...a, site: {} }])).toThrow("El sitio del comercio demo-a");
+    // Un identificador reservado distinto de «referencia» sigue prohibido.
+    expect(() => createMemoryStore([{ ...a, config: { ...a.config, tenantId: "muestra" } }])).toThrow("configuración");
+    const store = createMemoryStore([{ ...a, commerce: { catalog: { categories: [], products: [{ slug: "x" }] }, expectedApiKey: "k" } }]);
+    expect(store.commerceData("demo-a")?.catalog.products).toEqual([]);
+  });
+});
+
+describe("repositorio", () => {
+  async function open(tenant: string) {
+    const repo = await import("@/lib/tenancy/repositorio");
+    const { resolveTenantByHost } = await import("@/lib/tenancy/resolucion");
+    return { repo, ctx: (await resolveTenantByHost(`${tenant}.example`, "staging"))! };
+  }
+
+  it("el lector de catálogo pone el precio formateado y filtra por categoría, identificador, SKU y texto", async () => {
+    const { repo, ctx } = await open("demo-c");
+    const catalog = await repo.getCatalogReader(ctx);
+    expect((await catalog.categoryBySlug("chales"))?.name).toBe("Chales");
+    expect(await catalog.categoryBySlug("tazas")).toBeNull();
+    expect((await catalog.productsByCategory("mantas")).map((p) => p.slug)).toEqual(["manta-demo"]);
+    expect(await catalog.productBySlug("chal-demo")).toMatchObject({ priceLabel: "Bs 200,00", inStock: true });
+    expect(await catalog.productBySlug("chal-demo")).not.toHaveProperty("priceCents");
+    expect(await catalog.productBySlug("jarra-demo")).toBeNull();
+    expect((await catalog.productsBySkus(["CHAL-001"])).map((p) => p.slug)).toEqual(["chal-demo"]);
+    expect((await catalog.search("MANTA")).map((p) => p.slug)).toEqual(["manta-demo"]);
+    expect((await catalog.search("chal-001")).map((p) => p.slug)).toEqual(["chal-demo"]);
+    expect(await catalog.search("zzz")).toEqual([]);
+  });
+
+  it("el comercio cotiza con el catálogo del propio comercio", async () => {
+    const { repo, ctx } = await open("demo-c");
+    const quote = await (await repo.getCommerce(ctx)).quote([{ slug: "chal-demo", quantity: 2 }]);
+    expect(quote.totalCents).toBe(40000);
+  });
+});
