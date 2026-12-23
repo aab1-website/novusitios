@@ -4,7 +4,11 @@
 //   node scripts/aislamiento/verificar.mts             usa NOVUSITIOS_URL_A, _B y _C y, si el servicio es privado,
 //                                                      NOVUSITIOS_TOKEN (token de identidad)
 //
-// Código de salida: 0 sin fallas, 1 con alguna falla, 2 si faltan o sobran datos de entrada. Ni las direcciones ni el token
+// Antes de sembrar marcas o enviar datos, cada dirección debe responder como un servidor de prueba (salud, `robots.txt` con
+// bloqueo total y marca ficticia en la portada): el guion no escribe en un sitio real.
+//
+// Código de salida: 0 sin fallas, 1 con alguna falla, 2 si faltan o sobran datos de entrada o alguna dirección no responde como
+// un servidor de prueba. Ni las direcciones ni el token
 // se escriben: la salida solo nombra variables, comprobaciones y estados. Todos los datos esperados son ficticios.
 // Uso completo: docs/AISLAMIENTO.md.
 
@@ -53,6 +57,8 @@ const ROUNDS = 10;
 const CONTACT_BLOCK = "contact-block";
 const CACHED = "s-maxage=30, stale-while-revalidate=270";
 const NOT_STORED = /private.*no-store/;
+/** `robots.txt` fuera de producción: bloqueo total. */
+const BLOCKING_ROBOTS = "User-agent: *\nDisallow: /\n";
 
 /** Cabeceras de cada variante con la que React pide una página. */
 const VARIANTS: Readonly<Record<string, Record<string, string>>> = {
@@ -167,6 +173,30 @@ function foreign(name: Name, text: string): string[] {
 }
 
 type Report = (name: Name | "A B C", check: string, run: () => Promise<string | void>) => Promise<void>;
+
+/**
+ * Guarda contra servidores reales: solo lecturas, y ante el primer fallo no se envía nada más. Un servicio en producción no
+ * bloquea todo en `robots.txt` ni muestra una marca ficticia.
+ */
+async function requireTestServers(send: Client): Promise<void> {
+  for (const name of NAMES) {
+    const checks: readonly (readonly [string, string, (body: string) => boolean])[] = [
+      ["/health/", "la salud no respondió 200", () => true],
+      ["/robots.txt", "`robots.txt` no es el bloqueo total", (body) => body === BLOCKING_ROBOTS],
+      ["/", "la portada no muestra la marca de prueba", (body) => body.includes(EXPECTED[name].brand)],
+    ];
+    for (const [target, problem, accepts] of checks) {
+      const stop = (detail: string) => new Usage(`El comercio ${name} no responde como un servidor de prueba (${detail}): no se envió nada más`);
+      let response: Reply;
+      try {
+        response = await send(name, target);
+      } catch (error) {
+        throw stop(describe(error));
+      }
+      if (response.status !== 200 || !accepts(response.body)) throw stop(problem);
+    }
+  }
+}
 
 /** La dirección de un visitante (consulta, ruta, texto buscado) no llega a lo que recibe otro. Va primero: las entradas aún son nuevas. */
 async function checkLeaks(send: Client, report: Report): Promise<void> {
@@ -289,8 +319,8 @@ async function checkPages(send: Client, report: Report): Promise<void> {
         const forged: Record<string, string> = { "x-novusitios-interno": "inventada", "x-novusitios-dominio": `${own.tenantId}.example` };
         for (const headers of [{}, forged]) {
           const response = await send(name, target, { headers });
-          // Next puede redirigir antes una barra repetida; lo que no puede haber es contenido.
-          expect(response.status === 404 || response.status === 308, `estado ${response.status}`);
+          // Next redirige antes una barra repetida (308); en las demás formas solo vale 404.
+          expect(response.status === 404 || (response.status === 308 && target.startsWith("//")), `estado ${response.status}`);
           expect(!NAMES.some((other) => response.body.includes(EXPECTED[other].brand)), "con contenido de un comercio");
         }
       }
@@ -310,7 +340,7 @@ async function checkPages(send: Client, report: Report): Promise<void> {
     await report(name, "robots bloquea todo (fuera de producción)", async () => {
       const response = await send(name, "/robots.txt");
       expect(response.status === 200, `estado ${response.status}`);
-      expect(response.body === "User-agent: *\nDisallow: /\n", "otro contenido");
+      expect(response.body === BLOCKING_ROBOTS, "otro contenido");
     });
   }
 }
@@ -367,8 +397,17 @@ function describe(error: unknown): string {
 
 type Server = { port: number; log: () => string; stop: () => Promise<void> };
 
+/**
+ * Entorno del servidor hijo de `--local`: sin el token ni las direcciones de un servicio desplegado, y sin lo que cambiaría
+ * el comercio de respaldo o la lectura de la dirección del visitante.
+ */
+export function localServerEnv(env: NodeJS.ProcessEnv, port: number): NodeJS.ProcessEnv {
+  const own = Object.entries(env).filter(([name]) => !/^NOVUSITIOS_(TOKEN$|URL_|DEMO_SITE$|TRUSTED_PROXY_HOPS$)/.test(name));
+  return { ...Object.fromEntries(own), APP_ENV: "staging", NODE_ENV: "production", HOSTNAME: "0.0.0.0", PORT: String(port) };
+}
+
 /** Servidor compilado, como en `staging`. Se detiene siempre con `stop`. */
-async function startLocal(): Promise<Server> {
+async function startLocal(env: NodeJS.ProcessEnv): Promise<Server> {
   const root = path.resolve(import.meta.dirname, "../..");
   const cwd = path.join(root, ".next/standalone");
   if (!existsSync(path.join(cwd, "server.js"))) throw new Usage("Falta la compilación: ejecute `pnpm run build`");
@@ -381,7 +420,7 @@ async function startLocal(): Promise<Server> {
   });
   const child = spawn(process.execPath, ["server.js"], {
     cwd,
-    env: { ...process.env, APP_ENV: "staging", NODE_ENV: "production", HOSTNAME: "0.0.0.0", PORT: String(port) },
+    env: localServerEnv(env, port),
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -439,11 +478,12 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv, writ
     if (argv.some((arg) => arg !== "--local")) throw new Usage("El único argumento admitido es --local");
     let targets: Record<Name, Target>;
     if (local) {
-      server = await startLocal();
+      server = await startLocal(env);
       targets = localTargets(server.port);
     } else targets = remoteTargets(env);
     const internal = new Map<Name, Set<string>>(NAMES.map((name) => [name, new Set<string>()]));
     const send = createClient(targets, local ? undefined : env.NOVUSITIOS_TOKEN, internal);
+    await requireTestServers(send);
     await checkLeaks(send, report);
     await checkPages(send, report);
     await checkApis(send, targets, report);

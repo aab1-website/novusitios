@@ -20,7 +20,8 @@ node scripts/aislamiento/verificar.mts --local
 ```
 
 Levanta `.next/standalone/server.js` con `APP_ENV=staging`, habla con él con el `Host` de cada comercio, revisa además su
-registro (cada mensaje de contacto se entregó solo a su comercio) y lo detiene. No usa variables propias.
+registro (cada mensaje de contacto se entregó solo a su comercio) y lo detiene. No necesita variables propias, y el
+servidor hijo no hereda `NOVUSITIOS_TOKEN`, `NOVUSITIOS_URL_*`, `NOVUSITIOS_DEMO_SITE` ni `NOVUSITIOS_TRUSTED_PROXY_HOPS`.
 
 ## Contra un servidor desplegado
 
@@ -37,7 +38,11 @@ node scripts/aislamiento/verificar.mts
 
 El guion no escribe las direcciones ni el token. Solo admite `http` en el propio equipo (por ejemplo, un servidor con
 `APP_ENV=local` y `http://demo-b.localhost:<puerto>`). La salida es una tabla en Markdown; el código de salida es 0 sin
-fallas, 1 con alguna falla y 2 si falta una variable o no es válida.
+fallas, 1 con alguna falla y 2 si falta una variable, no es válida o alguna dirección no responde como servidor de prueba.
+
+Antes de sembrar marcas o enviar datos, el guion exige en las tres direcciones que `/health/` responda 200, que
+`/robots.txt` sea el bloqueo total (`Disallow: /`) y que la portada muestre la marca ficticia del comercio de prueba. Si
+algo no se cumple, no envía nada más y sale con código 2: no escribe en un sitio real.
 
 ## Cómo se atienden B y C en staging
 
