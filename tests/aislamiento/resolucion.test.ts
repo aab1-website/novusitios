@@ -109,7 +109,7 @@ describe("resolveTenantByHost", () => {
     });
     const { resolveTenantByHost: resolve } = await import("@/lib/tenancy/resolucion");
     expect((await resolve("demo-c.example", "production"))?.tenantId).toBe("demo-c");
-    for (const host of ["demo-c---x.a.run.app", "demo-c.localhost", "evil.example"]) expect(await resolve(host, "production"), host).toBeNull();
+    for (const host of ["demo-c---x.a.run.app", "demo-c.localhost", "evil.example", "x-demo-c.example", "sub.demo-c.example"]) expect(await resolve(host, "production"), host).toBeNull();
     vi.doUnmock("@/lib/tenancy/almacen");
     vi.resetModules();
   });
