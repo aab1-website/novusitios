@@ -81,9 +81,9 @@ function logBlockError(tenantId: string) {
 
 export default async function Page({ params }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
-  const media = await getMediaResolver(tenant);
+  const [media, features] = await Promise.all([getMediaResolver(tenant), getRenderFeatures(tenant)]);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
-  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features: await getRenderFeatures(tenant) };
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features };
   // Una dirección inexistente dibuja `not-found.tsx` dentro del armazón del comercio; el estado 404 lo fija el `proxy`, porque
   // tras `connection()` `notFound()` ya no puede cambiarlo. El `proxy` envía todas a una sola ruta por comercio, para no
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de

@@ -3,7 +3,7 @@ import { IconMail, IconPhone } from "../layout/icons.tsx";
 import { linkHref } from "../links.ts";
 import { MediaImage } from "../media.tsx";
 import { SiteLink } from "../SiteLink.tsx";
-import { PLATFORM_TEXTS } from "../texts.ts";
+import { ContactFormClient } from "./ContactFormClient.tsx";
 import { Heading, itemLevel, proseHeadingBase } from "./heading.tsx";
 import { BrandMark, hasCardContent, LocationCard, Rich, SECTION_TITLE_CLASS } from "./shared.tsx";
 import type { BlockProps } from "./types.ts";
@@ -11,10 +11,9 @@ import type { BlockProps } from "./types.ts";
 /** Título del formulario: la escala de títulos (26 px) en todos los anchos. */
 const FORM_TITLE_CLASS = "text-titulo uppercase text-primary";
 
-/** Formulario de contacto: solo se dibuja; el envío llega en el bloque 4. */
-function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">["block"]["form"]>; level: 1 | 2 | 3 }): ReactElement {
-  // PLAN: DP3: el formulario no envía a ningún lado (sin `action`, sin manejador, botón deshabilitado); el envío, el asunto
-  // (`form.subject`) y el campo trampa contra bots se conectan en el bloque 4.
+/** Título y presentación del formulario; el formulario mismo es de cliente. */
+function ContactForm({ blockId, enabled, form, level }: { blockId: string; enabled: boolean; form: NonNullable<BlockProps<"contact">["block"]["form"]>; level: 1 | 2 | 3 }): ReactElement {
+  // El asunto (`form.subject`) no viaja al navegador: lo pone el servidor a partir de `blockId`.
   return (
     <div>
       {form.title !== undefined && (
@@ -23,28 +22,7 @@ function ContactForm({ form, level }: { form: NonNullable<BlockProps<"contact">[
         </Heading>
       )}
       {form.intro !== undefined && <p className="mb-8 mt-3 text-[14px]">{form.intro}</p>}
-      <form className="space-y-7">
-        <label className="block">
-          <span className="etiqueta">{PLATFORM_TEXTS.formName}</span>
-          <input name="name" required autoComplete="name" className="campo" />
-        </label>
-        <label className="block">
-          <span className="etiqueta">{PLATFORM_TEXTS.formEmail}</span>
-          <input name="email" type="email" required autoComplete="email" className="campo" />
-        </label>
-        <label className="block">
-          <span className="etiqueta">{PLATFORM_TEXTS.formPhone}</span>
-          <input name="phone" type="tel" autoComplete="tel" className="campo" />
-        </label>
-        <label className="block">
-          <span className="etiqueta">{PLATFORM_TEXTS.formMessage}</span>
-          <textarea name="message" required rows={5} className="campo resize-y" />
-        </label>
-        <button type="button" className="boton" disabled>
-          {form.submitLabel}
-        </button>
-        <p className="text-[13px]">{PLATFORM_TEXTS.formDisabled}</p>
-      </form>
+      <ContactFormClient blockId={blockId} enabled={enabled} submitLabel={form.submitLabel} />
     </div>
   );
 }
@@ -121,7 +99,7 @@ export function Contact({ block, ctx, headingLevel }: BlockProps<"contact">): Re
   return (
     <div className={`contenedor seccion grid gap-14 ${block.form === undefined ? "" : "md:grid-cols-2"}`}>
       {info}
-      {block.form !== undefined && <ContactForm form={block.form} level={itemLevel(headingLevel, hasTitle)} />}
+      {block.form !== undefined && <ContactForm blockId={block.id} enabled={ctx.features?.contactForm === true} form={block.form} level={itemLevel(headingLevel, hasTitle)} />}
     </div>
   );
 }
