@@ -178,6 +178,8 @@ const product = (slug: string, categorySlugs: string[]): CatalogProduct => ({ sl
 const PRODUCTS = [product("uno", ["llena"]), product("dos", ["llena"]), product("tres", ["llena"]), product("huerfano", [])];
 const SAMPLE: CatalogReader = {
   rootCategories: async () => [category("llena"), category("vacia")],
+  childCategories: async (slug) => (slug === "llena" ? [category("hija")] : []),
+  allProducts: async () => PRODUCTS,
   categoryBySlug: async (slug) => (slug === "llena" || slug === "vacia" ? category(slug) : null),
   productsByCategory: async (slug) => PRODUCTS.filter((p) => p.categorySlugs.includes(slug)),
   productBySlug: async (slug) => PRODUCTS.find((p) => p.slug === slug) ?? null,

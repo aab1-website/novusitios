@@ -37,6 +37,8 @@ export function withCatalogImages(base: CatalogReader): CatalogReader {
   const product = (p: CatalogProduct): CatalogProduct => ({ ...p, images: [photo(`producto-${p.slug}`, `Foto de ${p.name}`), photo(`producto-${p.slug}-detalle`, `Detalle de ${p.name}`)] });
   return Object.freeze({
     rootCategories: async () => (await base.rootCategories()).map(category),
+    childCategories: async (slug: string) => (await base.childCategories(slug)).map(category),
+    allProducts: async () => (await base.allProducts()).map(product),
     categoryBySlug: async (slug: string) => {
       const found = await base.categoryBySlug(slug);
       return found === null ? null : category(found);

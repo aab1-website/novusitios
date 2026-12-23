@@ -10,6 +10,8 @@ describe("emptyCatalog", () => {
   it("no tiene nada y está congelado", async () => {
     expect(Object.isFrozen(emptyCatalog)).toBe(true);
     expect(await emptyCatalog.rootCategories()).toEqual([]);
+    expect(await emptyCatalog.childCategories("x")).toEqual([]);
+    expect(await emptyCatalog.allProducts()).toEqual([]);
     expect(await emptyCatalog.categoryBySlug("x")).toBeNull();
     expect(await emptyCatalog.productsByCategory("x")).toEqual([]);
     expect(await emptyCatalog.productBySlug("x")).toBeNull();
@@ -23,16 +25,25 @@ describe("loadPageData y loadSitemapData", () => {
     ...emptyCatalog,
     rootCategories: async () => [cat("uno"), cat("Mala Dirección"), cat("dos")],
     productsByCategory: async (slug) => (slug === "uno" ? [prod("p1", ["uno"]), prod("p2", ["uno", "dos"])] : [prod("p2", ["uno", "dos"])]),
+    allProducts: async () => [prod("p1", ["uno"]), prod("p2", ["uno", "dos"]), prod("suelto", [])],
+    // `hija` cuelga de «uno»; su hija vuelve a nombrar a «uno»: el ciclo no repite ni cuelga.
+    childCategories: async (slug) => (slug === "uno" ? [cat("hija")] : slug === "hija" ? [cat("uno")] : []),
   };
 
   it("la página carga las categorías raíz", async () => {
     expect((await loadPageData(demoSiteA, { kind: "notFound" }, reader)).rootCategories.map((c) => c.slug)).toEqual(["uno", "Mala Dirección", "dos"]);
   });
 
-  it("el mapa toma las categorías válidas y sus productos sin repetir", async () => {
+  it("el mapa toma las categorías válidas, sus descendientes y todos los productos", async () => {
     const data = await loadSitemapData(reader);
-    expect(data.categories.map((c) => c.slug)).toEqual(["uno", "dos"]);
-    expect(data.products.map((p) => p.slug)).toEqual(["p1", "p2"]);
+    expect(data.categories.map((c) => c.slug)).toEqual(["uno", "dos", "hija"]);
+    expect(data.products.map((p) => p.slug)).toEqual(["p1", "p2", "suelto"]);
+  });
+
+  it("la tienda lista todos los productos, también los que no tienen categoría, con un tope de 48", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => prod(`p${i}`, []));
+    const data = await loadPageData(demoSiteA, { kind: "system", key: "shop" }, { ...reader, allProducts: async () => many });
+    expect(data.view.kind === "shop" && data.view.products.map((p) => p.slug)).toEqual(many.slice(0, 48).map((p) => p.slug));
   });
 });
 

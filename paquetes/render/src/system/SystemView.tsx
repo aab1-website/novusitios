@@ -18,7 +18,7 @@ export function SystemView({ ctx, routeKey, data }: { ctx: RenderContext; routeK
   if (routeKey === "cart") return <CartPage ctx={ctx} />;
   if (routeKey === "checkout") return <CheckoutPage ctx={ctx} />;
   if (routeKey === "shop" && view.kind === "shop") return <ShopPage ctx={ctx} categories={view.categories} products={view.products} />;
-  if (routeKey === "productCategoryPrefix" && view.kind === "category") return <CategoryPage ctx={ctx} category={view.category} products={view.products} />;
+  if (routeKey === "productCategoryPrefix" && view.kind === "category") return <CategoryPage ctx={ctx} category={view.category} subcategories={view.children} products={view.products} />;
   if (routeKey === "productPrefix" && view.kind === "product") return <ProductPage ctx={ctx} product={view.product} category={view.category} related={view.related} />;
   if (routeKey === "search" && view.kind === "search") return <SearchPage ctx={ctx} query={view.query} results={view.results} />;
   return <NotFoundContent ctx={ctx} />;

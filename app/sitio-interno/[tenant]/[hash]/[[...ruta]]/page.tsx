@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense, cache } from "react";
-import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
+import { cache } from "react";
+import { getCatalogReader, getMediaResolver, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
 
 export const instant = false;
@@ -58,7 +58,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMetadata(site, resolution, env, data.view);
 }
 
-/** Resultados de la búsqueda: leen `?q=` (texto no confiable, que `loadPageData` normaliza) dentro de `<Suspense>`. */
+/**
+ * Buscador y resultados: leen `?q=` (texto no confiable, que `loadPageData` normaliza). Sin `<Suspense>`: la respuesta
+ * espera y el formulario y los resultados llegan en el HTML, sin necesitar JavaScript para mostrarse.
+ */
 async function SearchResults({ searchParams, ctx, tenantId, hash }: { searchParams: Props["searchParams"]; ctx: RenderContext; tenantId: string; hash: string }) {
   const { q } = await searchParams;
   const data = await loadSearch(tenantId, hash, normalizeSearchQuery(q));
@@ -75,7 +78,7 @@ export default async function Page({ params, searchParams }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
   const media = await getMediaResolver(tenant);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
-  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features: await getRenderFeatures(tenant) };
   // Una dirección inexistente dibuja `not-found.tsx` dentro del armazón del comercio; el estado 404 lo fija el `proxy`, porque
   // tras `connection()` `notFound()` ya no puede cambiarlo. El `proxy` envía todas a una sola ruta por comercio, para no
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
@@ -85,9 +88,7 @@ export default async function Page({ params, searchParams }: Props) {
   if (resolution.key === "search") {
     return (
       <SearchShell ctx={ctx}>
-        <Suspense fallback={null}>
-          <SearchResults searchParams={searchParams} ctx={ctx} tenantId={tenantId} hash={hash} />
-        </Suspense>
+        <SearchResults searchParams={searchParams} ctx={ctx} tenantId={tenantId} hash={hash} />
       </SearchShell>
     );
   }

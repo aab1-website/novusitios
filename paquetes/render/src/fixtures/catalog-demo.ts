@@ -7,6 +7,8 @@ type StaticCatalogData = { categories: readonly CatalogCategory[]; products: rea
 function createStaticCatalog({ categories, products }: StaticCatalogData): CatalogReader {
   return Object.freeze({
     rootCategories: async () => categories.filter((c) => c.parentSlug === null),
+    childCategories: async (slug: string) => categories.filter((c) => c.parentSlug === slug),
+    allProducts: async () => [...products],
     categoryBySlug: async (slug: string) => categories.find((c) => c.slug === slug) ?? null,
     productsByCategory: async (slug: string) => products.filter((p) => p.categorySlugs.includes(slug)),
     productBySlug: async (slug: string) => products.find((p) => p.slug === slug) ?? null,

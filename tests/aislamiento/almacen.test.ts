@@ -131,6 +131,8 @@ describe("repositorio", () => {
     const catalog = await repo.getCatalogReader(ctx);
     expect((await catalog.categoryBySlug("chales"))?.name).toBe("Chales");
     expect(await catalog.categoryBySlug("tazas")).toBeNull();
+    expect((await catalog.allProducts()).map((p) => p.priceLabel)).toEqual(["Bs 200,00", "Bs 300,00"]);
+    expect(await catalog.childCategories("chales")).toEqual([]);
     expect((await catalog.productsByCategory("mantas")).map((p) => p.slug)).toEqual(["manta-demo"]);
     expect(await catalog.productBySlug("chal-demo")).toMatchObject({ priceLabel: "Bs 200,00", inStock: true });
     expect(await catalog.productBySlug("chal-demo")).not.toHaveProperty("priceCents");

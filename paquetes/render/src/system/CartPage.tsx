@@ -2,28 +2,33 @@ import type { ReactNode } from "react";
 import type { RenderContext } from "../context.ts";
 import { HeaderSpacer } from "../layout/HeaderSpacer.tsx";
 import { PLATFORM_TEXTS } from "../texts.ts";
+import { CartView } from "./CartView.tsx";
 
-/** Carrito: título y estado vacío. PLAN: el carrito real (productos, cantidades, cotización) llega en el bloque 4 (DP3). */
+/** Carrito: título y, en el navegador, los productos elegidos con la cotización del servidor. */
 export function CartPage({ ctx }: { ctx: RenderContext }): ReactNode {
   return (
     <>
       <HeaderSpacer />
       <section data-system="cart" className="contenedor py-14">
-        <h1 className="titulo-seccion mb-10">{ctx.site.systemPages.cart.title}</h1>
-        <p className="text-center">{PLATFORM_TEXTS.cartEmpty}</p>
+        {/* `tabIndex`: recibe el foco al quitar la última línea. */}
+        <h1 className="titulo-seccion mb-10" tabIndex={-1}>
+          {ctx.site.systemPages.cart.title}
+        </h1>
+        <CartView mode="cart" emptyText={PLATFORM_TEXTS.cartEmpty} checkoutHref={ctx.site.routes.checkout} />
       </section>
     </>
   );
 }
 
-/** Pago: título y estado vacío. PLAN: el formulario de pago y el cobro llegan en el bloque 4 (DP3). */
+/** Pago: título, resumen de la cotización y el aviso de que aún no se cobra. No pide datos personales. */
 export function CheckoutPage({ ctx }: { ctx: RenderContext }): ReactNode {
   return (
     <>
       <HeaderSpacer />
       <section data-system="checkout" className="contenedor py-14">
         <h1 className="titulo-seccion mb-10">{ctx.site.systemPages.checkout.title}</h1>
-        <p className="text-center">{PLATFORM_TEXTS.checkoutEmpty}</p>
+        <CartView mode="summary" emptyText={PLATFORM_TEXTS.checkoutEmpty} checkoutHref={ctx.site.routes.checkout} />
+        <p className="mt-10 text-center">{PLATFORM_TEXTS.checkoutUnavailable}</p>
       </section>
     </>
   );

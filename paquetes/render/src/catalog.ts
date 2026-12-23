@@ -25,6 +25,10 @@ export type CatalogProduct = {
 /** Puerto de lectura del catálogo del comercio. El bloque 4 lo conecta a un comercio real. */
 export type CatalogReader = {
   rootCategories(): Promise<CatalogCategory[]>;
+  /** Subcategorías directas de una categoría. */
+  childCategories(slug: string): Promise<CatalogCategory[]>;
+  /** Todos los productos del catálogo, sin repetir. */
+  allProducts(): Promise<CatalogProduct[]>;
   categoryBySlug(slug: string): Promise<CatalogCategory | null>;
   productsByCategory(slug: string): Promise<CatalogProduct[]>;
   productBySlug(slug: string): Promise<CatalogProduct | null>;
@@ -35,6 +39,8 @@ export type CatalogReader = {
 /** Catálogo sin categorías ni productos. */
 export const emptyCatalog: CatalogReader = Object.freeze({
   rootCategories: async () => [],
+  childCategories: async () => [],
+  allProducts: async () => [],
   categoryBySlug: async () => null,
   productsByCategory: async () => [],
   productBySlug: async () => null,
@@ -47,6 +53,9 @@ export const MAX_SEARCH_QUERY_LENGTH = 80;
 
 /** Productos que se muestran como relacionados en la ficha de un producto. */
 const MAX_RELATED_PRODUCTS = 4;
+
+/** Productos que se dibujan como máximo en la tienda. */
+const MAX_SHOP_PRODUCTS = 48;
 
 /** Resultados que se dibujan como máximo para una búsqueda. */
 const MAX_SEARCH_RESULTS = 48;
@@ -85,7 +94,7 @@ export type PageView =
   | { kind: "none" }
   | { kind: "missing" }
   | { kind: "shop"; categories: CatalogCategory[]; products: CatalogProduct[] }
-  | { kind: "category"; category: CatalogCategory; products: CatalogProduct[] }
+  | { kind: "category"; category: CatalogCategory; children: CatalogCategory[]; products: CatalogProduct[] }
   | { kind: "product"; product: CatalogProduct; category: CatalogCategory | null; related: CatalogProduct[] }
   | { kind: "search"; query: string; results: CatalogProduct[] };
 
@@ -99,17 +108,6 @@ export type PageData = {
 /** Datos de una página que no depende del catálogo: un objeto nuevo en cada llamada, sin estado compartido que alguien pueda mutar. */
 export function emptyPageData(): PageData {
   return { rootCategories: [], featured: new Map<string, CatalogProduct[]>(), view: { kind: "none" } };
-}
-
-/** Productos de las categorías raíz, sin repetir. */
-async function rootProducts(catalog: CatalogReader, categories: readonly CatalogCategory[]): Promise<CatalogProduct[]> {
-  const bySlug = new Map<string, CatalogProduct>();
-  for (const category of categories) {
-    for (const product of await catalog.productsByCategory(category.slug)) {
-      if (!bySlug.has(product.slug)) bySlug.set(product.slug, product);
-    }
-  }
-  return [...bySlug.values()];
 }
 
 /** Solo los SKU pedidos que el catálogo devolvió, en el orden pedido y sin repetir. */
@@ -126,11 +124,12 @@ async function loadView(resolution: RouteResolution, catalog: CatalogReader, roo
   if (resolution.kind !== "system") return { kind: "none" };
   switch (resolution.key) {
     case "shop":
-      return { kind: "shop", categories: rootCategories, products: await rootProducts(catalog, rootCategories) };
+      return { kind: "shop", categories: rootCategories, products: (await catalog.allProducts()).slice(0, MAX_SHOP_PRODUCTS) };
     case "productCategoryPrefix": {
       const slug = resolution.slug;
       const category = slug === undefined ? null : await catalog.categoryBySlug(slug);
-      return category === null ? { kind: "missing" } : { kind: "category", category, products: await catalog.productsByCategory(category.slug) };
+      if (category === null) return { kind: "missing" };
+      return { kind: "category", category, children: await catalog.childCategories(category.slug), products: await catalog.productsByCategory(category.slug) };
     }
     case "productPrefix": {
       const slug = resolution.slug;
@@ -174,11 +173,21 @@ export async function loadPageData(_site: Site, resolution: RouteResolution, cat
 
 export type SitemapData = { categories: CatalogCategory[]; products: CatalogProduct[] };
 
-/**
- * Categorías raíz y los productos de cada una, sin repetir.
- * PLAN: el puerto no tiene un listado completo; el mapa del sitio y la tienda usan las categorías raíz y sus productos hasta que el bloque 4 lo defina.
- */
+/** Categorías raíz con todas sus descendientes, sin repetir (un ciclo en los datos no repite ni cuelga). */
+async function categoryTree(catalog: CatalogReader): Promise<CatalogCategory[]> {
+  const bySlug = new Map<string, CatalogCategory>();
+  // Copia: la lista del lector no se altera.
+  const pending = [...(await catalog.rootCategories())];
+  for (let i = 0; i < pending.length; i++) {
+    const category = pending[i]!;
+    if (bySlug.has(category.slug) || !ROUTE_SLUG_REGEX.test(category.slug)) continue;
+    bySlug.set(category.slug, category);
+    pending.push(...(await catalog.childCategories(category.slug)));
+  }
+  return [...bySlug.values()];
+}
+
+/** Todas las categorías alcanzables desde las raíz y todos los productos del catálogo. */
 export async function loadSitemapData(catalog: CatalogReader): Promise<SitemapData> {
-  const categories = (await catalog.rootCategories()).filter((c) => ROUTE_SLUG_REGEX.test(c.slug));
-  return { categories, products: await rootProducts(catalog, categories) };
+  return { categories: await categoryTree(catalog), products: await catalog.allProducts() };
 }

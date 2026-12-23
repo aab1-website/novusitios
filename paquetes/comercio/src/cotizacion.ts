@@ -16,6 +16,25 @@ export const CartItemsSchema = z
 
 export type CartItems = z.infer<typeof CartItemsSchema>;
 
+export const MAX_UNITS_PER_PRODUCT = 10;
+
+/**
+ * `CartItemsSchema` con una línea por producto: suma las líneas que repiten un identificador y rechaza el carrito si algún
+ * producto supera el tope de unidades (así repetir líneas no sirve para saltárselo). Es el que valida una petición.
+ */
+export const GroupedCartItemsSchema = CartItemsSchema.transform((items, ctx): CartItems => {
+  const units = new Map<string, number>();
+  for (const { slug, quantity } of items) units.set(slug, (units.get(slug) ?? 0) + quantity);
+  if ([...units.values()].some((total) => total > MAX_UNITS_PER_PRODUCT)) {
+    ctx.addIssue({ code: "custom", message: `Máximo ${MAX_UNITS_PER_PRODUCT} unidades por producto` });
+    return z.NEVER;
+  }
+  return [...units].map(([slug, quantity]) => ({ slug, quantity }));
+});
+
+/** Cuerpo de una petición de cotización. No tiene ningún campo de monto: cualquier campo de más se rechaza. */
+export const QuoteRequestSchema = z.strictObject({ items: GroupedCartItemsSchema });
+
 export type QuoteLine = { slug: string; name: string; quantity: number; unitPriceCents: number; subtotalCents: number };
 export type QuoteIssue = { slug: string; message: string };
 export type Quote = { lines: QuoteLine[]; issues: QuoteIssue[]; totalCents: number };
