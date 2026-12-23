@@ -38,4 +38,18 @@ export const PLATFORM_TEXTS = Object.freeze({
   searchEmpty: "No encontramos productos con esos términos.",
   cartEmpty: "Su carrito está vacío.",
   checkoutEmpty: "No hay productos para pagar todavía.",
+  // Carrito y cotización.
+  addToCart: "Agregar al carrito",
+  quantity: "Cantidad",
+  addedToCart: "Agregado al carrito",
+  cartFull: "Su carrito está lleno: quite un producto para agregar otro.",
+  cartMaxQuantity: "Máximo 10 unidades por producto.",
+  cartRemove: "Quitar",
+  cartUnitPrice: "Precio unitario",
+  cartSubtotal: "Subtotal",
+  cartTotal: "Total",
+  cartQuoting: "Calculando…",
+  cartQuoteError: "No pudimos calcular el total. Intente nuevamente.",
+  cartCheckout: "Continuar al pago",
+  checkoutUnavailable: "El pago en línea aún no está disponible en este sitio.",
 });

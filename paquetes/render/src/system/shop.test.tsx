@@ -112,12 +112,14 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
     expect(d.querySelectorAll("article")).toHaveLength(2);
   });
 
-  it("el producto muestra el precio tal cual lo entrega el catálogo, sin botón de compra ni formulario (E2)", async () => {
+  it("el producto muestra el precio tal cual lo entrega el catálogo; sin capacidades, la compra queda deshabilitada (E2)", async () => {
     const { html } = await drawRoute(demoSiteA, "/product/chal-demo/");
     const d = doc(html);
     expect(d.querySelector("h1")?.textContent).toBe("Chal de ejemplo");
     expect(html).toContain("Bs 100,00");
-    expect(d.querySelectorAll("button, form, input, select")).toHaveLength(0);
+    expect(d.querySelectorAll("form, input")).toHaveLength(0);
+    expect(d.querySelectorAll("button, select")).toHaveLength(2);
+    for (const control of d.querySelectorAll("button, select")) expect(control.hasAttribute("disabled")).toBe(true);
     // El producto está disponible: «Agotado» solo puede salir en la tarjeta de un relacionado.
     expect(d.querySelector("h1")?.parentElement?.textContent).not.toContain("Agotado");
     expect(d.querySelector("[data-media-placeholder]")?.getAttribute("aria-hidden")).toBe("true");
@@ -131,6 +133,28 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
     const odd: CatalogProduct = { slug: "raro", name: "Raro", sku: "X-1", priceLabel: "Bs 0,07 (oferta)", inStock: true, categorySlugs: [], images: [] };
     const { html } = await drawRoute(demoSiteA, "/product/raro/", { ...emptyCatalog, productBySlug: async () => odd });
     expect(html).toContain("Bs 0,07 (oferta)");
+  });
+
+  it("agregar al carrito se habilita solo con un producto disponible y la capacidad del comercio", async () => {
+    const button = async (path: string, shopActions: boolean): Promise<HTMLButtonElement> => {
+      const data = await loadPageData(demoSiteA, resolveRenderable(demoSiteA, path), demoCatalogA);
+      const ctx = { ...ctxFor(demoSiteA), features: { contactForm: false, shopActions } };
+      return doc(renderToStaticMarkup(<SystemView ctx={ctx} routeKey="productPrefix" data={data} />)).querySelector("button")!;
+    };
+    expect((await button("/product/chal-demo/", true)).textContent).toBe("Agregar al carrito");
+    expect((await button("/product/chal-demo/", true)).hasAttribute("disabled")).toBe(false);
+    expect((await button("/product/chal-demo/", false)).hasAttribute("disabled")).toBe(true);
+    expect((await button("/product/manta-demo/", true)).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("la categoría con subcategorías las enlaza; sin ellas no dibuja la sección", async () => {
+    const child = { slug: "chales-largos", name: "Chales largos", parentSlug: "chales", description: null, image: null };
+    const nested: CatalogReader = { ...demoCatalogA, childCategories: async (slug) => (slug === "chales" ? [child] : []) };
+    const { html } = await drawRoute(demoSiteA, "/product-category/chales/", nested);
+    expect([...doc(html).querySelectorAll("[data-subcategories] a")].map((a) => withSlash(a.getAttribute("href") ?? ""))).toEqual(["/product-category/chales-largos/"]);
+    expect(doc(html).querySelector("[data-subcategories]")?.textContent).toBe("Chales largos");
+    expectValidHeadings(html, "categoría con hijas");
+    expect((await drawRoute(demoSiteA, "/product-category/chales/")).html).not.toContain("data-subcategories");
   });
 
   it("un producto o una categoría inexistentes se resuelven como «no encontrado» (E2)", async () => {
@@ -158,7 +182,7 @@ describe("vistas de tienda de A y B (E1 a E3)", () => {
     const bad: CatalogReader = {
       ...demoCatalogA,
       rootCategories: async () => [{ slug: "Mala Dirección", name: "Mala", parentSlug: null, description: null, image: null }],
-      productsByCategory: async () => [{ slug: "a/b", name: "Malo", sku: "M", priceLabel: "Bs 1,00", inStock: true, categorySlugs: [], images: [] }],
+      allProducts: async () => [{ slug: "a/b", name: "Malo", sku: "M", priceLabel: "Bs 1,00", inStock: true, categorySlugs: [], images: [] }],
     };
     const { html } = await drawRoute(demoSiteA, "/tienda/", bad);
     expect(html).not.toContain("Mala");
@@ -202,13 +226,17 @@ describe("búsqueda", () => {
     expect(data.view.kind === "search" && data.view.query.length).toBe(80);
   });
 
-  it("el buscador solo se dibuja: campo y botón deshabilitados, sin `action` ni método", async () => {
-    const d = doc((await drawRoute(demoSiteA, "/buscar/")).html);
-    const form = d.querySelector("form");
-    expect(form?.hasAttribute("action")).toBe(false);
-    expect(form?.hasAttribute("method")).toBe(false);
-    expect(d.querySelector("input")?.hasAttribute("disabled")).toBe(true);
-    expect(d.querySelector("button")?.hasAttribute("disabled")).toBe(true);
+  it("el buscador es un formulario GET a la ruta de búsqueda del comercio, sin necesitar JavaScript", async () => {
+    for (const site of [demoSiteA, demoSiteB]) {
+      const d = doc((await drawRoute(site, site.routes.search)).html);
+      const form = d.querySelector("form");
+      expect(form?.getAttribute("method")).toBe("get");
+      expect(form?.getAttribute("action")).toBe(site.routes.search);
+      expect(d.querySelector("input")?.getAttribute("name")).toBe("q");
+      expect(d.querySelector("input")?.hasAttribute("disabled")).toBe(false);
+      expect(d.querySelector("button")?.getAttribute("type")).toBe("submit");
+      expect(d.querySelector("button")?.hasAttribute("disabled")).toBe(false);
+    }
   });
 
   it("`SearchPage` completo es lo mismo que el marco con el cuerpo", () => {
@@ -219,7 +247,7 @@ describe("búsqueda", () => {
 });
 
 describe("carrito y pago", () => {
-  it("dibujan su título y un estado vacío, sin formularios ni botones", () => {
+  it("en el servidor dibujan su título y un estado vacío, sin formularios ni botones; el pago avisa que aún no cobra", () => {
     for (const site of [demoSiteA, demoSiteB]) {
       const cart = renderToStaticMarkup(<CartPage ctx={ctxFor(site)} />);
       const checkout = renderToStaticMarkup(<CheckoutPage ctx={ctxFor(site)} />);
@@ -227,6 +255,7 @@ describe("carrito y pago", () => {
       expect(doc(checkout).querySelector("h1")?.textContent).toBe(site.systemPages.checkout.title);
       expect(cart).toContain("Su carrito está vacío.");
       expect(checkout).toContain("No hay productos para pagar todavía.");
+      expect(checkout).toContain("El pago en línea aún no está disponible en este sitio.");
       for (const html of [cart, checkout]) expect(doc(html).querySelectorAll("form, button, input, a")).toHaveLength(0);
     }
   });
@@ -240,16 +269,20 @@ describe("carrito y pago", () => {
   });
 });
 
-describe("las vistas de tienda no hacen nada del lado del navegador", () => {
+describe("fuera del carrito, las vistas de tienda no hacen nada del lado del navegador", () => {
+  // Las únicas piezas de navegador de la tienda: el carrito. Se prueban en `cart.test.tsx`.
+  const CART_FILES = ["AddToCartButton.tsx", "CartView.tsx", "cartStore.ts"];
   const dirs = ["system", "shop"].map((d) => path.join(import.meta.dirname, "..", d));
-  const files = dirs.flatMap((dir) => readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f) && !f.includes(".test.") && !/^(Error|NotFound)/.test(f)).map((f) => path.join(dir, f)));
+  const files = dirs.flatMap((dir) => readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f) && !f.includes(".test.") && !/^(Error|NotFound)/.test(f) && !CART_FILES.includes(f)).map((f) => path.join(dir, f)));
 
   it("sin red, sin estado de carrito, sin HTML en crudo y sin direcciones escritas", () => {
     expect(files.length).toBeGreaterThan(8);
     for (const file of files) {
       const source = readFileSync(file, "utf8");
+      // El único `action=` es el del buscador, hacia la ruta de búsqueda del comercio.
+      const checked = source.replace("action={ctx.site.routes.search}", "");
       for (const forbidden of ["fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "useState", "useEffect", "dangerouslySetInnerHTML", "action=", '"use client"']) {
-        expect(source.includes(forbidden), `${path.basename(file)} contiene ${forbidden}`).toBe(false);
+        expect(checked.includes(forbidden), `${path.basename(file)} contiene ${forbidden}`).toBe(false);
       }
     }
   });

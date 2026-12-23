@@ -53,6 +53,8 @@ export async function getCatalogReader(ctx: TenantContext): Promise<CatalogReade
   const listed = deepFreeze(products.map(toCatalogProduct));
   return Object.freeze({
     rootCategories: async () => categories.filter((c) => c.parentSlug === null),
+    childCategories: async (slug: string) => categories.filter((c) => c.parentSlug === slug),
+    allProducts: async () => [...listed],
     categoryBySlug: async (slug: string) => categories.find((c) => c.slug === slug) ?? null,
     productsByCategory: async (slug: string) => listed.filter((p) => p.categorySlugs.includes(slug)),
     productBySlug: async (slug: string) => listed.find((p) => p.slug === slug) ?? null,
@@ -78,8 +80,8 @@ export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolve
 }
 
 /**
- * Capacidades del comercio que se entregan al render. Sus consumidores llegan con el carrito (PR G) y el formulario de
- * contacto (PR H); hasta entonces las páginas no la pasan y todo sigue deshabilitado.
+ * Capacidades del comercio que se entregan al render: el carrito usa `shopActions`; `contactForm` llega con el formulario
+ * de contacto (PR H).
  */
 export async function getRenderFeatures(ctx: TenantContext): Promise<NonNullable<RenderContext["features"]>> {
   const { commerce } = await getTenantConfig(ctx);
