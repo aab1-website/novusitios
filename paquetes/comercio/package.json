@@ -1,0 +1,15 @@
+{
+  "name": "@novusitios/comercio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./simulado": "./src/simulado.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
+  "dependencies": {
+    "@novusitios/esquema": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
