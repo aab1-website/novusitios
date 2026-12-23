@@ -12,7 +12,7 @@ sin Next y lo reutilizará la vista previa de la consola.
 | `@novusitios/render` | Componentes, tema, resolución de rutas, catálogo (puerto y carga de datos), textos de la plataforma, `robots` y mapa del sitio. |
 | `@novusitios/render/fixtures` | Catálogos ficticios `demoCatalogA` y `demoCatalogB` (solo pruebas y demostración). |
 
-Las rutas de Next viven en `app/` y la fuente de datos en `lib/sitio/fuente.ts`; este paquete no importa ninguna de las dos.
+Las rutas de Next viven en `app/` y el acceso a datos en `lib/tenancy/`; este paquete no importa ninguna de las dos.
 
 ## API
 
@@ -23,12 +23,12 @@ Las rutas de Next viven en `app/` y la fuente de datos en `lib/sitio/fuente.ts`;
   o «no encontrado»). Las direcciones de tienda, producto, categoría, carrito, pago y búsqueda salen de `site.routes`
   (`systemHref`, `linkHref`); ninguna se escribe a mano (lo comprueba `tests/direcciones-de-sistema.test.ts`).
 - `SystemView`, `SearchPage` (`SearchShell` y `SearchBody`), `NotFoundContent`, `ErrorContent` y `ErrorTextsProvider`: vistas de sistema.
-- `DocumentShell`: el armazón del documento (`<html lang>` con las variables del tema, enlace de salto, cabecera, `<main id="contenido">`
-  y pie). Lo usan `app/layout.tsx` (que sigue importando las fuentes y `globals.css`) y las pruebas de accesibilidad, de modo que
-  ambos dibujan el mismo documento. Una prueba falla si pierde el idioma, el enlace de salto o `<main>`.
+- `DocumentShell`: el documento completo (`<html lang>`, la hoja del tema, enlace de salto, cabecera, `<main id="contenido">`
+  y pie). Lo usan las pruebas de accesibilidad; la aplicación pone su propio `<html>` fijo en `app/layout.tsx` y dibuja las mismas
+  piezas (`ThemeStyle` y `SiteFrame`) desde el layout del comercio. Una prueba falla si pierde el idioma, el enlace de salto o `<main>`.
 - `Header`, `Footer`, `Breadcrumbs`, `SkipLink`, `HeaderSpacer`: piezas fijas del armazón. El menú móvil se cierra con Escape y
   devuelve el foco a su botón; el carrusel tiene un botón de pausa y reanudación del avance automático (WCAG 2.2.2).
-- `themeCssVars(site.theme)`: las 14 variables `--t-*` que el armazón fija en `<html style>`. Todo color sale del tema.
+- `themeCssVars(site.theme)`: las 14 variables `--t-*` que `ThemeStyle` fija en una hoja `:root`. Todo color sale del tema.
 - `RichText`: texto con formato (CommonMark puro, sin GFM ni HTML en crudo; sin `dangerouslySetInnerHTML`). El menor nivel de
   encabezado visto en el texto sale en `headingBase` y los más profundos, un nivel por debajo: nunca hay salto y los hermanos
   conservan su nivel.
