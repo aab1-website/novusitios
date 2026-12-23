@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { SEARCH_HEADER, encodeSearchHeader, isCanonicalQuery } from "@/lib/http/direccion";
 import { MAX_API_BODY_BYTES } from "@/lib/http/solicitud";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
-import { NOT_FOUND_PATH, currentSiteHash, internalPath, routeExists } from "@/lib/tenancy/ruta-interna";
+import { canonicalPage, currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
 
 // Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<hash>/…`,
 // que nunca se sirve desde fuera.
 
 /**
  * Marca secreta por proceso. Next vuelve a ejecutar el `proxy` sobre la ruta ya reescrita; esa segunda pasada se reconoce
- * por este valor, que un cliente no puede conocer ni fijar. La marca entrante se borra siempre antes de reenviar.
+ * por este valor, que un cliente no puede conocer ni fijar. Identifica también el salto interno (la petición que el `proxy`
+ * hace a su propio servidor con la dirección canónica). La marca entrante se borra siempre antes de reenviar.
  */
 const MARK_HEADER = "x-novusitios-interno";
+/** Dominio del visitante en el salto interno, donde Next cambia `Host`. Solo se lee con la marca válida. */
+const HOST_HEADER = "x-novusitios-dominio";
 const processScope = globalThis as { __novusitiosMarca?: string };
 const MARK = (processScope.__novusitiosMarca ??= crypto.randomUUID());
 
@@ -70,44 +74,58 @@ function notFound(): NextResponse {
   return new NextResponse("No encontrado", { status: 404 });
 }
 
+/** El propio servidor. `127.0.0.1` a propósito: con otro origen, Next hace una petición nueva en vez de reescribir la actual. */
+function ownServerUrl(path: string): URL {
+  const port = process.env.PORT ?? "";
+  if (!/^\d{1,5}$/.test(port)) throw new Error("PORT debe ser el puerto del servidor");
+  return new URL(path, `http://127.0.0.1:${port}`);
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const { pathname } = request.nextUrl;
+  const url = new URL(request.url);
+  const { pathname } = url;
 
   const decoded = fullyDecoded(pathname);
   if (decoded === null) return notFound();
+  const inner = request.headers.get(MARK_HEADER) === MARK;
   const secondPass = pointsToInternalRoute(decoded);
-  if (secondPass && request.headers.get(MARK_HEADER) !== MARK) return notFound();
+  if (secondPass && !inner) return notFound();
 
-  // Solo `Host`: nunca la cabecera reenviada.
-  const tenant = await resolveTenantByHost(request.headers.get("host"));
+  // Solo `Host`, nunca la cabecera reenviada. En el salto interno Next cambia `Host`: vale el que anotó este mismo `proxy`.
+  const tenant = await resolveTenantByHost(request.headers.get(inner ? HOST_HEADER : "host"));
   if (tenant === null) return notFound();
   // La segunda pasada solo entra a la ruta interna del comercio de ese `Host`.
   if (secondPass) return pathname.startsWith(internalPath(tenant.tenantId, await currentSiteHash(tenant), "/")) ? NextResponse.next() : notFound();
 
   const headers = new Headers(request.headers);
   headers.delete(MARK_HEADER);
+  if (!inner) {
+    headers.delete(HOST_HEADER);
+    headers.delete(SEARCH_HEADER);
+  }
   if (pathname.startsWith("/api/")) {
     const rejected = rejectedBody(request);
     if (rejected !== null) return rejected;
   }
   if (passesThrough(pathname)) return NextResponse.next({ request: { headers } });
 
-  const hash = await currentSiteHash(tenant);
-  let destination: URL;
-  let status: number | undefined;
   // Con la ruta decodificada, una dirección con caracteres codificados responde como la normal y comparte su entrada de caché.
-  if (await routeExists(tenant, decoded)) {
-    destination = request.nextUrl.clone();
-    destination.pathname = internalPath(tenant.tenantId, hash, decoded);
-  } else {
-    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
-    // del comercio y sin almacenarse; el estado 404 se fija aquí. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la
-    // dirección pedida no la tenía.
-    destination = new URL(internalPath(tenant.tenantId, hash, NOT_FOUND_PATH), request.url);
-    status = 404;
-  }
+  // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
+  // del comercio y sin almacenarse; el estado 404 se fija aquí.
+  const page = await canonicalPage(tenant, decoded);
   headers.set(MARK_HEADER, MARK);
-  return NextResponse.rewrite(destination, { request: { headers }, status });
+  // Next guarda en la caché la dirección original de quien generó la entrada, no la reescrita. Si no es la canónica, se pide
+  // de nuevo al propio servidor con la canónica: lo que el visitante escribió no llega a la página.
+  if (pathname !== page.path || !isCanonicalQuery(url.searchParams, request.headers.get("rsc") === "1")) {
+    if (inner) return notFound(); // La del salto ya es canónica; evita un ciclo.
+    headers.set(HOST_HEADER, request.headers.get("host") ?? "");
+    const q = page.search ? url.searchParams.get("q") : null;
+    if (q) headers.set(SEARCH_HEADER, encodeSearchHeader(q));
+    return NextResponse.rewrite(ownServerUrl(page.path), { request: { headers } });
+  }
+  // `URL` nuevo: `nextUrl` quitaría la barra final si la dirección pedida no la tenía.
+  const destination = new URL(internalPath(tenant.tenantId, await currentSiteHash(tenant), page.path), request.url);
+  return NextResponse.rewrite(destination, { request: { headers }, status: page.found ? undefined : 404 });
 }
 
 export const config = {

@@ -13,6 +13,7 @@ coverage
 .security-reports
 .deploy-log
 tests
+!tests/build
 docs
 scripts
 infra

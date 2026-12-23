@@ -46,3 +46,15 @@ export async function routeExists(ctx: TenantContext, pathname: string): Promise
   if (resolution.key === "productCategoryPrefix") return catalog.categories.some((c) => c.slug === resolution.slug);
   return true;
 }
+
+/** Dirección pública canónica de lo que se va a dibujar. Es lo único que llega a Next y, por tanto, a la caché. */
+export type CanonicalPage = { path: string; found: boolean; search: boolean };
+
+export async function canonicalPage(ctx: TenantContext, decoded: string): Promise<CanonicalPage> {
+  if (!(await routeExists(ctx, decoded))) return { path: NOT_FOUND_PATH, found: false, search: false };
+  const path = decoded.endsWith("/") ? decoded : `${decoded}/`;
+  const site = (await getStore(ctx.env)).site(ctx.tenantId)?.site;
+  if (site === undefined) throw new Error("El comercio no tiene sitio");
+  const resolution = resolveRenderable(site, path);
+  return { path, found: true, search: resolution.kind === "system" && resolution.key === "search" };
+}

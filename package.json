@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "next typegen && eslint . && tsc --noEmit",
     "test": "vitest",
+    "test:build": "node --test tests/build/fuga-url.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "referencia:rutas": "node scripts/referencia/rutas.mts",
     "referencia:capturas": "REFERENCIA_MODO=capturas playwright test",
