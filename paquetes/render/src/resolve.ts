@@ -1,4 +1,4 @@
-import { matchSystemRoute, type Site, type SystemRouteKey } from "@novusitios/esquema";
+import { matchSystemRoute, ORDER_REF_REGEX, type Site, type SystemRouteKey } from "@novusitios/esquema";
 import type { PageData } from "./catalog.ts";
 
 type Page = Site["pages"][number];
@@ -28,13 +28,13 @@ export function resolveRoute(site: Site, path: string): RouteResolution {
 
 /**
  * Qué se dibuja para una dirección (o `null` si sus segmentos no son válidos, p. ej. mayúsculas). La confirmación de un pedido
- * se trata como «no encontrado»: en el bloque 3 no existen pedidos. Un producto o una categoría se confirman al cargar el
- * catálogo (`settleResolution`).
+ * solo se resuelve si la referencia tiene su forma; que exista lo dice la API, no la página. Un producto o una categoría se
+ * confirman al cargar el catálogo (`settleResolution`).
  */
 export function resolveRenderable(site: Site, path: string | null): RouteResolution {
   if (path === null) return { kind: "notFound" };
   const resolution = resolveRoute(site, path);
-  if (resolution.kind === "system" && resolution.key === "orderPrefix") return { kind: "notFound" };
+  if (resolution.kind === "system" && resolution.key === "orderPrefix" && !ORDER_REF_REGEX.test(resolution.slug ?? "")) return { kind: "notFound" };
   return resolution;
 }
 

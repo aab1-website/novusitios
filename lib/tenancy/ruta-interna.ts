@@ -1,6 +1,8 @@
+import { simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { INTERNAL_ROUTE_PREFIX } from "@novusitios/esquema";
 // Solo la resolución de rutas: el índice del paquete arrastraría los componentes al `proxy`.
 import { pathFromSegments, resolveRenderable } from "@novusitios/render/resolve";
+import { ORDER_PATH } from "../http/direccion";
 import { getStore } from "./almacen";
 import type { TenantContext } from "./contexto";
 
@@ -27,6 +29,11 @@ export async function currentSiteHash(ctx: TenantContext): Promise<string> {
  */
 export const NOT_FOUND_PATH = "/_no-encontrada/";
 
+/** Un pedido solo existe con el pago de prueba habilitado, tanto en el contexto como en el proceso. */
+function testOrdersAllowed(ctx: TenantContext): boolean {
+  return simulatedPaymentsAllowed(ctx.env) && simulatedPaymentsAllowed(process.env.APP_ENV);
+}
+
 const PUBLIC_PATH = /^\/(?:([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/?)?$/;
 
 /**
@@ -42,6 +49,9 @@ export async function routeExists(ctx: TenantContext, pathname: string): Promise
   if (site === undefined || catalog === undefined) throw new Error("El comercio no tiene sitio o datos de venta");
   const resolution = resolveRenderable(site, pathFromSegments(match[1]?.split("/")));
   if (resolution.kind !== "system") return resolution.kind === "page";
+  // No se consulta el estado del pedido: el `proxy` y la aplicación no comparten memoria; la referencia ya llega con su forma
+  // comprobada.
+  if (resolution.key === "orderPrefix") return testOrdersAllowed(ctx);
   if (resolution.key === "productPrefix") return catalog.products.some((p) => p.slug === resolution.slug);
   if (resolution.key === "productCategoryPrefix") return catalog.categories.some((c) => c.slug === resolution.slug);
   return true;
@@ -51,10 +61,14 @@ export async function routeExists(ctx: TenantContext, pathname: string): Promise
 export type CanonicalPage = { path: string; found: boolean; search: boolean };
 
 export async function canonicalPage(ctx: TenantContext, decoded: string): Promise<CanonicalPage> {
+  const order: CanonicalPage = { path: ORDER_PATH, found: true, search: false };
+  // La ruta fija se admite tal cual, también desde fuera: Next redirige ahí una petición de React sin `_rsc` válido.
+  if (decoded === ORDER_PATH && testOrdersAllowed(ctx)) return order;
   if (!(await routeExists(ctx, decoded))) return { path: NOT_FOUND_PATH, found: false, search: false };
   const path = decoded.endsWith("/") ? decoded : `${decoded}/`;
   const site = (await getStore(ctx.env)).site(ctx.tenantId)?.site;
   if (site === undefined) throw new Error("El comercio no tiene sitio");
   const resolution = resolveRenderable(site, path);
+  if (resolution.kind === "system" && resolution.key === "orderPrefix") return order;
   return { path, found: true, search: resolution.kind === "system" && resolution.key === "search" };
 }

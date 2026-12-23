@@ -1,12 +1,12 @@
 import { BlockRenderer, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
-import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
+import type { BlockErrorInfo, RenderContext, RouteResolution } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import { SEARCH_HEADER, decodeSearchHeader } from "@/lib/http/direccion";
+import { ORDER_PATH, SEARCH_HEADER, decodeSearchHeader } from "@/lib/http/direccion";
 import { getCatalogReader, getMediaResolver, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
 
@@ -28,7 +28,9 @@ async function loadPage(tenantId: string, hash: string, path: string | null) {
   cacheTag(`t:${tenantId}:contenido`, `t:${tenantId}:catalogo`);
   const tenant = await routeTenant(tenantId, hash);
   const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
-  const requested = resolveRenderable(site, path);
+  const found = resolveRenderable(site, path);
+  // La confirmación de todo pedido llega por una ruta fija, sin referencia: se dibuja el mismo armazón.
+  const requested: RouteResolution = path === ORDER_PATH ? { kind: "system", key: "orderPrefix" } : found;
   const data = await loadPageData(site, requested, catalog);
   // Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado».
   return { site, env: tenant.env, data, resolution: settleResolution(requested, data) };
@@ -38,7 +40,9 @@ async function resolveRequest(params: Props["params"]) {
   const { tenant: tenantId, hash, ruta } = await params;
   if (isSample(tenantId, hash)) notFound();
   const tenant = await routeTenant(tenantId, hash);
-  const page = await loadPage(tenantId, hash, pathFromSegments(ruta));
+  // `ORDER_PATH` no cumple la forma de un segmento público, así que se reconoce antes.
+  const path = `/${ruta?.join("/")}/` === ORDER_PATH ? ORDER_PATH : pathFromSegments(ruta);
+  const page = await loadPage(tenantId, hash, path);
   // Evita guardar el HTML de «no encontrada», cuya ruta fija es común a toda dirección inexistente del comercio. De la
   // dirección del visitante, que Next incluye en los datos de React, se ocupa el `proxy`.
   if (page.resolution.kind === "notFound") await connection();

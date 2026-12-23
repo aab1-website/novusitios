@@ -95,7 +95,15 @@ describe("tienda en la ruta interna", () => {
 
   it("las vistas reciben las capacidades del comercio", async () => {
     const element = await page(["product", "chal-demo"]);
-    expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true });
+    expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true, testPayments: true });
+  });
+
+  // La referencia no llega a la ruta interna: todo pedido dibuja el mismo armazón.
+  it("la ruta fija de pedido dibuja su vista", async () => {
+    const element = await page(["_pedido"]);
+    expect(element.props.routeKey).toBe("orderPrefix");
+    expect((element.props.ctx as { currentPath: string }).currentPath).toBe("");
+    expect(connection).not.toHaveBeenCalled();
   });
 
   // Con `searchParams`, Next guardaría la consulta de un visitante en el armazón que comparten todos.

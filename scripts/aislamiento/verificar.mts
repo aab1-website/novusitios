@@ -13,7 +13,7 @@
 // Uso completo: docs/AISLAMIENTO.md.
 
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, realpathSync } from "node:fs";
 import http from "node:http";
@@ -388,6 +388,57 @@ async function checkApis(send: Client, targets: Record<Name, Target>, report: Re
   }
 }
 
+type OrderAnswer = { order?: { ref?: unknown; status?: unknown; totalLabel?: unknown }; token?: unknown };
+
+/** Pedido de prueba de cada comercio, con datos ficticios, y su referencia y token pedidos con la dirección de los otros dos. */
+async function checkOrders(send: Client, targets: Record<Name, Target>, report: Report): Promise<void> {
+  const customer = { name: "Persona Ficticia", email: "prueba@demo.example", phone: "70000000" };
+  const post = (name: Name, target: string, data: unknown, headers: Record<string, string>) =>
+    send(name, target, { method: "POST", headers: { "content-type": "application/json", origin: targets[name].origin, ...headers }, body: JSON.stringify(data) });
+  /** Exige el estado HTTP y el del pedido, y devuelve la respuesta leída. */
+  const answer = (response: Reply, http: number, status: string): OrderAnswer => {
+    expect(response.status === http, response.status === 429 ? "estado 429: hay un límite de pedidos cada 10 minutos" : `estado ${response.status}`);
+    expect(response.headers["cache-control"] === "no-store", "sin `no-store`");
+    const data = JSON.parse(response.body) as OrderAnswer;
+    expect(data.order?.status === status, `el pedido no quedó en ${status}`);
+    return data;
+  };
+
+  for (const name of NAMES) {
+    const own = EXPECTED[name];
+    let placed: { ref: string; token: string } | undefined;
+
+    await report(name, "pedido de prueba: pendiente, pago simulado y pagado", async () => {
+      const body = { items: [{ slug: own.slug, quantity: 2 }], customer };
+      const created = answer(await post(name, "/api/pedidos/", body, { "idempotency-key": randomUUID() }), 201, "pending_payment");
+      const { ref, totalLabel } = created.order!;
+      const { token } = created;
+      // La forma se exige porque la referencia pasa a ser parte de una dirección.
+      expect(typeof ref === "string" && /^ped-[0-9a-z]{12}$/.test(ref) && typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token), "sin referencia o token");
+      expect(totalLabel === own.total, "otro total");
+      placed = { ref: ref as string, token: token as string };
+      const headers = { "x-pedido-token": placed.token };
+      const target = `/api/pedidos/${placed.ref}/`;
+      answer(await send(name, target, { headers }), 200, "pending_payment");
+      answer(await post(name, `${target}simular-pago/`, {}, headers), 200, "paid");
+      answer(await send(name, target, { headers }), 200, "paid");
+      return "total propio; pagado";
+    });
+
+    await report(name, "pedido de prueba: 404 con la dirección de otro comercio", async () => {
+      expect(placed !== undefined, "no hubo pedido que probar");
+      const headers = { "x-pedido-token": placed!.token };
+      const target = `/api/pedidos/${placed!.ref}/`;
+      for (const other of NAMES.filter((n) => n !== name)) {
+        for (const response of [await send(other, target, { headers }), await post(other, `${target}simular-pago/`, {}, headers)]) {
+          expect(response.status === 404, `${other}: estado ${response.status}`);
+        }
+      }
+      return "404 al leer y al pagar";
+    });
+  }
+}
+
 /** Texto seguro de un error: el mensaje del sistema puede incluir la dirección. */
 function describe(error: unknown): string {
   if (error instanceof Failed) return error.message;
@@ -487,6 +538,7 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv, writ
     await checkLeaks(send, report);
     await checkPages(send, report);
     await checkApis(send, targets, report);
+    await checkOrders(send, targets, report);
     if (server !== undefined) await checkLog(server.log, report);
     for (const name of NAMES) {
       await report(name, "ninguna cabecera interna en las respuestas", async () => {

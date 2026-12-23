@@ -151,6 +151,15 @@ describe("la dirección de un visitante no llega a otro", () => {
     await assertClean("/pago/pedido/otra-ref/", "planta9c0d", C);
   });
 
+  it("pedido: una referencia bien formada no pasa a otro", async () => {
+    await plant("/pago/pedido/ped-7a7b7c7d7e7f/", "precarga");
+    await plant("/pago/pedido/ped-7a7b7c7d7e7f/");
+    const other = await visit("/pago/pedido/ped-0123456789ab/");
+    assert.equal(other.status, 200);
+    assert.ok(other.body.includes('data-system="order"'), "falta el armazón del pedido");
+    await assertClean("/pago/pedido/ped-0123456789ab/", "ped-7a7b7c7d7e7f");
+  });
+
   it("búsqueda: el texto no pasa a otro", async () => {
     await plant("/buscar/?q=planta1e2f");
     await assertClean("/buscar/", "planta1e2f");
@@ -205,8 +214,23 @@ describe("lo que se conserva", () => {
     assert.equal((await visit("/?a=1", "html", A, { "x-forwarded-proto": "https" })).status, 200);
   });
 
+  const files = () => readdirSync(path.join(standalone, ".next"), { recursive: true }).sort();
+
+  it("pedidos inventados: comparten una sola entrada de caché y no escriben archivos", async () => {
+    await plant("/pago/pedido/ped-000000000000/");
+    const before_ = files();
+    for (let i = 0; i < 300; i += 20) {
+      const responses = await Promise.all(Array.from({ length: 20 }, (_, j) => send(`/pago/pedido/ped-${String(i + j + 1).padStart(12, "0")}/`)));
+      for (const response of responses) {
+        assert.equal(response.status, 200);
+        // Una referencia con entrada propia daría MISS.
+        assert.match(response.headers["x-nextjs-cache"], /^(HIT|STALE)$/);
+      }
+    }
+    assert.deepEqual(files(), before_);
+  });
+
   it("ráfaga", async () => {
-    const files = () => readdirSync(path.join(standalone, ".next"), { recursive: true }).sort();
     const before_ = files();
     for (let i = 0; i < 200; i += 20) {
       const responses = await Promise.all(Array.from({ length: 20 }, (_, j) => send(`/inventada-${i + j}/`)));

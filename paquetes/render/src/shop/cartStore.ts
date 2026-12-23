@@ -125,3 +125,7 @@ export function setCartQuantity(slug: string, quantity: number): void {
 export function removeFromCart(slug: string): void {
   save(current().filter((line) => line.slug !== slug));
 }
+
+export function clearCart(): void {
+  save([]);
+}

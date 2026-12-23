@@ -83,7 +83,8 @@ export NOVUSITIOS_TOKEN="$(gcloud auth print-identity-token)"
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,
 `RSC: 1` y precargas), salud y versión desplegada, marca y precio propios en 10 rondas intercaladas, acierto de caché, 404
 real sin almacenar, ruta interna 404, mapa del sitio con el dominio canónico, `robots.txt`, cotización propia y rechazo de
-montos del cliente, contacto (403 sin origen; 201 o 404 según el sitio) y ausencia de cabeceras internas.
+montos del cliente, contacto (403 sin origen; 201 o 404 según el sitio), pedido de prueba (pendiente, pago simulado y pagado;
+404 al leerlo o pagarlo con la dirección de otro comercio) y ausencia de cabeceras internas.
 
 Límites fuera del modo `--local`:
 
@@ -93,3 +94,6 @@ Límites fuera del modo `--local`:
 - El contacto admite 5 envíos cada 10 minutos por dirección, comercio e instancia: cada corrida gasta uno. Repetirla muchas
   veces seguidas da 429.
 - `robots.txt` bloquea todo fuera de producción, así que es igual para los tres.
+- Los pedidos de prueba viven en la memoria de cada instancia: con más de una, el pedido puede no encontrarse (falla) y el
+  404 de otro comercio no probaría nada por sí solo. La prueba concluyente es la de `--local` y las de `tests/`.
+- Cada corrida crea un pedido por comercio; se admiten 6 cada 10 minutos por dirección, comercio e instancia.

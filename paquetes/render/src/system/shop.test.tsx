@@ -280,8 +280,8 @@ describe("carrito y pago", () => {
 });
 
 describe("fuera del carrito, las vistas de tienda no hacen nada del lado del navegador", () => {
-  // Las únicas piezas de navegador de la tienda: el carrito. Se prueban en `cart.test.tsx`.
-  const CART_FILES = ["AddToCartButton.tsx", "CartView.tsx", "cartStore.ts"];
+  // Las únicas piezas de navegador de la tienda: el carrito (`cart.test.tsx`) y el pedido de prueba (`pedido.test.tsx`).
+  const CART_FILES = ["AddToCartButton.tsx", "CartView.tsx", "cartStore.ts", "CheckoutFormClient.tsx", "OrderStatusClient.tsx"];
   const dirs = ["system", "shop"].map((d) => path.join(import.meta.dirname, "..", d));
   const files = dirs.flatMap((dir) => readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f) && !f.includes(".test.") && !/^(Error|NotFound)/.test(f) && !CART_FILES.includes(f)).map((f) => path.join(dir, f)));
 

@@ -100,7 +100,7 @@ Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
 - [x] PR I: cierre del bloque. Guion de verificación (`docs/AISLAMIENTO.md`), probado en local y en staging.
 - [x] Verificación de aislamiento en staging: se corrió el 2026-12-23 con los tres comercios de prueba: 52 comprobaciones, 0 con falla (evidencia fuera del repositorio).
 - [ ] Comparación visual con la referencia para tienda, categoría y producto: **pendiente** (necesita datos que no están en el repositorio).
-- [ ] PR G2: pedido y pago de prueba. Pendiente.
+- [x] PR G2: pedido y pago de prueba con comercio simulado y QR falso, solo fuera de producción (hecho en este PR, el 38).
 
 Decisiones del dueño (2026-12-20):
 
@@ -138,7 +138,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Cerrado (PR 35) |
 | Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Cerrado (PR 28) |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Cerrado (PR 32 y 33) |
-| Pago: la página solo muestra su aviso (el buscador y el carrito se cerraron en el PR 34) | Media | PR G2 |
+| Pago: la página solo muestra su aviso (el buscador y el carrito se cerraron en el PR 34). En producción lo sigue mostrando; fuera de ella hay pedido y pago de prueba (PR 38) | Media | Cerrado (PR 38) |
 | Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Cerrado (PR 29) |
 | Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Cerrado (PR 31 y 32) |

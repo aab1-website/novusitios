@@ -57,6 +57,25 @@ export const PLATFORM_TEXTS = Object.freeze({
   cartQuoteError: "No pudimos calcular el total. Intente nuevamente.",
   cartCheckout: "Continuar al pago",
   checkoutUnavailable: "El pago en línea aún no está disponible en este sitio.",
+  // Pedido y pago de prueba.
+  testModeNotice: "Entorno de pruebas: este pedido no se cobra ni se entrega. Use datos ficticios.",
+  orderSubmit: "Confirmar pedido de prueba",
+  orderSending: "Creando pedido…",
+  orderError: "No pudimos crear el pedido. Intente nuevamente.",
+  orderCartChanged: "Hay productos del carrito que requieren atención.",
+  orderNotFound: "Pedido no encontrado.",
+  orderRef: "Pedido",
+  orderPending: "Pendiente de pago",
+  orderPaid: "Pago aprobado (simulado)",
+  orderExpired: "El código de pago venció.",
+  orderRefresh: "Actualizar estado",
+  orderSimulatePay: "Simular pago aprobado",
+  fakeQrLabel: "Código QR de prueba: no sirve para pagar",
+  orderTotal: "Total",
+  // En el pedido el teléfono es obligatorio; en el formulario de contacto (`formPhone`) no.
+  orderPhone: "Teléfono (requerido)",
   // Cantidad acumulada del producto en el carrito, tras agregar.
   cartLineQuantity: "En el carrito:",
+  // Pago y pedido sin JavaScript.
+  paymentNeedsJavascript: "El pago necesita JavaScript. Actívelo en su navegador y vuelva a cargar la página.",
 });

@@ -110,6 +110,52 @@ describe("scripts/aislamiento/verificar.mts", () => {
     for (const secret of [TOKEN, "127.0.0.1", String(port), "contenido ficticio"]) expect(output).not.toContain(secret);
   }, 60_000);
 
+  /** Tres servidores de prueba con su total por comercio; `shared` hace que compartan los pedidos (no aíslan). */
+  async function withOrders(shared: boolean) {
+    const common = new Map<string, { token: string; status: string }>();
+    let created = 0;
+    const servers = ["Bs 200,00", "Bs 246,90", "Bs 400,00"].map((totalLabel) => {
+      const orders = shared ? common : new Map<string, { token: string; status: string }>();
+      return http.createServer((request, response) => {
+        const url = request.url ?? "";
+        const reply = (status: number, data: unknown) => response.writeHead(status, { "cache-control": "no-store" }).end(JSON.stringify(data));
+        request.resume().on("end", () => {
+          if (!url.startsWith("/api/pedidos/")) return response.end(testSite(url).body);
+          if (url === "/api/pedidos/") {
+            // Única entre los tres servidores: con referencias repetidas, el aislado parecería filtrar.
+            const ref = `ped-${String(++created).padStart(12, "0")}`;
+            const token = "t".repeat(43);
+            orders.set(ref, { token, status: "pending_payment" });
+            return reply(201, { order: { ref, status: "pending_payment", totalLabel }, token });
+          }
+          const order = orders.get(url.split("/")[3]!);
+          if (order === undefined || order.token !== request.headers["x-pedido-token"]) return reply(404, {});
+          if (url.endsWith("simular-pago/")) order.status = "paid";
+          return reply(200, { order: { status: order.status } });
+        });
+      });
+    });
+    const [a, b, c] = await Promise.all(servers.map(listen));
+    try {
+      const env = { NOVUSITIOS_URL_A: `http://127.0.0.1:${a}`, NOVUSITIOS_URL_B: `http://127.0.0.1:${b}`, NOVUSITIOS_URL_C: `http://127.0.0.1:${c}` };
+      const { output } = await run([], env);
+      expect(output).not.toContain("ttttt");
+      return output.split("\n").filter((line) => line.includes("pedido de prueba"));
+    } finally {
+      await Promise.all(servers.map((own) => new Promise((resolve) => own.close(resolve))));
+    }
+  }
+
+  it("recorre el pedido de prueba de cada comercio y exige 404 con la dirección de otro", async () => {
+    const isolated = await withOrders(false);
+    expect(isolated).toHaveLength(6);
+    for (const line of isolated) expect(line).toContain("| bien |");
+    const leaking = await withOrders(true);
+    expect(leaking.filter((line) => line.includes("404 con la dirección de otro comercio"))).toEqual(
+      ["A", "B", "C"].map((name) => expect.stringContaining(`| ${name} | pedido de prueba: 404 con la dirección de otro comercio | FALLA |`)),
+    );
+  }, 60_000);
+
   it("sin servidor sale con 2 y el error no incluye la dirección", async () => {
     const closed = http.createServer();
     await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));

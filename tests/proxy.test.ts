@@ -267,6 +267,26 @@ describe("direcciones inexistentes", () => {
   }, 60_000);
 });
 
+describe("pedidos de prueba", () => {
+  const path = "/pago/pedido/ped-0123456789ab/";
+
+  it("toda referencia bien formada salta a la ruta fija del comercio, sin la referencia", async () => {
+    const destinations = new Set<string | null>();
+    for (let i = 0; i < 200; i++) destinations.add(jump(await run(`/pago/pedido/ped-${String(i).padStart(12, "0")}/`)));
+    expect([...destinations]).toEqual(["/_pedido/"]);
+    expect(rewrittenPath(await run("/_pedido/"))).toBe(`/sitio-interno/demo-a/${HASH_A}/_pedido/`);
+  });
+
+  it("da 404 en producción, también en la ruta fija", async () => {
+    expect((await run(path, "demo-a.example", {}, "production")).status).toBe(404);
+    expect((await run("/_pedido/", "demo-a.example", {}, "production")).status).toBe(404);
+  });
+
+  it.each(["/pago/pedido/abc/", "/pago/pedido/ped-0123456789ai/", "/pago/pedido/", `${path}otra/`])("una referencia mal formada da 404 (%s)", async (bad) => {
+    expect(jump(await run(bad))).toBe("/_no-encontrada/");
+  });
+});
+
 describe("salto a la dirección canónica", () => {
   const HOST = "x-novusitios-dominio";
   const QUERY = "x-novusitios-consulta";

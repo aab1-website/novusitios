@@ -11,7 +11,8 @@ Reglas de venta sin Next: catálogo validado, cotización y entrada del formular
 - El catálogo se valida registro por registro: uno inválido se descarta, no tumba el resto.
 - Los montos son centavos de boliviano enteros. El precio sale solo del catálogo; una petición con campos de más se rechaza.
 - El carrito admite hasta 30 líneas y 10 unidades por producto; las líneas repetidas se suman antes de aplicar el tope.
-- El simulado no guarda pedidos ni mensajes: de un contacto solo cuenta que llegó.
+- De un mensaje de contacto el simulado solo cuenta que llegó. Los pedidos de prueba se guardan en memoria, por comercio y por instancia.
+- Candado: pedido y pago de prueba solo con `APP_ENV` (contexto y proceso) en `local` o `staging`; en producción no existen y ninguna variable lo abre.
 
 El adaptador del comercio real implementa `CommerceProvider` (fase 1). La aplicación crea una instancia por comercio en
 `lib/tenancy/repositorio.ts`, con su secreto.
