@@ -226,6 +226,23 @@ describe("API de pedidos de prueba", () => {
     }
   });
 
+  it("un pedido desalojado entre leerlo y pagarlo da 404, no 500", async () => {
+    const { order, token } = await placed();
+    const { stateFor } = await import("@/lib/tenancy/pedidos-memoria");
+    const orders = stateFor("demo-a").orders;
+    const original = orders.get.bind(orders);
+    // La primera consulta (la lectura autorizada) lo entrega y lo quita: al guardar ya no está.
+    const get = vi.spyOn(orders, "get").mockImplementationOnce((ref) => {
+      const found = original(ref);
+      orders.delete(ref);
+      return found;
+    });
+    const response = await simulate(order.ref, token);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Pedido no encontrado" });
+    get.mockRestore();
+  });
+
   it("la respuesta GET no contiene el correo ni el nombre", async () => {
     const { order, token } = await placed();
     const text = await (await read(order.ref, token)).text();

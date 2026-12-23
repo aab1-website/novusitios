@@ -190,6 +190,18 @@ describe("servicio de pedidos", () => {
     expect(state.orders.get(ref)!.payment.paidAt).toBe(first);
   });
 
+  it.each([
+    ["al pagar", (deps: CheckoutDeps, ref: string, token: string) => simulatePayment(deps, ref, token), 0],
+    ["al vencer en una lectura", (deps: CheckoutDeps, ref: string, token: string) => readOrder(deps, ref, token), 15 * 60_000 + 1],
+  ])("un pedido desalojado entre leerlo y guardarlo, %s, da 404", async (_case, act, later) => {
+    const { deps, state, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    advance(later);
+    const evicting = interleaved(deps, async () => state.orders.clear());
+    expect(await error(act(evicting, placed.order.ref, placed.token))).toMatchObject({ message: "Pedido no encontrado", status: 404 });
+    expect(state.orders.size).toBe(0);
+  });
+
   it("no guarda el token ni la clave de idempotencia, y aun así repite la respuesta", async () => {
     const { deps, state } = setup();
     const key = crypto.randomUUID();

@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { ValidCatalog } from "./catalogo.ts";
 import type { CartItems } from "./cotizacion.ts";
 import { quoteCart } from "./cotizacion.ts";
-import { OrderStateError, type Order } from "./pedido.ts";
+import { OrderError, OrderStateError, type Order } from "./pedido.ts";
 import type { CommerceProvider } from "./puerto.ts";
 import type { TenantOrderState } from "./servicio.ts";
 
@@ -73,6 +73,8 @@ export function createSimulatedCommerce(options: {
     },
     saveOrder: async (order: Order) => {
       const current = state.orders.get(order.ref);
+      // Desalojado o purgado entre la lectura y la escritura: ya no existe, no es un fallo interno.
+      if (current === undefined && order.tenantId === tenantId) throw new OrderError("Pedido no encontrado", 404);
       if (order.tenantId !== tenantId || current?.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
       // Sin esperas entre la comprobación y la escritura: un pedido pagado o vencido no vuelve atrás.
       if (current.status !== "pending_payment") throw new OrderStateError();
