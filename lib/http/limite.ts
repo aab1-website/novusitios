@@ -8,6 +8,9 @@ type Window = { expiresAt: number; count: number };
 /** Tope de claves por ámbito: al superarlo se quitan las vencidas y, si no basta, las más antiguas. */
 const MAX_KEYS = 10_000;
 
+/** Ventana del aviso de cabecera incompleta: uno por ventana y por instancia. */
+const WARNING_WINDOW_MS = 10 * 60 * 1000;
+
 const scope = globalThis as { __novusitiosAmbitos?: Map<string, Map<string, Window>> };
 const scopes = (scope.__novusitiosAmbitos ??= new Map<string, Map<string, Window>>());
 
@@ -57,10 +60,15 @@ function trustedHops(): number {
  *
  * Al anteponer un balanceador hay que restringir además el ingreso del servicio de Cloud Run (solo balanceador): con el
  * ingreso abierto, quien llame directo a Cloud Run elige el penúltimo valor. Si hay menos valores que saltos se devuelve
- * «desconocida». En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
+ * «desconocida» y se deja una advertencia (sin direcciones): todos esos visitantes comparten un mismo límite. En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
  */
 export function ipCliente(request: Request): string {
-  const ip = request.headers.get("x-forwarded-for")?.split(",").at(-trustedHops())?.trim().split("%")[0];
+  const hops = trustedHops();
+  const values = request.headers.get("x-forwarded-for")?.split(",") ?? [];
+  if (values.length < hops && permitir("aviso-saltos", "x-forwarded-for", 1, WARNING_WINDOW_MS)) {
+    console.warn(JSON.stringify({ severity: "WARNING", message: "X-Forwarded-For trae menos valores que los saltos de confianza: esos visitantes comparten un mismo límite", hops, values: values.length }));
+  }
+  const ip = values.at(-hops)?.trim().split("%")[0];
   if (!ip) return "desconocida";
   return isIPv6(ip) ? ipv6Network(ip) : ip;
 }
