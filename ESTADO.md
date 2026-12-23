@@ -97,7 +97,9 @@ Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
 - [x] PR G: agregar al carrito, cotización del servidor y búsqueda (PR 34, fusionado).
 - [x] PR H: contacto por POST y aviso (PR 35, fusionado).
 - [x] Corrección: la dirección de un visitante ya no llega a la copia en caché de otro (PR 36, fusionado).
-- [ ] PR I: cierre del bloque. Guion de verificación (`docs/AISLAMIENTO.md`), probado en local; falta correrlo en staging con las tres etiquetas, que requieren autorización.
+- [x] PR I: cierre del bloque. Guion de verificación (`docs/AISLAMIENTO.md`), probado en local y en staging.
+- [x] Verificación de aislamiento en staging: se corrió el 2026-12-23 con los tres comercios de prueba: 52 comprobaciones, 0 con falla (evidencia fuera del repositorio).
+- [ ] Comparación visual con la referencia para tienda, categoría y producto: **pendiente** (necesita datos que no están en el repositorio).
 - [ ] PR G2: pedido y pago de prueba. Pendiente.
 
 Decisiones del dueño (2026-12-20):
@@ -141,7 +143,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Cerrado (PR 29) |
 | Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Cerrado (PR 31 y 32) |
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Cerrado (bloque 4) |
-| Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo); pendiente de que el propietario la descarte | Baja | Propietario |
+| Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: descartada como falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo) | Baja | Cerrado |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Pie distinto del de la referencia (columnas, rótulo de horarios y altura menor en la referencia) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
 | Teléfono repetido en el pie (enlace general y número dentro de la ubicación) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
@@ -153,14 +155,14 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 
 | Condición o pendiente | Cuándo | Responsable |
 |---|---|---|
-| Los límites de solicitudes viven en la memoria de cada instancia (y los pedidos de prueba, cuando lleguen): pasar a un almacén compartido | Bloque 5 | Desarrollo |
-| El tope total de mensajes de contacto por comercio se puede agotar desde unas 12 direcciones y deja el formulario sin atender durante la ventana | Bloque 5, antes de producción | Desarrollo |
-| Al poner un balanceador: `NOVUSITIOS_TRUSTED_PROXY_HOPS` al valor nuevo y, a la vez, ingreso del servicio restringido al balanceador | Al agregar el balanceador | Desarrollo, con autorización del propietario |
-| La clave de la CDN debe incluir `Host`: las páginas no emiten `Vary: Host`. La CDN nunca sirve contenido viejo | Fase 1, antes de la CDN | Desarrollo |
-| `experimental.proxyTimeout`: decidirlo con latencias reales medidas | Antes de producción | Desarrollo |
-| Hacer obligatorio para fusionar el paso `construir`, donde corre la prueba de fuga de dirección | Antes de producción | Propietario |
-| Invalidar la instancia de comercio del proceso al rotar secretos o publicar un catálogo | Bloque 5 | Desarrollo |
-| Un PR de solo documentación no corre la prueba de «sin cliente» (`tests/criterio3-sin-cliente.test.ts`) | Antes de producción | Propietario |
-| 2 hallazgos MEDIUM de Semgrep en `pnpm-workspace.yaml` (filas `minimumReleaseAge` y `trustPolicy`) | 2027-01-17 | Desarrollo |
-| `isrFlushToDisk: false` apaga también la caché en disco del optimizador de imágenes: revisarlo cuando haya imágenes | Bloque 5 | Desarrollo |
-| Identificadores de comercio largos pueden no caber en la dirección de una etiqueta de Cloud Run (`docs/AISLAMIENTO.md`) | Fase 1 | Desarrollo |
+| Pasar los límites de solicitudes a un almacén compartido | Bloque 5 | Desarrollo |
+| Revisar el tope total de mensajes por comercio y pasarlo a un almacén compartido | Bloque 5, antes de producción | Desarrollo |
+| Revisar la configuración de red y del servicio al agregar un balanceador | Al agregar el balanceador | Desarrollo, con autorización del propietario |
+| Definir y probar la configuración de la CDN, que nunca sirve contenido viejo | Fase 1, antes de la CDN | Desarrollo |
+| Fijar los plazos internos con latencias reales medidas | Antes de producción | Desarrollo |
+| Ampliar los controles obligatorios para fusionar | Antes de producción | Propietario |
+| Refrescar los datos en memoria cuando cambien secretos o catálogos | Bloque 5 | Desarrollo |
+| Cubrir los cambios de solo documentación con las pruebas de contenido | Antes de producción | Propietario |
+| Cerrar los hallazgos de severidad media del análisis estático (ver «Pendientes con fecha») | 2027-01-17 | Desarrollo |
+| Revisar la caché del optimizador de imágenes cuando haya imágenes | Bloque 5 | Desarrollo |
+| Revisar el largo de los identificadores de comercio en las direcciones de etiqueta (`docs/AISLAMIENTO.md`) | Fase 1 | Desarrollo |
