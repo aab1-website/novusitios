@@ -1,0 +1,90 @@
+# Verificación de aislamiento por comercio
+
+`scripts/aislamiento/verificar.mts` comprueba contra un servidor en marcha que cada comercio de prueba (A, B y C, todos
+ficticios) recibe solo lo suyo. Es la evidencia de cierre del bloque 4. La prueba concluyente de que la dirección de un
+visitante no llega a la caché de otro es `pnpm run test:build`, que corre al compilar la imagen.
+
+## Los comercios de prueba
+
+| Comercio | Identificador | Dominio ficticio | Diferencia |
+|---|---|---|---|
+| A | `demo-a` | `demo-a.example` | Sitio A |
+| B | `demo-b` | `demo-b.example` | Sitio B: otras direcciones, sin formulario de contacto |
+| C | `demo-c` | `demo-c.example` | El mismo sitio que A (mismo hash), con otros precios |
+
+## En local
+
+```bash
+pnpm run build
+node scripts/aislamiento/verificar.mts --local
+```
+
+Levanta `.next/standalone/server.js` con `APP_ENV=staging`, habla con él con el `Host` de cada comercio, revisa además su
+registro (cada mensaje de contacto se entregó solo a su comercio) y lo detiene. No usa variables propias.
+
+## Contra un servidor desplegado
+
+| Variable | Contenido |
+|---|---|
+| `NOVUSITIOS_URL_A` | `https://` y el dominio por el que se atiende A, sin ruta |
+| `NOVUSITIOS_URL_B` | Igual, para B |
+| `NOVUSITIOS_URL_C` | Igual, para C |
+| `NOVUSITIOS_TOKEN` | Opcional: token de identidad, si el servicio es privado. Se envía como `Authorization: Bearer` |
+
+```bash
+node scripts/aislamiento/verificar.mts
+```
+
+El guion no escribe las direcciones ni el token. Solo admite `http` en el propio equipo (por ejemplo, un servidor con
+`APP_ENV=local` y `http://demo-b.localhost:<puerto>`). La salida es una tabla en Markdown; el código de salida es 0 sin
+fallas, 1 con alguna falla y 2 si falta una variable o no es válida.
+
+## Cómo se atienden B y C en staging
+
+El comercio sale de la cabecera `Host` (`lib/tenancy/resolucion.ts`; nunca `X-Forwarded-Host`). Fuera de producción:
+
+1. Un dominio declarado por un comercio resuelve a ese comercio.
+2. Un host `<identificador>---<resto>.run.app` resuelve al comercio `<identificador>`. Es la forma de la dirección propia de
+   una etiqueta de revisión de Cloud Run.
+3. Cualquier otro host cae en el comercio de respaldo (`NOVUSITIOS_DEMO_SITE`, o `demo-a`).
+
+El servicio de staging tiene hoy una sola dirección, que cae en A. Para atender B y C hacen falta las etiquetas `demo-b` y
+`demo-c` (y `demo-a`, para probar las tres igual). El pipeline de despliegue no las crea ni las mueve. Crearlas cambia la
+configuración del servicio y **requiere la autorización del propietario**:
+
+```bash
+gcloud run services update-traffic <servicio> --region <region> --project <proyecto> \
+  --update-tags=demo-a=LATEST,demo-b=LATEST,demo-c=LATEST
+```
+
+- Cada etiqueta tiene su dirección (`https://demo-b---…run.app`); la aplicación ve ese host completo en `Host` y toma lo
+  anterior a `---`. Las direcciones se leen del servicio y no se escriben en el repositorio.
+- Se deshace con `--remove-tags=demo-a,demo-b,demo-c`.
+- Sin verificar: que las etiquetas con `LATEST` sigan a la versión nueva después de cada despliegue. Comprobarlo tras el
+  primero: el guion falla en «misma versión desplegada» si alguna quedó atrás.
+- Límite de largo: la primera parte del host (`<etiqueta>---<servicio>-…`) es una etiqueta DNS de 63 caracteres como
+  máximo, y Cloud Run limita además el largo de la etiqueta junto con el del nombre del servicio (confirmar la cifra en su
+  documentación oficial). Las tres de prueba son cortas; un identificador de comercio admite hasta 40 caracteres, así que
+  esta vía no sirve necesariamente para cualquier comercio.
+
+Token para un servicio privado, con una cuenta que pueda invocarlo (sin verificar contra las direcciones de etiqueta):
+
+```bash
+export NOVUSITIOS_TOKEN="$(gcloud auth print-identity-token)"
+```
+
+## Qué comprueba y qué no
+
+Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,
+`RSC: 1` y precargas), salud y versión desplegada, marca y precio propios en 10 rondas intercaladas, acierto de caché, 404
+real sin almacenar, ruta interna 404, mapa del sitio con el dominio canónico, `robots.txt`, cotización propia y rechazo de
+montos del cliente, contacto (403 sin origen; 201 o 404 según el sitio) y ausencia de cabeceras internas.
+
+Límites fuera del modo `--local`:
+
+- La entrega del contacto a cada comercio no se ve desde fuera: revisar en los registros del servicio las líneas
+  «Contacto recibido» y su `tenantId`.
+- La prueba de fuga solo es concluyente si la siembra crea la entrada de caché; cuando ya existía, la tabla lo dice.
+- El contacto admite 5 envíos cada 10 minutos por dirección, comercio e instancia: cada corrida gasta uno. Repetirla muchas
+  veces seguidas da 429.
+- `robots.txt` bloquea todo fuera de producción, así que es igual para los tres.
