@@ -38,6 +38,11 @@ describe("sameOriginStrict", () => {
     [{ host: "DEMO-A.EXAMPLE", origin: "HTTPS://Demo-A.example" }, true],
     // Solo se compara el host: el esquema lo fija el despliegue (HTTPS en Cloud Run).
     [{ host: "demo-a.example", origin: "http://demo-a.example" }, true],
+    // Lo que declara el navegador pesa más que la coincidencia del host.
+    [{ host: "demo-a.example", origin: "http://demo-a.example", "sec-fetch-site": "cross-site" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-a.example", "sec-fetch-site": "same-site" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-a.example", "sec-fetch-site": "none" }, false],
+    [{ host: "demo-a.example", origin: "https://demo-a.example", "sec-fetch-site": "same-origin" }, true],
   ])("%j → %s", (headers, expected) => {
     expect(sameOriginStrict(request(headers))).toBe(expected);
   });
