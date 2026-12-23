@@ -1,3 +1,4 @@
+import { RESERVED_TENANT_IDS } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashSite } from "@novusitios/esquema/hash";
 import { describe, expect, it, vi } from "vitest";
@@ -62,10 +63,35 @@ describe("createMemoryStore", () => {
   it("valida la configuración y el sitio, y descarta los registros inválidos del catálogo", () => {
     expect(() => createMemoryStore([{ ...a, config: { ...a.config, canonicalOrigin: "https://ajeno.example" } }])).toThrow("configuración");
     expect(() => createMemoryStore([{ ...a, site: {} }])).toThrow("El sitio del comercio demo-a");
-    // Un identificador reservado distinto de «referencia» sigue prohibido.
-    expect(() => createMemoryStore([{ ...a, config: { ...a.config, tenantId: "muestra" } }])).toThrow("configuración");
     const store = createMemoryStore([{ ...a, commerce: { catalog: { categories: [], products: [{ slug: "x" }] }, expectedApiKey: "k" } }]);
     expect(store.commerceData("demo-a")?.catalog.products).toEqual([]);
+  });
+});
+
+describe("excepción del comercio «referencia»", () => {
+  const named = (tenantId: string): TenantRecord => ({ ...a, config: { ...a.config, tenantId } });
+
+  it.each(["local", "staging"] as const)("en %s se admite ese identificador exacto", (env) => {
+    expect(createMemoryStore([named("referencia")], env).byId("referencia")?.tenantId).toBe("referencia");
+  });
+
+  it("en producción, y sin ambiente explícito, se rechaza", () => {
+    expect(() => createMemoryStore([named("referencia")], "production")).toThrow("reservado");
+    expect(() => createMemoryStore([named("referencia")])).toThrow("reservado");
+  });
+
+  it.each(RESERVED_TENANT_IDS.filter((id) => id !== "referencia"))("«%s» sigue reservado en todos los ambientes", (id) => {
+    for (const env of ["local", "staging", "production"] as const) expect(() => createMemoryStore([named(id)], env), env).toThrow("configuración");
+  });
+
+  it.each(["Referencia", "referencia ", "referenci"])("«%s» no hereda la excepción ni se toma por «referencia»", (id) => {
+    let store: ReturnType<typeof createMemoryStore> | null = null;
+    try {
+      store = createMemoryStore([named(id)], "local");
+    } catch {
+      // Rechazado por el esquema: también cumple.
+    }
+    expect(store?.byId("referencia") ?? null).toBeNull();
   });
 });
 

@@ -1,12 +1,14 @@
 import { parseSite, parseTenantConfig, type MediaRef, type SchemaIssue, type TenantConfig } from "@novusitios/esquema";
 import { hashSite } from "@novusitios/esquema/hash";
 import { validateCatalog } from "@novusitios/comercio";
+import type { RenderEnv } from "@novusitios/render";
 import type { CommerceData, MediaEntry, StoredSite, TenantStore } from "./almacen";
 import { belongsTo } from "./filtro";
 
 /**
  * Comercio propio de la plataforma para comparar en local. Su identificador está reservado en el esquema (ningún comercio
- * puede llamarse así), por lo que el almacén valida el resto de su configuración con un identificador provisional.
+ * puede llamarse así), por lo que el almacén valida el resto de su configuración con un identificador provisional. La
+ * excepción vale solo para este identificador exacto y nunca en producción; los demás reservados siguen prohibidos.
  */
 export const REFERENCE_TENANT_ID = "referencia";
 const PLACEHOLDER_ID = "comercio-plataforma";
@@ -30,8 +32,8 @@ function describeIssues(issues: SchemaIssue[]): string {
     .join("; ");
 }
 
-function toEntry(record: TenantRecord): Entry {
-  const reference = record.config.tenantId === REFERENCE_TENANT_ID;
+function toEntry(record: TenantRecord, env: RenderEnv): Entry {
+  const reference = env !== "production" && record.config.tenantId === REFERENCE_TENANT_ID;
   const config = parseTenantConfig(reference ? { ...record.config, tenantId: PLACEHOLDER_ID } : record.config);
   if (!config.ok) throw new Error(`La configuración de un comercio no cumple el esquema: ${describeIssues(config.issues)}`);
   const tenantId = reference ? REFERENCE_TENANT_ID : config.config.tenantId;
@@ -45,9 +47,12 @@ function toEntry(record: TenantRecord): Entry {
   };
 }
 
-/** Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio. */
-export function createMemoryStore(records: TenantRecord[]): TenantStore {
-  const entries = records.map(toEntry);
+/**
+ * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio. Sin ambiente explícito se
+ * asume producción, el caso más estricto.
+ */
+export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "production"): TenantStore {
+  const entries = records.map((record) => toEntry(record, env));
   const ids = new Set<string>();
   const domains = new Set<string>();
   for (const { config } of entries) {

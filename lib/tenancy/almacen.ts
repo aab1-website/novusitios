@@ -22,7 +22,7 @@ const stores = new Map<RenderEnv, Promise<TenantStore>>();
 
 async function createStore(env: RenderEnv): Promise<TenantStore> {
   // En producción todavía no hay datos (llegan con el bloque 5): el almacén está vacío y ningún host resuelve.
-  return createMemoryStore(env === "production" ? [] : await testRecords(env));
+  return createMemoryStore(env === "production" ? [] : await testRecords(env), env);
 }
 
 /** Almacén del proceso, creado una sola vez por ambiente; un fallo no se conserva. */
