@@ -22,12 +22,14 @@ export function AddToCartButton({ slug, name, disabled }: { slug: string; name: 
   // Sin JavaScript el control no puede hacer nada: se entrega deshabilitado y se habilita al hidratar.
   const inactive = !useHydrated() || disabled;
   const [quantity, setQuantity] = useState(1);
-  // El mensaje, no solo el resultado: al agregar otra vez cambia la cantidad y el lector de pantalla lo vuelve a anunciar.
-  const [message, setMessage] = useState("");
+  // El mensaje y el número de aviso: un aviso repetido (el tope) tiene el mismo texto, así que se dibuja en un nodo nuevo
+  // para que el lector de pantalla lo vuelva a anunciar.
+  const [notice, setNotice] = useState({ message: "", count: 0 });
   const add = (): void => {
     const result = addToCart(slug, name, quantity);
     const total = getCart().find((line) => line.slug === slug)?.quantity;
-    setMessage(result === "added" ? `${MESSAGES.added}. ${PLATFORM_TEXTS.cartLineQuantity} ${total}` : MESSAGES[result]);
+    const message = result === "added" ? `${MESSAGES.added}. ${PLATFORM_TEXTS.cartLineQuantity} ${total}` : MESSAGES[result];
+    setNotice(({ count }) => ({ message, count: count + 1 }));
   };
   return (
     <div className="mt-8">
@@ -49,7 +51,7 @@ export function AddToCartButton({ slug, name, disabled }: { slug: string; name: 
         </button>
       </div>
       <p role="status" className="mt-3 text-[13px] text-ink">
-        {message}
+        <span key={notice.count}>{notice.message}</span>
       </p>
     </div>
   );

@@ -139,6 +139,12 @@ describe("AddToCartButton", () => {
     await choose(container.querySelector("select")!, "10");
     await click(container.querySelector("button"));
     expect(container.querySelector("[role=status]")?.textContent).toBe("Máximo 10 unidades por producto.");
+    // El aviso de tope repetido se dibuja en un nodo nuevo, para que el lector de pantalla lo vuelva a anunciar.
+    const first = container.querySelector("[role=status] span");
+    await click(container.querySelector("button"));
+    const second = container.querySelector("[role=status] span");
+    expect(second?.textContent).toBe("Máximo 10 unidades por producto.");
+    expect(second).not.toBe(first);
   });
 
   it("deshabilitado no agrega nada", async () => {

@@ -78,7 +78,7 @@ Decisiones tomadas:
 Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia/` (nunca se versionan).
 
 1. `.referencia/` debe tener `sitio.json` (el sitio de referencia como dato del esquema), `rutas.json` (`contenido` y `sistema`) y, para las huellas, `terminos.txt` (`tipo<TAB>valor`). La copia de `sitio.json` está en `~/CLAUDE_DESCARGAS`.
-2. Servidor propio: `pnpm build && APP_ENV=local NOVUSITIOS_SITE_FILE=.referencia/sitio.json pnpm exec next start -p <puerto>`; al terminar, detener ese proceso.
+2. Servidor propio: `pnpm build && APP_ENV=local NOVUSITIOS_SITE_FILE=.referencia/sitio.json NOVUSITIOS_CATALOG_FILE=.referencia/catalogo.json pnpm exec next start -p <puerto>` (el catálogo es opcional: sin él queda vacío); al terminar, detener ese proceso.
 3. Rutas, títulos, descripciones y barra final: `REFERENCIA_URL=<base> NOVUSITIOS_URL=http://127.0.0.1:<puerto> pnpm run referencia:rutas` (resultado en `.referencia/rutas-resultado.json`).
 4. Capturas de base (solo lectura del sitio de referencia): `REFERENCIA_URL=<base de la referencia> pnpm run referencia:capturas`. No defina `REFERENCIA_TOKEN` salvo que la referencia sea privada: solo se envía al origen de `REFERENCIA_URL` y solo en este modo.
 5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; imágenes y catálogo tapados; tolerancia fija de 0,5 %. Cada página informa el porcentaje de píxeles distintos y la diferencia de altura, y falla si supera la tolerancia o si las alturas difieren. Resultado en `.referencia/comparacion-resultado.json` y diferencias en `.referencia/diferencias/`.
@@ -88,16 +88,19 @@ Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia
 
 Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
 
-- [ ] PR A: configuración por comercio y ruta interna reservada (esquema).
-- [ ] PR B: catálogo validado por registro, cotización en centavos y comercio simulado.
-- [ ] PR C: armazón sin `html`, tema como hoja de estilo y barrera de errores por bloque.
-- [ ] PR D: contexto del comercio y acceso único a datos, con pruebas de aislamiento.
-- [ ] PR E: resolución por dominio en el `proxy`, ruta interna y caché por comercio.
-- [ ] PR F: 404 real, mapa del sitio y `robots.txt` con el dominio del comercio.
-- [ ] PR G: carrito con cotización del servidor y búsqueda.
-- [ ] PR H: contacto por POST y aviso.
-- [ ] PR I: cierre del bloque con verificación de aislamiento en staging.
-- [ ] G2: pedido y pago de prueba. Pendiente de plan.
+- [x] PR A: configuración por comercio y ruta interna reservada (PR 23, fusionado).
+- [x] PR B: catálogo validado por registro, cotización en centavos y comercio simulado (PR 29, fusionado).
+- [x] PR C: armazón sin `html`, tema como hoja de estilo y barrera de errores por bloque (PR 28, fusionado).
+- [x] PR D: contexto del comercio y acceso único a datos, con pruebas de aislamiento (PR 31, fusionado).
+- [x] PR E: resolución por dominio en el `proxy`, ruta interna y caché por comercio (PR 32, fusionado).
+- [x] PR F: 404 real, mapa del sitio y `robots.txt` con el dominio del comercio (PR 33, fusionado).
+- [x] PR G: agregar al carrito, cotización del servidor y búsqueda (PR 34, fusionado).
+- [x] PR H: contacto por POST y aviso (PR 35, fusionado).
+- [x] Corrección: la dirección de un visitante ya no llega a la copia en caché de otro (PR 36, fusionado).
+- [x] PR I: cierre del bloque. Guion de verificación (`docs/AISLAMIENTO.md`), probado en local y en staging.
+- [x] Verificación de aislamiento en staging: se corrió el 2026-12-23 con los tres comercios de prueba: 52 comprobaciones, 0 con falla (evidencia fuera del repositorio).
+- [ ] Comparación visual con la referencia para tienda, categoría y producto: **pendiente** (necesita datos que no están en el repositorio).
+- [ ] PR G2: pedido y pago de prueba. Pendiente.
 
 Decisiones del dueño (2026-12-20):
 
@@ -124,26 +127,42 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | `minimumReleaseAge: 10080` en `pnpm-workspace.yaml`: hoy lo incumplen dependencias de Vitest publicadas hace menos de 7 días | Media (Semgrep) | 2027-01-17 |
 | `trustPolicy: no-downgrade`: hoy rechaza `undici-types@6.21.0`, dependencia de `@types/node` 22 | Media (Semgrep) | 2027-01-17 |
 | Cuatro dependencias indirectas quedaron en la versión anterior por tener menos de 7 días publicada la nueva (`enhanced-resolve` 5.27.2, `tldts` y `tldts-core` 7.6.7, `whatwg-url` 17.3.1): una re-resolución del lockfile las subirá; se resuelve al activar `minimumReleaseAge` con sus exclusiones | Baja | 2027-01-17 |
-| La dirección (ruta, consulta o texto buscado) de un visitante quedaba en la copia en caché que recibía otro del mismo comercio. Cerrado al fusionar el PR de este arreglo: el `proxy` pide la dirección canónica a su propio servidor y `tests/build/fuga-url.test.mjs` lo comprueba al compilar la imagen. Límite aceptado: en una entrada creada por una petición de React, los datos pueden llevar `?_rsc=<resumen de cabeceras>`, que Next valida antes de dibujar | Alta | Cerrado |
+| La dirección (ruta, consulta o texto buscado) de un visitante quedaba en la copia en caché que recibía otro del mismo comercio. Cerrado al fusionar el PR 36: el `proxy` pide la dirección canónica a su propio servidor y `tests/build/fuga-url.test.mjs` lo comprueba al compilar la imagen. Límite aceptado: en una entrada creada por una petición de React, los datos pueden llevar `?_rsc=<resumen de cabeceras>`, que Next valida antes de dibujar | Alta | Cerrado |
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Cerrado al fusionar el PR G | Media | Cerrado |
 | La descripción por omisión de la referencia mide 167 caracteres y el esquema admite 160: se recortó al armar la revisión; decidir si se sube el tope o se acorta el texto del comercio | Baja | Bloque 7 |
 | `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 5 |
-| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: se resuelve con el `proxy` del bloque 4 | Media | Bloque 4 |
-| El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Bloque 4 |
-| La cabecera no marca el enlace activo (`aria-current`) | Baja | Bloque 4 |
-| Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Bloque 4 |
-| Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Bloque 4 |
-| `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Bloque 4 |
-| Buscador, carrito, pago y producto: solo se dibujan (campo y botón de búsqueda deshabilitados, sin botón de compra ni formulario de pago); el envío real, el carrito y la cotización llegan con el comercio | Media | Bloque 4 |
+| Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: se resuelve con el `proxy` del bloque 4 | Media | Cerrado (PR 33) |
+| El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Cerrado (PR 33) |
+| La cabecera no marca el enlace activo (`aria-current`) | Baja | Cerrado (bloque 4) |
+| Formulario de contacto: el envío debe ser POST explícito (un formulario de un solo campo sin botón de envío se enviaría por GET con Enter) | Media | Cerrado (PR 35) |
+| Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Cerrado (PR 28) |
+| `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Cerrado (PR 32 y 33) |
+| Pago: la página solo muestra su aviso (el buscador y el carrito se cerraron en el PR 34) | Media | PR G2 |
 | Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
-| El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Bloque 4 |
-| Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Bloque 4 |
-| La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Bloque 4 |
-| Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo); pendiente de que el propietario la descarte | Baja | Propietario |
+| El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Cerrado (PR 29) |
+| Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Cerrado (PR 31 y 32) |
+| La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Cerrado (bloque 4) |
+| Alerta de CodeQL `js/file-access-to-http` en `scripts/referencia/rutas.mts`: descartada como falso positivo (las rutas cumplen `^\/([a-z0-9-]+\/)*$` y el origen es fijo) | Baja | Cerrado |
 | `.github/dependabot.yml` vigila `terraform` en `/infra` y `pip` en `/`, que no existen: esas dos corridas de Dependabot fallan (solo ruido) | Baja | 2027-01-17 |
 | Pie distinto del de la referencia (columnas, rótulo de horarios y altura menor en la referencia) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
 | Teléfono repetido en el pie (enlace general y número dentro de la ubicación) | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
 | Un mismo número en dos ubicaciones se ve dos veces | Baja | Bloque 7 (ajuste previo a migrar un comercio) |
-| Diferencias visuales que quedan tras el ajuste (relleno de «Quiénes somos», portada, política, aviso del formulario): aceptarlas por escrito o asignarlas al bloque 4 | Baja | Propietario |
+| Diferencias visuales que quedan tras el ajuste (relleno de «Quiénes somos», portada, política, aviso del formulario): aceptarlas por escrito o asignarlas al bloque 4 | Baja | Cerrado (aceptadas el 2026-12-20) |
 | Producción: proyecto, identidad y Environment `production` con aprobador | — | Antes del primer tag |
+
+## Condiciones previas a producción y pendientes de las revisiones del bloque 4
+
+| Condición o pendiente | Cuándo | Responsable |
+|---|---|---|
+| Pasar los límites de solicitudes a un almacén compartido | Bloque 5 | Desarrollo |
+| Revisar el tope total de mensajes por comercio y pasarlo a un almacén compartido | Bloque 5, antes de producción | Desarrollo |
+| Revisar la configuración de red y del servicio al agregar un balanceador | Al agregar el balanceador | Desarrollo, con autorización del propietario |
+| Definir y probar la configuración de la CDN, que nunca sirve contenido viejo | Fase 1, antes de la CDN | Desarrollo |
+| Fijar los plazos internos con latencias reales medidas | Antes de producción | Desarrollo |
+| Ampliar los controles obligatorios para fusionar | Antes de producción | Propietario |
+| Refrescar los datos en memoria cuando cambien secretos o catálogos | Bloque 5 | Desarrollo |
+| Cubrir los cambios de solo documentación con las pruebas de contenido | Antes de producción | Propietario |
+| Cerrar los hallazgos de severidad media del análisis estático (ver «Pendientes con fecha») | 2027-01-17 | Desarrollo |
+| Revisar la caché del optimizador de imágenes cuando haya imágenes | Bloque 5 | Desarrollo |
+| Revisar el largo de los identificadores de comercio en las direcciones de etiqueta (`docs/AISLAMIENTO.md`) | Fase 1 | Desarrollo |
