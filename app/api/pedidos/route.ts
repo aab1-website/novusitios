@@ -1,8 +1,8 @@
 import { IdempotencyKeySchema, PlaceOrderRequestSchema, simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
-import { permitirPedido, strictSameOrigin } from "@/lib/http/pedido-guardas";
+import { permitirPedido } from "@/lib/http/pedido-guardas";
 import { logInfo } from "@/lib/http/registro";
-import { isJsonRequest, leerJson, leerTexto } from "@/lib/http/solicitud";
+import { isJsonRequest, leerJson, leerTexto, sameOriginStrict } from "@/lib/http/solicitud";
 import { getCheckout } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!simulatedPaymentsAllowed(process.env.APP_ENV)) return fail("No encontrado", 404);
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return fail("No encontrado", 404);
-  if (!strictSameOrigin(request)) return fail("Origen no permitido", 403);
+  if (!sameOriginStrict(request)) return fail("Origen no permitido", 403);
   if (!permitirPedido("pedido-crear", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS)) return fail("Demasiadas solicitudes", 429);
   if (!isJsonRequest(request)) return fail("El contenido debe ser application/json", 415);
   const key = IdempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));

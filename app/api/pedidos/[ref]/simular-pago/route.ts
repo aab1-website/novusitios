@@ -1,6 +1,7 @@
 import { ORDER_REF_REGEX, ORDER_TOKEN_REGEX, simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
-import { permitirPedido, strictSameOrigin } from "@/lib/http/pedido-guardas";
+import { permitirPedido } from "@/lib/http/pedido-guardas";
+import { sameOriginStrict } from "@/lib/http/solicitud";
 import { getCheckout } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
@@ -12,7 +13,7 @@ export async function POST(request: Request, context: RouteContext<"/api/pedidos
   if (!simulatedPaymentsAllowed(process.env.APP_ENV)) return fail("No encontrado", 404);
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return fail("No encontrado", 404);
-  if (!strictSameOrigin(request)) return fail("Origen no permitido", 403);
+  if (!sameOriginStrict(request)) return fail("Origen no permitido", 403);
   if (!permitirPedido("pedido-simular", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS)) return fail("Demasiadas solicitudes", 429);
   const { ref } = await context.params;
   const token = request.headers.get("x-pedido-token") ?? "";
