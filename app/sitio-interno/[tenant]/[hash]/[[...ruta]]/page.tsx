@@ -2,9 +2,11 @@ import { BlockRenderer, SearchBody, SearchShell, SystemView, cacheKeyPath, loadP
 import type { BlockErrorInfo, RenderContext, RouteResolution } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { SEARCH_HEADER, decodeSearchHeader } from "@/lib/http/direccion";
 import { getCatalogReader, getMediaResolver, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
 
@@ -41,8 +43,8 @@ async function resolveRequest(params: Props["params"]) {
   const path = pathFromSegments(ruta);
   const { routes } = await getSite(tenant);
   const page = await loadPage(tenantId, hash, path === null ? null : cacheKeyPath(routes, path));
-  // La ruta fija de «no encontrada» es común a toda dirección inexistente del comercio y Next incluye en los datos de React la
-  // dirección que se pidió: se renderiza en cada petición y no se guarda, para que nadie reciba la de otro visitante.
+  // Evita guardar el HTML de «no encontrada», cuya ruta fija es común a toda dirección inexistente del comercio. De la
+  // dirección del visitante, que Next incluye en los datos de React, se ocupa el `proxy`.
   if (page.resolution.kind === "notFound") await connection();
   return { tenantId, hash, tenant, ...page };
 }
@@ -65,9 +67,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * Buscador y resultados: leen `?q=` (texto no confiable, que `loadPageData` normaliza). Sin `<Suspense>`: la respuesta
  * espera y el formulario y los resultados llegan en el HTML, sin necesitar JavaScript para mostrarse.
+ *
+ * El texto llega en una cabecera que pone el `proxy`: con `searchParams` Next lo guardaría en el armazón compartido. Por lo
+ * mismo, no se enlaza con `next/link` a una búsqueda con `?q=`; el texto se envía con un formulario GET.
  */
-async function SearchResults({ searchParams, ctx, tenantId, hash }: { searchParams: Props["searchParams"]; ctx: RenderContext; tenantId: string; hash: string }) {
-  const { q } = await searchParams;
+async function SearchResults({ ctx, tenantId, hash }: { ctx: RenderContext; tenantId: string; hash: string }) {
+  const q = decodeSearchHeader((await headers()).get(SEARCH_HEADER));
   const data = await loadSearch(tenantId, hash, normalizeSearchQuery(q));
   if (data.view.kind !== "search") return null;
   return <SearchBody ctx={ctx} query={data.view.query} results={data.view.results} />;
@@ -78,11 +83,11 @@ function logBlockError(tenantId: string) {
   return ({ blockId, blockType }: BlockErrorInfo) => console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", tenantId, blockId, blockType }));
 }
 
-export default async function Page({ params, searchParams }: Props) {
+export default async function Page({ params }: Props) {
   const { tenantId, hash, tenant, site, env, data, resolution } = await resolveRequest(params);
-  const media = await getMediaResolver(tenant);
+  const [media, features] = await Promise.all([getMediaResolver(tenant), getRenderFeatures(tenant)]);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
-  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features: await getRenderFeatures(tenant) };
+  const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "", features };
   // Una dirección inexistente dibuja `not-found.tsx` dentro del armazón del comercio; el estado 404 lo fija el `proxy`, porque
   // tras `connection()` `notFound()` ya no puede cambiarlo. El `proxy` envía todas a una sola ruta por comercio, para no
   // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
@@ -92,7 +97,7 @@ export default async function Page({ params, searchParams }: Props) {
   if (resolution.key === "search") {
     return (
       <SearchShell ctx={ctx}>
-        <SearchResults searchParams={searchParams} ctx={ctx} tenantId={tenantId} hash={hash} />
+        <SearchResults ctx={ctx} tenantId={tenantId} hash={hash} />
       </SearchShell>
     );
   }

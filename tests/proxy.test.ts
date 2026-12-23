@@ -17,11 +17,23 @@ function request(path: string, host: string, headers: Record<string, string> = {
 
 async function run(path: string, host = "demo-a.example", headers: Record<string, string> = {}, env = "staging") {
   vi.stubEnv("APP_ENV", env);
+  vi.stubEnv("PORT", "3000");
   return proxy(request(path, host, headers));
 }
 
 const rewrittenPath = (response: Awaited<ReturnType<typeof run>>): string | null =>
   isRewrite(response) ? new URL(getRewrittenUrl(response)!).pathname : null;
+
+const SELF = "http://127.0.0.1:3000";
+
+/** Destino de un salto al propio servidor (ruta y consulta); `null` si la respuesta no salta. */
+const jump = (response: Awaited<ReturnType<typeof run>>): string | null => {
+  const destination = isRewrite(response) ? getRewrittenUrl(response)! : "";
+  return destination.startsWith(`${SELF}/`) ? destination.slice(SELF.length) : null;
+};
+
+/** Cabecera de petición que el `proxy` reenvía en la reescritura. */
+const forwarded = (response: Awaited<ReturnType<typeof run>>, name: string): string | null => response.headers.get(`x-middleware-request-${name}`);
 
 /** La marca del proceso, tal como la reenvía el `proxy` en una reescritura. */
 const forwardedMark = (response: Awaited<ReturnType<typeof run>>): string | null => response.headers.get(`x-middleware-request-${MARK_HEADER}`);
@@ -46,9 +58,10 @@ describe("reescritura a la ruta interna", () => {
     expect(a).not.toBe(c);
   });
 
-  it("conserva la consulta", async () => {
+  it("la búsqueda salta sin consulta y el texto viaja en una cabecera", async () => {
     const response = await run("/buscar/?q=chal");
-    expect(new URL(getRewrittenUrl(response)!).search).toBe("?q=chal");
+    expect(jump(response)).toBe("/buscar/");
+    expect(forwarded(response, "x-novusitios-consulta")).toBe("chal");
   });
 
   it("usa solo `Host`: la cabecera reenviada no cambia el comercio", async () => {
@@ -149,7 +162,7 @@ describe("la ruta interna no se sirve desde fuera", () => {
 
   it("solo la segunda pasada, con la marca del proceso, entra", async () => {
     const mark = forwardedMark(await run("/"))!;
-    const response = await run(`${internal}/`, "demo-a.example", { [MARK_HEADER]: mark });
+    const response = await run(`${internal}/`, "demo-a.example", { [MARK_HEADER]: mark, "x-novusitios-dominio": "demo-a.example" });
     expect(response.status).toBe(200);
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
@@ -157,7 +170,7 @@ describe("la ruta interna no se sirve desde fuera", () => {
   it("con la marca del proceso, el `Host` de A no abre la ruta interna de B", async () => {
     const mark = forwardedMark(await run("/"))!;
     for (const path of [`/sitio-interno/demo-b/${HASH_B}/`, `/sitio-interno/demo-c/${HASH_A}/`, `/sitio-interno/demo-a/${HASH_B}/`]) {
-      const response = await run(path, "demo-a.example", { [MARK_HEADER]: mark });
+      const response = await run(path, "demo-a.example", { [MARK_HEADER]: mark, "x-novusitios-dominio": "demo-a.example" });
       expect(response.status, path).toBe(404);
       expect(response.headers.get("x-middleware-next"), path).toBeNull();
     }
@@ -198,8 +211,14 @@ describe("direcciones inexistentes", () => {
     "/%4Eosotros/",
     "/favicon.ico",
     "/_no-encontrada/",
-  ])("%s va a la ruta fija del comercio, con estado 404", async (path) => {
+  ])("%s salta a la dirección fija de «no encontrada»", async (path) => {
     const response = await run(path);
+    // `/_no-encontrada/` ya es la canónica: no salta.
+    if (path !== "/_no-encontrada/") expect(jump(response)).toBe("/_no-encontrada/");
+  });
+
+  it("la dirección fija va a la ruta interna del comercio, con estado 404", async () => {
+    const response = await run("/_no-encontrada/");
     expect(rewrittenPath(response)).toBe(missing("demo-a", HASH_A));
     expect(response.status).toBe(404);
   });
@@ -215,30 +234,29 @@ describe("direcciones inexistentes", () => {
     ["/%256Eosotros/", "/nosotros/"],
     ["/product/chal%2Ddemo/", "/product/chal-demo/"],
     ["/product%2Fchal-demo/", "/product/chal-demo/"],
-  ])("%s existe y va al mismo destino que %s, es decir, a la misma entrada de caché", async (encoded, path) => {
+  ])("%s existe y salta a %s, es decir, a la misma entrada de caché", async (encoded, path) => {
     const response = await run(encoded);
-    expect(rewrittenPath(response)).toBe(rewrittenPath(await run(path)));
-    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(jump(response)).toBe(path);
     expect(response.status).toBe(200);
   });
 
   it("cada comercio responde según sus páginas, sus direcciones y su catálogo", async () => {
-    expect(rewrittenPath(await run("/product/chal-demo/", "demo-b.example"))).toBe(missing("demo-b", HASH_B));
-    expect(rewrittenPath(await run("/tienda/", "demo-b.example"))).toBe(missing("demo-b", HASH_B));
+    expect(jump(await run("/product/chal-demo/", "demo-b.example"))).toBe("/_no-encontrada/");
+    expect(jump(await run("/tienda/", "demo-b.example"))).toBe("/_no-encontrada/");
     expect(rewrittenPath(await run("/articulo/jarra-demo/", "demo-b.example"))).toBe(`/sitio-interno/demo-b/${HASH_B}/articulo/jarra-demo/`);
-    expect(rewrittenPath(await run("/product/jarra-demo/", "demo-a.example"))).toBe(missing("demo-a", HASH_A));
+    expect(jump(await run("/product/jarra-demo/", "demo-a.example"))).toBe("/_no-encontrada/");
   });
 
-  it("200 rutas inventadas producen un solo destino por comercio, es decir, una sola entrada de caché", async () => {
-    for (const [host, tenant, hash] of [["demo-a.example", "demo-a", HASH_A], ["demo-b.example", "demo-b", HASH_B]] as const) {
+  it("200 rutas inventadas producen un solo destino, es decir, una sola entrada de caché por comercio", async () => {
+    for (const host of ["demo-a.example", "demo-b.example"]) {
       const destinations = new Set<string | null>();
       for (let i = 0; i < 200; i++) {
         const random = crypto.randomUUID();
         for (const path of [`/${random}/`, `/product/${random}/`, `/product-category/${random}/`, `/${random}.php`]) {
-          destinations.add(rewrittenPath(await run(path, host)));
+          destinations.add(jump(await run(path, host)));
         }
       }
-      expect([...destinations]).toEqual([missing(tenant, hash)]);
+      expect([...destinations]).toEqual(["/_no-encontrada/"]);
     }
   }, 60_000);
 });
@@ -252,6 +270,67 @@ describe("pedidos de prueba", () => {
   });
 
   it.each(["/pago/pedido/abc/", "/pago/pedido/ped-0123456789ai/", "/pago/pedido/", `${path}otra/`])("una referencia mal formada da 404 (%s)", async (bad) => {
-    expect(rewrittenPath(await run(bad))).toBe(`/sitio-interno/demo-a/${HASH_A}/_no-encontrada/`);
+    expect(jump(await run(bad))).toBe("/_no-encontrada/");
+  });
+});
+
+describe("salto a la dirección canónica", () => {
+  const HOST = "x-novusitios-dominio";
+  const QUERY = "x-novusitios-consulta";
+
+  it.each(["?utm_source=x", "?gclid=x", "?fbclid=x", "?token=x"])("una consulta no llega a la página: %s", async (query) => {
+    expect(jump(await run(`/nosotros/${query}`))).toBe("/nosotros/");
+  });
+
+  it.each(["/", "/nosotros/", "/product/chal-demo/"])("la dirección canónica no salta: %s", async (path) => {
+    const response = await run(path);
+    expect(jump(response)).toBeNull();
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+  });
+
+  it("`_rsc` sin la cabecera RSC salta; con ella, no", async () => {
+    expect(jump(await run("/nosotros/?_rsc=abc"))).toBe("/nosotros/");
+    expect(jump(await run("/nosotros/?_rsc=abc", "demo-a.example", { rsc: "1" }))).toBeNull();
+  });
+
+  it("el salto lleva el dominio y la marca, y ninguno es cabecera de respuesta", async () => {
+    const response = await run("/nosotros/?a=1", "demo-b.example", { [HOST]: "demo-c.example" });
+    expect(forwarded(response, HOST)).toBe("demo-b.example");
+    expect(forwardedMark(response)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.headers.get(HOST)).toBeNull();
+    expect(response.headers.get(MARK_HEADER)).toBeNull();
+  });
+
+  it("el texto buscado solo viaja cuando la página es la búsqueda", async () => {
+    expect(forwarded(await run("/nosotros/?q=chal"), QUERY)).toBeNull();
+    expect(forwarded(await run("/buscar/?q="), QUERY)).toBeNull();
+  });
+
+  it("el salto resuelve el comercio por el dominio anotado", async () => {
+    const mark = forwardedMark(await run("/"))!;
+    const response = await run("/contacto/", "127.0.0.1:3000", { [MARK_HEADER]: mark, [HOST]: "demo-b.example" });
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-b/${HASH_B}/contacto/`);
+  });
+
+  it.each(["/nosotros/", "/api/x/", "/robots.txt"])("sin la marca, el dominio y la consulta anotados se ignoran y se borran: %s", async (path) => {
+    const response = await run(path, "demo-a.example", { [MARK_HEADER]: "inventada", [HOST]: "demo-b.example", [QUERY]: "inventada" });
+    expect(response.status).toBe(200);
+    if (path === "/nosotros/") expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}/nosotros/`);
+    const names = response.headers.get("x-middleware-override-headers")!;
+    expect(names).not.toContain(HOST);
+    expect(names).not.toContain(QUERY);
+  });
+
+  it("el salto no se repite", async () => {
+    const mark = forwardedMark(await run("/"))!;
+    const response = await run("/nosotros/?a=1", "127.0.0.1:3000", { [MARK_HEADER]: mark, [HOST]: "demo-a.example" });
+    expect(response.status).toBe(404);
+    expect(isRewrite(response)).toBe(false);
+  });
+
+  it("sin `PORT` falla con un mensaje claro", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("PORT", "");
+    await expect(proxy(request("/nosotros/?a=1", "demo-a.example"))).rejects.toThrow("PORT debe ser el puerto del servidor");
   });
 });

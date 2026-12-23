@@ -108,4 +108,16 @@ describe("POST /api/carrito/cotizar/", () => {
     failing.mockRestore();
     log.mockRestore();
   });
+
+  it("una configuración de saltos inválida da 500 sin almacenar y sin detalle", async () => {
+    vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "0");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await call({ ip: freshIp() });
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ error: "Error interno" });
+    expect(log.mock.calls).toEqual([[JSON.stringify({ severity: "ERROR", message: "Fallo al cotizar", tenantId: "demo-a" })]]);
+    log.mockRestore();
+    vi.unstubAllEnvs();
+  });
 });

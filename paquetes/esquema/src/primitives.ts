@@ -22,7 +22,8 @@ export const RICH_LINK_TARGET_REGEX = /^\/([a-z0-9-]+\/)*(#[a-z][a-z0-9-]{0,39})
 /** Marcador literal que el render del bloque 3 reemplaza por el plazo de devolución. */
 export const RETURN_WINDOW_MARKER = "{{returnWindow}}";
 
-function hasControlChars(s: string, allowNewline: boolean): boolean {
+/** Indica si hay controles C0 o DEL; con `allowNewline`, el salto de línea no cuenta. */
+export function hasControlChars(s: string, allowNewline: boolean): boolean {
   for (let i = 0; i < s.length; i += 1) {
     const code = s.charCodeAt(i);
     if (code === 0x0a && allowNewline) continue;

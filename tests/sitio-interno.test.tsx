@@ -15,6 +15,8 @@ const cacheTag = vi.fn();
 const connection = vi.fn(async () => {});
 vi.mock("next/server", () => ({ connection: () => connection() }));
 vi.mock("server-only", () => ({}));
+const requestHeaders = vi.fn(() => new Headers());
+vi.mock("next/headers", () => ({ headers: async () => requestHeaders() }));
 vi.mock("next/cache", () => ({ cacheTag: (...tags: string[]) => cacheTag(...tags), cacheLife: () => {} }));
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -89,7 +91,7 @@ describe("direcciones inexistentes", () => {
 });
 
 describe("tienda en la ruta interna", () => {
-  const page = async (ruta: string[], query: Record<string, string> = {}) => (await Page({ params: params("demo-a", ruta), searchParams: Promise.resolve(query) })) as ReactElement<Record<string, unknown>>;
+  const page = async (ruta: string[]) => (await Page({ params: params("demo-a", ruta), searchParams: Promise.resolve({}) })) as ReactElement<Record<string, unknown>>;
 
   it("las vistas reciben las capacidades del comercio", async () => {
     const element = await page(["product", "chal-demo"]);
@@ -103,9 +105,25 @@ describe("tienda en la ruta interna", () => {
     expect(JSON.stringify([element.props.data, (element.props.ctx as { currentPath: string }).currentPath])).not.toContain("ped-0123456789ab");
   });
 
+  // Con `searchParams`, Next guardaría la consulta de un visitante en el armazón que comparten todos.
+  it("la página no lee `searchParams`", async () => {
+    const searchParams = {
+      then: () => {
+        throw new Error("la página leyó searchParams");
+      },
+    } as unknown as Promise<Record<string, string>>;
+    for (const ruta of [["buscar"], ["nosotros"]]) {
+      const element = (await Page({ params: params("demo-a", ruta), searchParams })) as ReactElement<{ children?: ReactElement }>;
+      const results = element.props.children;
+      if (ruta[0] === "buscar") await (results!.type as (props: unknown) => Promise<ReactNode>)(results!.props);
+      else expect(element).toBeTruthy();
+    }
+  });
+
   // Con `<Suspense>` los resultados llegarían ocultos y solo JavaScript los mostraría.
   it("la búsqueda entrega el formulario y los resultados sin `<Suspense>`", async () => {
-    const shell = await page(["buscar"], { q: "chal" });
+    requestHeaders.mockReturnValueOnce(new Headers({ "x-novusitios-consulta": "chal" }));
+    const shell = await page(["buscar"]);
     const results = shell.props.children as ReactElement<Record<string, unknown>>;
     expect(results.type).not.toBe(Suspense);
     const html = renderToStaticMarkup((await (results.type as (props: unknown) => Promise<ReactNode>)(results.props)) as ReactElement);
