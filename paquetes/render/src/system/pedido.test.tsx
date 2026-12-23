@@ -252,6 +252,14 @@ describe("pedido de prueba", () => {
     expect(spy).toHaveBeenCalledTimes(calls);
   });
 
+  it("sin JavaScript, el pago y el pedido avisan que lo necesitan", () => {
+    const notice = /<noscript><p[^>]*>El pago necesita JavaScript\.[^<]*<\/p><\/noscript>/;
+    expect(renderToStaticMarkup(<CheckoutPage ctx={ctx(true)} />)).toMatch(notice);
+    expect(renderToStaticMarkup(orderPage())).toMatch(notice);
+    // Sin pago de prueba no hay nada que activar.
+    expect(renderToStaticMarkup(<CheckoutPage ctx={ctx(false)} />)).not.toContain("<noscript>");
+  });
+
   it("FakeQr tiene la franja PRUEBA, aria-label y ningún href ni script", () => {
     const html = renderToStaticMarkup(<FakeQr seed={REF} />);
     expect(html).toContain('role="img"');

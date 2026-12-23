@@ -76,4 +76,6 @@ export const PLATFORM_TEXTS = Object.freeze({
   orderPhone: "Teléfono (requerido)",
   // Cantidad acumulada del producto en el carrito, tras agregar.
   cartLineQuantity: "En el carrito:",
+  // Pago y pedido sin JavaScript.
+  paymentNeedsJavascript: "El pago necesita JavaScript. Actívelo en su navegador y vuelva a cargar la página.",
 });

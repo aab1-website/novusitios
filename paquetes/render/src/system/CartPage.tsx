@@ -33,7 +33,12 @@ export function CheckoutPage({ ctx }: { ctx: RenderContext }): ReactNode {
         <h1 className="titulo-seccion mb-10">{ctx.site.systemPages.checkout.title}</h1>
         <CartView mode="summary" emptyText={PLATFORM_TEXTS.checkoutEmpty} checkoutHref={ctx.site.routes.checkout} />
         {ctx.features?.testPayments === true ? (
-          <CheckoutFormClient orderPrefix={ctx.site.routes.orderPrefix} />
+          <>
+            <noscript>
+              <p className="mt-10 text-center">{PLATFORM_TEXTS.paymentNeedsJavascript}</p>
+            </noscript>
+            <CheckoutFormClient orderPrefix={ctx.site.routes.orderPrefix} />
+          </>
         ) : (
           <p className="mt-10 text-center">{PLATFORM_TEXTS.checkoutUnavailable}</p>
         )}
