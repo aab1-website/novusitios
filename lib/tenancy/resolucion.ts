@@ -67,6 +67,28 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   return createContext(fallback.tenantId, env);
 }
 
+/** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */
+export async function configurationFault(): Promise<"entorno" | "almacen" | "respaldo" | null> {
+  let env: RenderEnv;
+  try {
+    env = readEnv();
+  } catch {
+    return "entorno";
+  }
+  try {
+    await getStore(env);
+  } catch {
+    return "almacen";
+  }
+  try {
+    // Sin dominio: fuera de producción comprueba el comercio de respaldo.
+    await resolveTenantByHost(null, env);
+  } catch {
+    return "respaldo";
+  }
+  return null;
+}
+
 /** Contexto a partir de la ruta interna: el comercio existe y el hash es el de su sitio vigente; si no, `null`. */
 export async function contextFromInternalRoute(tenantId: string, hash: string): Promise<TenantContext | null> {
   if (!TENANT_ID_REGEX.test(tenantId) || !/^[0-9a-f]{64}$/.test(hash)) return null;

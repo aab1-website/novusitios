@@ -46,7 +46,7 @@ function prune(windows: Map<string, Window>, now: number): void {
  * Saltos de confianza de `X-Forwarded-For` (`NOVUSITIOS_TRUSTED_PROXY_HOPS`, leída en cada llamada; por omisión 1). Un valor
  * inválido es un error de configuración y se lanza: no se adivina qué posición es fiable.
  */
-function trustedHops(): number {
+export function trustedHops(): number {
   const raw = process.env.NOVUSITIOS_TRUSTED_PROXY_HOPS;
   if (raw === undefined) return 1;
   if (!/^[1-9]\d?$/.test(raw)) throw new Error("NOVUSITIOS_TRUSTED_PROXY_HOPS debe ser un entero entre 1 y 99");
@@ -60,7 +60,8 @@ function trustedHops(): number {
  *
  * Al anteponer un balanceador hay que restringir además el ingreso del servicio de Cloud Run (solo balanceador): con el
  * ingreso abierto, quien llame directo a Cloud Run elige el penúltimo valor. Si hay menos valores que saltos se devuelve
- * «desconocida» y se deja una advertencia (sin direcciones): todos esos visitantes comparten un mismo límite. En IPv6 se usa la red /64; una IPv4 mapeada cuenta como la propia IPv4.
+ * «desconocida» y se deja una advertencia (sin direcciones): todos esos visitantes comparten un mismo límite. En IPv6 se usa
+ * la red /64; una IPv4 mapeada cuenta como la propia IPv4.
  */
 export function ipCliente(request: Request): string {
   const hops = trustedHops();
