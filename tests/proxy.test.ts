@@ -176,6 +176,14 @@ describe("la ruta interna no se sirve desde fuera", () => {
     }
   });
 
+  it("una marca del mismo largo que la del proceso, o con otro largo en bytes, da 404", async () => {
+    const mark = forwardedMark(await run("/"))!;
+    const sameLength = `${mark.slice(0, -1)}${mark.endsWith("0") ? "1" : "0"}`;
+    for (const forged of [sameLength, "é".repeat(mark.length), `${mark}0`]) {
+      expect((await run(`${internal}/`, "demo-a.example", { [MARK_HEADER]: forged, "x-novusitios-dominio": "demo-a.example" })).status, forged).toBe(404);
+    }
+  });
+
   it.each(["/%", "/%E0%A4%A/", "/%2525252573itio-interno/"])("%s, que no se puede decodificar del todo, da 404", async (path) => {
     expect((await run(path)).status).toBe(404);
   });
@@ -210,11 +218,9 @@ describe("direcciones inexistentes", () => {
     "/Nosotros/",
     "/%4Eosotros/",
     "/favicon.ico",
-    "/_no-encontrada/",
   ])("%s salta a la dirección fija de «no encontrada»", async (path) => {
     const response = await run(path);
-    // `/_no-encontrada/` ya es la canónica: no salta.
-    if (path !== "/_no-encontrada/") expect(jump(response)).toBe("/_no-encontrada/");
+    expect(jump(response)).toBe("/_no-encontrada/");
   });
 
   it("la dirección fija va a la ruta interna del comercio, con estado 404", async () => {

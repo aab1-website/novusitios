@@ -2,6 +2,7 @@
 // Usa el ejecutor de Node porque corre también dentro de la imagen, donde Vitest no recibe las pruebas.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -25,6 +26,8 @@ const VARIANTS = {
 let port;
 let server;
 let log = "";
+
+const hasExited = () => server.exitCode !== null || server.signalCode !== null;
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -97,6 +100,7 @@ before(async () => {
   for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => (log += chunk));
   const limit = Date.now() + 30_000;
   while (Date.now() < limit) {
+    if (hasExited()) assert.fail(`El servidor terminó al arrancar\n${log}`);
     try {
       if ((await send("/health/")).status === 200) return;
     } catch {
@@ -107,8 +111,11 @@ before(async () => {
   assert.fail(`El servidor no respondió en 30 s\n${log}`);
 });
 
-after(() => {
-  server?.kill();
+after(async () => {
+  if (server === undefined || hasExited()) return;
+  const closed = once(server, "close");
+  server.kill();
+  await closed;
 });
 
 // Cada caso usa una entrada de caché que ningún otro haya tocado (página o comercio): si ya existiera, no probaría nada.

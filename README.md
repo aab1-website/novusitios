@@ -5,8 +5,8 @@ Plataforma de sitios para varios comercios. Cada sitio se renderiza desde datos 
 formularios o dándole instrucciones a una IA, que solo propone cambios; una persona
 los aprueba antes de publicar.
 
-**Estado:** fase 0, bloque 0. Hoy es un servicio vacío con el estándar DevSecOps aplicado.
-El avance está en `ESTADO.md`.
+**Estado:** fase 0. Sirve sitios de comercios de prueba ficticios, separados por dominio; todavía no hay comercios reales.
+El avance está en `ESTADO.md` y la verificación de aislamiento, en `docs/AISLAMIENTO.md`.
 
 ## Desarrollo
 

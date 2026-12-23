@@ -149,6 +149,24 @@ describe("límite de solicitudes", () => {
       expect(ipCliente(request({ "x-forwarded-for": "203.0.113.7" }))).toBe("desconocida");
     });
 
+    it("con menos valores que saltos advierte una vez por ventana y sin direcciones", () => {
+      vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", "3");
+      vi.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000 });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const short = request({ "x-forwarded-for": "198.51.100.9, 203.0.113.7" });
+      expect([ipCliente(short), ipCliente(short)]).toEqual(["desconocida", "desconocida"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0]?.[0]);
+      expect(JSON.parse(line)).toMatchObject({ severity: "WARNING", hops: 3, values: 2 });
+      expect(line).not.toContain("203.0.113.7");
+      expect(line).not.toContain("198.51.100.9");
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      ipCliente(short);
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+      vi.useRealTimers();
+    });
+
     it.each(["", "0", "-1", "1.5", "dos", " 2", "100"])("el valor inválido %j falla cerrado", (hops) => {
       vi.stubEnv("NOVUSITIOS_TRUSTED_PROXY_HOPS", hops);
       expect(() => ipCliente(forwarded)).toThrow("NOVUSITIOS_TRUSTED_PROXY_HOPS");

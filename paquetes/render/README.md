@@ -16,9 +16,14 @@ Las rutas de Next viven en `app/` y el acceso a datos en `lib/tenancy/`; este pa
 
 ## API
 
-- `RenderContext`: `{ site, media, env, currentPath }`. Todo componente lo recibe como `ctx`; nada se lee de variables globales.
+- `RenderContext`: `{ site, media, env, currentPath, features? }`. Todo componente lo recibe como `ctx`; nada se lee de
+  variables globales.
+- `features`: capacidades del comercio, `{ contactForm, shopActions }`. `shopActions` habilita agregar al carrito y
+  `contactForm`, el envío del formulario; sin `features`, ambos se dibujan deshabilitados. Las fija el servidor, y la API
+  vuelve a comprobar lo que le toca.
 - `BlockRenderer` y `BLOCK_COMPONENTS`: dibujan los bloques de una página. Cada componente de bloque es síncrono y devuelve `null`
-  si no hay nada que dibujar. Los datos asíncronos (catálogo) se cargan antes con `loadPageData(site, requested, catalog, q?)`.
+  si no hay nada que dibujar. Un bloque que lanza al dibujarse se omite sin romper la página, y `onBlockError` lo avisa. Los
+  datos asíncronos (catálogo) se cargan antes con `loadPageData(site, requested, catalog, q?)`.
 - `resolveRenderable`, `settleResolution`, `pathFromSegments`: deciden qué se dibuja para una dirección (página, vista de sistema
   o «no encontrado»). Las direcciones de tienda, producto, categoría, carrito, pago y búsqueda salen de `site.routes`
   (`systemHref`, `linkHref`); ninguna se escribe a mano (lo comprueba `tests/direcciones-de-sistema.test.ts`).
@@ -26,6 +31,8 @@ Las rutas de Next viven en `app/` y el acceso a datos en `lib/tenancy/`; este pa
 - `DocumentShell`: el documento completo (`<html lang>`, la hoja del tema, enlace de salto, cabecera, `<main id="contenido">`
   y pie). Lo usan las pruebas de accesibilidad; la aplicación pone su propio `<html>` fijo en `app/layout.tsx` y dibuja las mismas
   piezas (`ThemeStyle` y `SiteFrame`) desde el layout del comercio. Una prueba falla si pierde el idioma, el enlace de salto o `<main>`.
+- `SiteFrame` (`{ ctx, categories, children }`): armazón sin `<html>` ni `<body>` (enlace de salto, cabecera,
+  `<main id="contenido">` y pie), con los textos de error del comercio. El tema se inyecta aparte con `ThemeStyle`.
 - `Header`, `Footer`, `Breadcrumbs`, `SkipLink`, `HeaderSpacer`: piezas fijas del armazón. El menú móvil se cierra con Escape y
   devuelve el foco a su botón; el carrusel tiene un botón de pausa y reanudación del avance automático (WCAG 2.2.2).
 - `themeCssVars(site.theme)`: las 14 variables `--t-*` que `ThemeStyle` fija en una hoja `:root`. Todo color sale del tema.
@@ -51,6 +58,8 @@ con `unoptimized` y se prueba con un resolutor falso.
 ```ts
 type CatalogReader = {
   rootCategories(): Promise<CatalogCategory[]>;
+  childCategories(slug: string): Promise<CatalogCategory[]>;
+  allProducts(): Promise<CatalogProduct[]>;
   categoryBySlug(slug: string): Promise<CatalogCategory | null>;
   productsByCategory(slug: string): Promise<CatalogProduct[]>;
   productBySlug(slug: string): Promise<CatalogProduct | null>;
@@ -63,12 +72,16 @@ Puerto de lectura del catálogo del comercio. El precio llega como texto ya form
 montos. Por omisión, `emptyCatalog` (los bloques `categories` y `featuredProducts` no se dibujan y la tienda muestra su texto
 vacío). `normalizeSearchQuery` acota el texto de `?q=`, que no es confiable.
 
-## Lo que preparan los bloques 4 y 5
+## Carrito, búsqueda y contacto
 
-- **Bloque 4:** reemplaza `lib/sitio/fuente.ts` por el contexto del comercio; mueve la ruta comodín bajo su carpeta interna;
-  envuelve el dibujo en `'use cache'`; conecta `CatalogReader` a un comercio real; agrega el carrito, el pago, el pedido, la
-  búsqueda y el envío del formulario (hoy solo se dibujan); fija el origen del mapa del sitio y de `robots.txt`; da el 404 real
-  con el `proxy`; guarda por comercio los pares de contraste aceptados.
+- `AddToCartButton`, `CartView` y el almacén `cartStore` corren en el navegador: guardan solo identificador, cantidad y nombre.
+  Los precios y el total los devuelve `/api/carrito/cotizar/`.
+- El buscador envía `?q=` con un formulario GET; la aplicación carga los resultados y los pasa a `SearchBody`.
+- El formulario de contacto se envía por POST a `/api/contacto/`, también sin JavaScript.
+
+## Qué falta
+
+- Pedido y pago de prueba: la página de pago solo muestra su aviso.
 - **Bloque 5:** el `MediaResolver` real y el `alt` del registro de medios.
 
 ## Imagen del contenedor
