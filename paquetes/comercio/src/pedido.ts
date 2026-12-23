@@ -20,6 +20,9 @@ export const PlaceOrderRequestSchema = z.strictObject({ items: GroupedCartItemsS
 
 export const IdempotencyKeySchema = z.uuidv4();
 
+/** Cuerpo de la simulación de pago: no lleva datos, así que cualquier campo se rechaza. */
+export const SimulatePaymentRequestSchema = z.strictObject({});
+
 export type Customer = z.infer<typeof CustomerSchema>;
 export type PlaceOrderRequest = z.infer<typeof PlaceOrderRequestSchema>;
 export type OrderStatus = "pending_payment" | "paid" | "expired";

@@ -1,7 +1,7 @@
-import { ORDER_REF_REGEX, ORDER_TOKEN_REGEX, simulatedPaymentsAllowed } from "@novusitios/comercio";
+import { ORDER_REF_REGEX, ORDER_TOKEN_REGEX, SimulatePaymentRequestSchema, simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
 import { limitarPedido } from "@/lib/http/pedido-guardas";
-import { sameOriginStrict } from "@/lib/http/solicitud";
+import { isJsonRequest, leerJson, leerTexto, MAX_API_BODY_BYTES, sameOriginStrict } from "@/lib/http/solicitud";
 import { getCheckout } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
@@ -16,10 +16,12 @@ export async function POST(request: Request, context: RouteContext<"/api/pedidos
   if (!sameOriginStrict(request)) return fail("Origen no permitido", 403);
   const limited = limitarPedido("pedido-simular", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
   if (limited !== null) return limited;
+  if (!isJsonRequest(request)) return fail("El contenido debe ser application/json", 415);
   const { ref } = await context.params;
   const token = request.headers.get("x-pedido-token") ?? "";
   if (!ORDER_REF_REGEX.test(ref) || !ORDER_TOKEN_REGEX.test(token)) return fail("Pedido no encontrado", 404);
   try {
+    if (!SimulatePaymentRequestSchema.safeParse(leerJson(await leerTexto(request, MAX_API_BODY_BYTES))).success) return fail("Datos inválidos", 422);
     return reply({ order: toOrderDto(await getCheckout(tenant).pay(ref, token)) });
   } catch (error) {
     return failure(error, tenant.tenantId);

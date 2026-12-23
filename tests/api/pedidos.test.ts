@@ -53,8 +53,8 @@ function create({ host = "demo-a.example", body = { items: ITEMS, customer }, ra
 const context = (ref: string) => ({ params: Promise.resolve({ ref }) });
 const read = (ref: string, token: string, { host = "demo-a.example", ip = freshIp() }: Options = {}) =>
   GET(new Request(`http://interno.invalid/api/pedidos/${ref}/`, { headers: { host, "x-forwarded-for": ip, "x-pedido-token": token } }), context(ref));
-const simulate = (ref: string, token: string, { host = "demo-a.example", ip = freshIp(), headers = {} }: Options = {}) =>
-  SIMULATE(new Request(`http://interno.invalid/api/pedidos/${ref}/simular-pago/`, { method: "POST", headers: base(host, ip, { "x-pedido-token": token, ...headers }) }), context(ref));
+const simulate = (ref: string, token: string, { host = "demo-a.example", ip = freshIp(), headers = {}, raw = "{}" }: Options = {}) =>
+  SIMULATE(new Request(`http://interno.invalid/api/pedidos/${ref}/simular-pago/`, { method: "POST", headers: base(host, ip, { "x-pedido-token": token, ...headers }), body: raw }), context(ref));
 
 type Created = { order: { ref: string; totalCents: number; totalLabel: string; status: string }; token: string };
 const placed = async (options: Options = {}): Promise<Created> => (await (await create(options)).json()) as Created;
@@ -127,7 +127,7 @@ describe("API de pedidos de prueba", () => {
       return headers;
     };
     const post = (site: string | null) => POST(new Request("http://interno.invalid/api/pedidos/", { method: "POST", headers: without(site), body: JSON.stringify({ items: ITEMS, customer }) }));
-    const pay = (site: string | null) => SIMULATE(new Request(`http://interno.invalid/api/pedidos/${REF}/simular-pago/`, { method: "POST", headers: without(site) }), context(REF));
+    const pay = (site: string | null) => SIMULATE(new Request(`http://interno.invalid/api/pedidos/${REF}/simular-pago/`, { method: "POST", headers: without(site), body: "{}" }), context(REF));
     for (const site of [null, "none", "same-site", "cross-site"]) {
       expect((await post(site)).status, String(site)).toBe(403);
       expect((await pay(site)).status, String(site)).toBe(403);
@@ -181,6 +181,15 @@ describe("API de pedidos de prueba", () => {
 
   it("text/plain da 415", async () => {
     expect((await create({ headers: { "content-type": "text/plain" } })).status).toBe(415);
+  });
+
+  it("simular pago exige JSON y un objeto vacío, y sin él no paga", async () => {
+    const { order, token } = await placed();
+    expect((await simulate(order.ref, token, { headers: { "content-type": "text/plain" } })).status).toBe(415);
+    for (const raw of ['{"amountCents":1}', "[]", "null", '"{}"']) expect((await simulate(order.ref, token, { raw })).status, raw).toBe(422);
+    for (const raw of ["", "{"]) expect((await simulate(order.ref, token, { raw })).status, raw).toBe(400);
+    expect((await simulate(order.ref, token, { raw: " ".repeat(9 * 1024) })).status).toBe(413);
+    expect(((await (await read(order.ref, token)).json()) as Created).order.status).toBe("pending_payment");
   });
 
   it("priceCents en el cuerpo da 422", async () => {
