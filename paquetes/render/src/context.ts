@@ -10,4 +10,6 @@ export type RenderContext = {
   env: RenderEnv;
   /** Dirección de la página dibujada, con barra final; vacía si el armazón no la conoce. */
   currentPath: string;
+  /** Capacidades habilitadas del comercio; si falta, todo queda deshabilitado (como en el bloque 3). */
+  features?: { contactForm: boolean; shopActions: boolean };
 };
