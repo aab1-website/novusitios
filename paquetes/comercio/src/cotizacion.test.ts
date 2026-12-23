@@ -47,7 +47,7 @@ describe("quoteCart", () => {
     ]);
     const quote = quoteCart(demoCommerceA, items);
     expect(quote.totalCents).toBe(20000);
-    expect(quote.lines).toEqual([{ slug: "chal-demo", name: "Chal de muestra", quantity: 2, unitPriceCents: 10000, subtotalCents: 20000 }]);
+    expect(quote.lines).toEqual([{ slug: "chal-demo", name: "Chal de ejemplo", quantity: 2, unitPriceCents: 10000, subtotalCents: 20000 }]);
     expect(quote.issues).toEqual([{ slug: "manta-demo", message: "El producto no está a la venta en este momento." }]);
   });
 

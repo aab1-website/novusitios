@@ -13,9 +13,15 @@ describe("validateCatalog", () => {
     }
   });
 
-  it("descarta un producto sin imágenes y conserva los demás", () => {
+  it("acepta un producto sin foto (lista de imágenes vacía)", () => {
+    const { catalog, discarded } = validateCatalog(demoCommerceA);
+    expect(catalog.products[0]!.images).toEqual([]);
+    expect(discarded).toEqual([]);
+  });
+
+  it("descarta un producto sin el campo de imágenes y conserva los demás", () => {
     const raw = clone(demoCommerceA);
-    raw.products[0]!.images = [];
+    delete (raw.products[0] as { images?: unknown }).images;
     const { catalog, discarded } = validateCatalog(raw);
     expect(catalog.products.map((p) => p.slug)).toEqual(["manta-demo"]);
     expect(discarded).toHaveLength(1);
@@ -62,6 +68,8 @@ describe("validateCatalog", () => {
 
   it.each(["https://otro.example/x.jpg", "//otro.example/x.jpg", "/a b.jpg", "/a\\b.jpg"])("descarta la imagen %s", (src) => {
     const raw = clone(demoCommerceA);
+    raw.products[0]!.images = [{ src: "/imagenes/muestra.jpg", alt: "muestra", width: 800, height: 1000 }];
+    expect(validateCatalog(raw).catalog.products).toHaveLength(2);
     raw.products[0]!.images[0]!.src = src;
     expect(validateCatalog(raw).catalog.products).toHaveLength(1);
   });

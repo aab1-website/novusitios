@@ -85,9 +85,9 @@ describe("repositorio", () => {
     expect(await catalog.productBySlug("chal-demo")).toMatchObject({ priceLabel: "Bs 200,00", inStock: true });
     expect(await catalog.productBySlug("chal-demo")).not.toHaveProperty("priceCents");
     expect(await catalog.productBySlug("jarra-demo")).toBeNull();
-    expect((await catalog.productsBySkus(["CHAL-001"])).map((p) => p.slug)).toEqual(["chal-demo"]);
+    expect((await catalog.productsBySkus(["DEMO-001"])).map((p) => p.slug)).toEqual(["chal-demo"]);
     expect((await catalog.search("MANTA")).map((p) => p.slug)).toEqual(["manta-demo"]);
-    expect((await catalog.search("chal-001")).map((p) => p.slug)).toEqual(["chal-demo"]);
+    expect((await catalog.search("demo-001")).map((p) => p.slug)).toEqual(["chal-demo"]);
     expect(await catalog.search("zzz")).toEqual([]);
   });
 
