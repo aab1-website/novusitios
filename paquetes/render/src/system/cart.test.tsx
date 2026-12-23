@@ -194,6 +194,31 @@ describe("CartView", () => {
     expect(container.textContent).toBe("Su carrito está vacío.");
   });
 
+  it("al quitar, el foco pasa al «Quitar» siguiente o al título, y el vacío se anuncia en la misma región", async () => {
+    reset(JSON.stringify(["a", "b", "c"].map((slug) => ({ slug, quantity: 1, name: slug.toUpperCase() }))));
+    stubQuote();
+    await render(
+      <section>
+        <h1 tabIndex={-1}>Carrito</h1>
+        {view("cart")}
+      </section>,
+    );
+    const status = container.querySelector("[role=status]")!;
+    const remove = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="Quitar: ${name}"]`)!;
+    const press = async (name: string): Promise<void> => {
+      remove(name).focus();
+      await click(remove(name));
+    };
+    await press("B");
+    expect(document.activeElement).toBe(remove("C"));
+    await press("C");
+    expect(document.activeElement).toBe(remove("A"));
+    await press("A");
+    expect(document.activeElement).toBe(container.querySelector("h1"));
+    expect(container.querySelector("[role=status]")).toBe(status);
+    expect(status.textContent).toBe("Su carrito está vacío.");
+  });
+
   it("el resumen no deja cambiar, quitar ni seguir", async () => {
     reset(CART);
     stubQuote();
