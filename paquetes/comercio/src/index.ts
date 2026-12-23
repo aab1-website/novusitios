@@ -3,3 +3,4 @@
 export * from "./catalogo.ts";
 export * from "./cotizacion.ts";
 export * from "./puerto.ts";
+export * from "./contacto.ts";
