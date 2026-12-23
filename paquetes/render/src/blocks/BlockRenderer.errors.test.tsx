@@ -67,8 +67,18 @@ describe("BlockRenderer: barrera de errores por bloque", () => {
     expect(() => renderToStaticMarkup(<BlockRenderer page={page} ctx={ctx} data={data} />)).not.toThrow();
     // Igualdad estricta: sin el mensaje del error, la pila ni contenido del bloque.
     expect(log.mock.calls).toStrictEqual(
-      page.blocks.flatMap((b, index) => (b.type === "hero" ? [[{ severity: "ERROR", message: "Bloque con error", blockType: "hero", index }]] : [])),
+      page.blocks.flatMap((b, index) => (b.type === "hero" ? [[JSON.stringify({ severity: "ERROR", message: "Bloque con error", blockType: "hero", index })]] : [])),
     );
+  });
+
+  it("un error común que solo menciona la suspensión en medio del mensaje se omite y se avisa", async () => {
+    hero.render = (): never => {
+      throw new Error("falló: Suspense Exception: x");
+    };
+    const { page, data } = await heroPage();
+    const onBlockError = vi.fn();
+    expect(() => renderToStaticMarkup(<BlockRenderer page={page} ctx={ctx} data={data} onBlockError={onBlockError} />)).not.toThrow();
+    expect(onBlockError).toHaveBeenCalledTimes(1);
   });
 
   it("con onBlockError no escribe en la consola", async () => {

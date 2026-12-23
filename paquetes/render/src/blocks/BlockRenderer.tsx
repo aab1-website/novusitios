@@ -141,7 +141,7 @@ type Page = Site["pages"][number];
  */
 export type BlockErrorInfo = { blockId: string; blockType: BlockType; error: unknown };
 
-/** Mensaje de `SuspenseException`, que `use()` lanza en React 19 (minificado en producción: código 460).
+/** Mensaje de `SuspenseException`, que `use()` lanza en React 19 (el paquete de cliente de producción lo minifica como código 460; en el servidor conserva el texto).
  * El signo de número va escapado para que la regla F2 de colores no lo confunda con un color. */
 const SUSPENSE_EXCEPTION = /^(Suspense Exception:|Minified React error \u0023460;)/;
 
@@ -168,8 +168,8 @@ export function BlockRenderer({ page, ctx, data, onBlockError }: { page: Page; c
       rethrowControlSignals(error);
       // Un bloque que falla se omite: la página y los demás bloques siguen. Quien llama decide cómo registrarlo.
       if (onBlockError) onBlockError({ blockId: block.id, blockType: block.type, error });
-      // Sin datos personales ni contenido: ni el mensaje del error ni la pila.
-      else console.error({ severity: "ERROR", message: "Bloque con error", blockType: block.type, index: position });
+      // Una línea JSON, sin datos personales ni contenido: ni el mensaje del error ni la pila.
+      else console.error(JSON.stringify({ severity: "ERROR", message: "Bloque con error", blockType: block.type, index: position }));
       element = null;
     }
     if (element === null) continue;
