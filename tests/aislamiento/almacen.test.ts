@@ -1,3 +1,4 @@
+import { CommerceAuthError } from "@novusitios/comercio/simulado";
 import { RESERVED_TENANT_IDS } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashSite } from "@novusitios/esquema/hash";
@@ -68,8 +69,31 @@ describe("createMemoryStore", () => {
   });
 });
 
+describe("secretos al crear el almacén", () => {
+  it.each([secretName("demo-a", "commerce-api-key"), "tenant-demo-b--otro", "commerce-api-key"])("falla si demo-b declara «%s»", (name) => {
+    const intruder = { ...b, secrets: { ...b.secrets, [name]: "valor-ficticio-intruso" } };
+    expect(() => createMemoryStore([a, intruder])).toThrow("El comercio demo-b declara un secreto que no le corresponde");
+  });
+});
+
+describe("registros de catálogo descartados", () => {
+  it("avisa con la cantidad y sin el contenido; sin descartes no avisa", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    createMemoryStore([a]);
+    expect(warn).not.toHaveBeenCalled();
+    createMemoryStore([{ ...a, commerce: { catalog: { categories: [], products: [{ slug: "oculto" }, 3] }, expectedApiKey: "k" } }]);
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ severity: "WARNING", message: "Registros de catálogo descartados", tenantId: "demo-a", count: 2 })]]);
+    warn.mockRestore();
+  });
+});
+
 describe("excepción del comercio «referencia»", () => {
-  const named = (tenantId: string): TenantRecord => ({ ...a, config: { ...a.config, tenantId } });
+  // El secreto se renombra junto con el comercio: un registro solo puede declarar los suyos.
+  const named = (tenantId: string): TenantRecord => ({
+    ...a,
+    config: { ...a.config, tenantId },
+    secrets: { [secretName(tenantId, "commerce-api-key")]: "valor-ficticio-a" },
+  });
 
   it.each(["local", "staging"] as const)("en %s se admite ese identificador exacto", (env) => {
     expect(createMemoryStore([named("referencia")], env).byId("referencia")?.tenantId).toBe("referencia");
@@ -125,6 +149,15 @@ describe("repositorio", () => {
     const config = store.byId("demo-a")!;
     const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, byId: () => ({ ...config, commerce: { ...config.commerce, leads: false } }) });
     expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: false, shopActions: true });
+    spy.mockRestore();
+  });
+
+  it("el comercio rechaza un secreto distinto de la clave que espera", async () => {
+    const { repo, ctx } = await open("demo-c");
+    const { getStore } = await import("@/lib/tenancy/almacen");
+    const store = await getStore("staging");
+    const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, secret: () => "valor-ficticio-a" });
+    await expect(repo.getCommerce(ctx)).rejects.toThrow(CommerceAuthError);
     spy.mockRestore();
   });
 

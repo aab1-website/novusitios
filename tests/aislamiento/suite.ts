@@ -5,7 +5,12 @@ import type { TenantContext } from "@/lib/tenancy/contexto";
 import type { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 
 export type Repo = typeof repository & { resolveTenantByHost: typeof resolveTenantByHost };
-export type Leak = { area: string; tenant: string; detail: string };
+/** «error»: la lectura falló y no entregó datos; «fuga»: entregó un dato distinto del propio. */
+export type Leak = { kind: "fuga" | "error"; area: string; tenant: string; detail: string };
+
+class Failure {
+  constructor(readonly message: string) {}
+}
 
 /** Misma referencia en los tres comercios, con otro texto en cada uno. */
 export const SHARED_MEDIA = fakeMediaRef(9001);
@@ -40,7 +45,7 @@ async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string
     try {
       return await get();
     } catch (error) {
-      return `error: ${(error as Error).message}`;
+      return new Failure((error as Error).message);
     }
   };
   const expected = EXPECTED[ctx.tenantId]!;
@@ -61,9 +66,15 @@ async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string
 export async function checkIsolation(repo: Repo): Promise<Leak[]> {
   const leaks: Leak[] = [];
   for (const [tenant, expected] of Object.entries(EXPECTED)) {
-    const ctx = await repo.resolveTenantByHost(`${tenant}.example`, "staging");
+    let ctx: TenantContext | null;
+    try {
+      ctx = await repo.resolveTenantByHost(`${tenant}.example`, "staging");
+    } catch (error) {
+      leaks.push({ kind: "error", area: "resolución", tenant, detail: (error as Error).message });
+      continue;
+    }
     if (ctx === null || ctx.tenantId !== tenant) {
-      leaks.push({ area: "resolución", tenant, detail: String(ctx?.tenantId) });
+      leaks.push({ kind: "fuga", area: "resolución", tenant, detail: String(ctx?.tenantId) });
       continue;
     }
     const actual = await readTenant(repo, ctx);
@@ -80,7 +91,9 @@ export async function checkIsolation(repo: Repo): Promise<Leak[]> {
       "configuración: contraste": [],
     };
     for (const [area, value] of Object.entries(wanted)) {
-      if (JSON.stringify(actual[area]) !== JSON.stringify(value)) leaks.push({ area, tenant, detail: JSON.stringify(actual[area]) });
+      const got = actual[area];
+      if (got instanceof Failure) leaks.push({ kind: "error", area, tenant, detail: got.message });
+      else if (JSON.stringify(got) !== JSON.stringify(value)) leaks.push({ kind: "fuga", area, tenant, detail: JSON.stringify(got) });
     }
   }
   return leaks;

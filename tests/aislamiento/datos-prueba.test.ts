@@ -43,6 +43,12 @@ describe("datos de prueba", () => {
     await expect(testRecords("production")).rejects.toThrow("Los datos de prueba no se sirven en producción");
   });
 
+  it.each(["local", "staging"] as const)("con APP_ENV=production lanza aunque se pida «%s»", async (env) => {
+    vi.stubEnv("APP_ENV", "production");
+    const { testRecords } = await import("@/lib/tenancy/datos-prueba");
+    await expect(testRecords(env)).rejects.toThrow("Los datos de prueba no se sirven en producción");
+  });
+
   it("arma los tres comercios con dominios ficticios y secretos con el separador «--»", async () => {
     const { testRecords } = await import("@/lib/tenancy/datos-prueba");
     const records = await testRecords("staging");
