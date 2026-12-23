@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
-import { currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
+import { NOT_FOUND_PATH, currentSiteHash, internalPath, routeExists } from "@/lib/tenancy/ruta-interna";
 
 // Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<hash>/…`,
 // que nunca se sirve desde fuera.
@@ -73,10 +73,22 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   headers.delete(MARK_HEADER);
   if (passesThrough(pathname)) return NextResponse.next({ request: { headers } });
 
-  const destination = request.nextUrl.clone();
-  destination.pathname = internalPath(tenant.tenantId, await currentSiteHash(tenant), pathname);
+  const hash = await currentSiteHash(tenant);
+  let destination: URL;
+  let status: number | undefined;
+  // Con la ruta decodificada, una dirección con caracteres codificados responde como la normal y comparte su entrada de caché.
+  if (await routeExists(tenant, decoded)) {
+    destination = request.nextUrl.clone();
+    destination.pathname = internalPath(tenant.tenantId, hash, decoded);
+  } else {
+    // Una dirección inexistente no viaja en la ruta interna: todas van a la misma, que dibuja «no encontrada» con el armazón
+    // del comercio y sin almacenarse; el estado 404 se fija aquí. Es un `URL` nuevo: `nextUrl` quitaría la barra final si la
+    // dirección pedida no la tenía.
+    destination = new URL(internalPath(tenant.tenantId, hash, NOT_FOUND_PATH), request.url);
+    status = 404;
+  }
   headers.set(MARK_HEADER, MARK);
-  return NextResponse.rewrite(destination, { request: { headers } });
+  return NextResponse.rewrite(destination, { request: { headers }, status });
 }
 
 export const config = {

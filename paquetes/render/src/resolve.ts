@@ -29,7 +29,7 @@ export function resolveRoute(site: Site, path: string): RouteResolution {
 /**
  * Qué se dibuja para una dirección (o `null` si sus segmentos no son válidos, p. ej. mayúsculas). La confirmación de un pedido
  * se trata como «no encontrado»: en el bloque 3 no existen pedidos. Un producto o una categoría se confirman al cargar el
- * catálogo (`settleResolution`). PLAN: el `proxy` del bloque 4 da el 404 real.
+ * catálogo (`settleResolution`).
  */
 export function resolveRenderable(site: Site, path: string | null): RouteResolution {
   if (path === null) return { kind: "notFound" };
@@ -38,7 +38,7 @@ export function resolveRenderable(site: Site, path: string | null): RouteResolut
   return resolution;
 }
 
-/** Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado» (dibujado dentro del diseño, con `noindex`). */
+/** Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado» (404 dentro del diseño, con `noindex`). */
 export function settleResolution(resolution: RouteResolution, data: Pick<PageData, "view">): RouteResolution {
   return resolution.kind === "system" && data.view.kind === "missing" ? { kind: "notFound" } : resolution;
 }

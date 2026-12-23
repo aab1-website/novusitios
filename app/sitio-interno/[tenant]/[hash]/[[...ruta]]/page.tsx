@@ -1,8 +1,9 @@
-import { BlockRenderer, NotFoundContent, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
+import { BlockRenderer, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
 import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense, cache } from "react";
 import { getCatalogReader, getMediaResolver, getSite } from "@/lib/tenancy/repositorio";
 import { SAMPLE_PARAMS, isSample, routeTenant } from "./comercio-ruta";
@@ -27,7 +28,7 @@ async function loadPage(tenantId: string, hash: string, path: string | null) {
   const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
   const requested = resolveRenderable(site, path);
   const data = await loadPageData(site, requested, catalog);
-  // Un producto o una categoría que el catálogo no tiene se dibujan como «no encontrado».
+  // Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado».
   return { site, env: tenant.env, data, resolution: settleResolution(requested, data) };
 }
 
@@ -35,7 +36,11 @@ async function resolveRequest(params: Props["params"]) {
   const { tenant: tenantId, hash, ruta } = await params;
   if (isSample(tenantId, hash)) notFound();
   const tenant = await routeTenant(tenantId, hash);
-  return { tenantId, hash, tenant, ...(await loadPage(tenantId, hash, pathFromSegments(ruta))) };
+  const page = await loadPage(tenantId, hash, pathFromSegments(ruta));
+  // La ruta fija de «no encontrada» es común a toda dirección inexistente del comercio y Next incluye en los datos de React la
+  // dirección que se pidió: se renderiza en cada petición y no se guarda, para que nadie reciba la de otro visitante.
+  if (page.resolution.kind === "notFound") await connection();
+  return { tenantId, hash, tenant, ...page };
 }
 
 /**
@@ -71,10 +76,11 @@ export default async function Page({ params, searchParams }: Props) {
   const media = await getMediaResolver(tenant);
   // La dirección de la página de contenido la usan los bloques (por ejemplo, el enlace activo de una barra de enlaces).
   const ctx = { site, media, env, currentPath: resolution.kind === "page" ? resolution.page.path : "" };
-  // PLAN: decidido el 2026-12-19, una dirección inexistente responde 200 con `noindex` (lo da `pageMetadata`) y se dibuja
-  // aquí, completa y dentro del diseño del sitio, porque `notFound()` en la página deja un cuerpo vacío que solo se pinta en
-  // el cliente. Al llegar el `proxy` del bloque 4 se vuelve a `notFound()` con 404 real.
-  if (resolution.kind === "notFound") return <NotFoundContent ctx={ctx} />;
+  // Una dirección inexistente dibuja `not-found.tsx` dentro del armazón del comercio; el estado 404 lo fija el `proxy`, porque
+  // tras `connection()` `notFound()` ya no puede cambiarlo. El `proxy` envía todas a una sola ruta por comercio, para no
+  // guardar una entrada de caché por dirección inventada. Limitación de Next: el armazón y los textos llegan en los datos de
+  // React y se pintan en el navegador; el HTML inicial solo trae el `noindex`.
+  if (resolution.kind === "notFound") notFound();
   if (resolution.kind === "page") return <BlockRenderer page={resolution.page} ctx={ctx} data={data} onBlockError={logBlockError(tenantId)} />;
   if (resolution.key === "search") {
     return (

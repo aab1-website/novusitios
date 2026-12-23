@@ -15,6 +15,9 @@ describe("NotFoundFromContext", () => {
     expect(html).toContain("Error 404");
     expect(html).toMatch(/href="\/tienda\/?"/);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+    // Se dibuja dentro del armazón: el espacio previo evita que la cabecera fija lo tape.
+    expect(html.indexOf("h-[76px]")).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf("h-[76px]")).toBeLessThan(html.indexOf("<h1"));
   });
 
   it("sin proveedor usa el texto genérico de la plataforma", () => {
