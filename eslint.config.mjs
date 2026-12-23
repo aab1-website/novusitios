@@ -9,11 +9,13 @@ const DATA_ACCESS_PATTERNS = [
   { regex: "(^|/)fixtures(/|$)", message: "Los datos de ejemplo solo se usan en pruebas y en lib/tenancy." },
   { regex: "(^@novusitios/comercio|/comercio/src)/simulado(\\.ts)?$", message: "El comercio se obtiene con getCommerce de lib/tenancy/repositorio." },
   { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto)(\\.ts)?$)", message: "El acceso a datos pasa por lib/tenancy/repositorio." },
+  { regex: "(^@novusitios/comercio|/comercio/src)/(servicio|pagos-simulado)(\\.ts)?$", message: "Los pedidos se obtienen con getCheckout de lib/tenancy/repositorio." },
 ];
 // El `proxy` necesita además la ruta interna; ningún otro archivo de fuera de `lib/tenancy` la importa.
 const PROXY_DATA_ACCESS_PATTERNS = [
   ...DATA_ACCESS_PATTERNS.slice(0, 2),
   { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto|ruta-interna)(\\.ts)?$)", message: DATA_ACCESS_PATTERNS[2].message },
+  ...DATA_ACCESS_PATTERNS.slice(3),
 ];
 const INTERNAL_ROUTE_PATTERN = {
   regex: "(^|/)tenancy/resolucion(\\.ts)?$",

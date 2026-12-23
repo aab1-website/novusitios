@@ -42,6 +42,10 @@ describe("regla de importaciones", () => {
     ["paquetes/render/src/x.ts", "./fixtures/index.ts"],
     ["app/x.ts", "@novusitios/comercio/simulado"],
     ["lib/x.ts", "../paquetes/comercio/src/simulado.ts"],
+    ["app/x.ts", "@novusitios/comercio/servicio"],
+    ["app/x.ts", "@novusitios/comercio/pagos-simulado"],
+    ["proxy.ts", "@novusitios/comercio/servicio"],
+    ["lib/x.ts", "../paquetes/comercio/src/pagos-simulado.ts"],
   ])("%s no puede importar %s", async (file, from) => {
     expect(await violations(file, use("y", from))).toBe(1);
   }, 120_000);
@@ -82,6 +86,7 @@ describe("regla de importaciones dinámicas", () => {
     ["app/x.ts", '"@novusitios/esquema/fixtures"'],
     ["paquetes/render/src/x.ts", '"./fixtures/index.ts"'],
     ["app/x.ts", '"@novusitios/comercio/simulado"'],
+    ["app/x.ts", '"@novusitios/comercio/servicio"'],
     // Con `import()` se obtiene el módulo entero, incluido contextFromInternalRoute.
     ["app/x.ts", '"@/lib/tenancy/resolucion"'],
   ])("%s no puede cargar %s", async (file, from) => {

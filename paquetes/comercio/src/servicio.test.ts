@@ -1,0 +1,151 @@
+import { randomBytes } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { demoCommerceA } from "./fixtures/index.ts";
+import { createSimulatedPayments } from "./pagos-simulado.ts";
+import { PlaceOrderRequestSchema } from "./pedido.ts";
+import { MAX_IDEMPOTENCY_KEYS, MAX_ORDERS, placeOrder, readOrder, simulatePayment, type CheckoutDeps, type TenantOrderState } from "./servicio.ts";
+import { createSimulatedCommerce } from "./simulado.ts";
+
+const customer = { name: "Persona Ficticia", email: "persona@demo.example", phone: "70000000" };
+const request = (slug = "chal-demo", quantity = 2) => PlaceOrderRequestSchema.parse({ items: [{ slug, quantity }], customer });
+
+function setup() {
+  let now = Date.parse("2026-01-01T00:00:00Z");
+  const clock = () => now;
+  const state: TenantOrderState = { orders: new Map(), idempotency: new Map() };
+  const commerce = createSimulatedCommerce({ data: demoCommerceA, apiKey: "valor-ficticio-a", expectedApiKey: "valor-ficticio-a", env: "staging", tenantId: "demo-a", orders: state, clock });
+  const deps: CheckoutDeps = { commerce, payments: createSimulatedPayments({ env: "staging", clock }), state, tenantId: "demo-a", clock, random: randomBytes };
+  return { deps, state, advance: (ms: number) => (now += ms) };
+}
+
+const error = async (promise: Promise<unknown>) => promise.then(
+  () => null,
+  (e: Error & { status?: number; issues?: unknown }) => ({ message: e.message, status: e.status, issues: e.issues }),
+);
+
+describe("servicio de pedidos", () => {
+  it("el total lo decide el servidor", async () => {
+    const { deps, state } = setup();
+    const { placed, replayed } = await placeOrder(deps, request(), "k1");
+    expect(replayed).toBe(false);
+    expect(placed.order.totalCents).toBe(20000);
+    expect(placed.order.payment.amountCents).toBe(20000);
+    expect(placed.order.ref).toMatch(/^ped-[0-9a-hjkmnp-tv-z]{12}$/);
+    expect(placed.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(JSON.stringify(state.orders.get(placed.order.ref))).not.toContain(placed.token);
+  });
+
+  it("un producto agotado impide el pedido con 409 e issues", async () => {
+    const { deps, state } = setup();
+    expect(await error(placeOrder(deps, request("manta-demo", 1), "k1"))).toEqual({
+      message: "Hay productos del carrito que requieren atención",
+      status: 409,
+      issues: [{ slug: "manta-demo", message: "El producto no está a la venta en este momento." }],
+    });
+    expect(state.orders.size).toBe(0);
+  });
+
+  it("un total en cero no es cobrable", async () => {
+    const { deps } = setup();
+    const free = createSimulatedCommerce({ data: { ...demoCommerceA, products: [{ ...demoCommerceA.products[0]!, priceCents: 0 }] }, apiKey: "x", expectedApiKey: "x", env: "staging", tenantId: "demo-a", orders: deps.state });
+    expect(await error(placeOrder({ ...deps, commerce: free }, request(), "k1"))).toMatchObject({ message: "El total del pedido no es cobrable", status: 422 });
+  });
+
+  it("sin líneas responde que el carrito está vacío", async () => {
+    const { deps } = setup();
+    expect(await error(placeOrder(deps, { items: [], customer }, "k1"))).toMatchObject({ message: "El carrito está vacío", status: 422 });
+  });
+
+  it("la misma clave y el mismo cuerpo devuelven el mismo pedido", async () => {
+    const { deps, state } = setup();
+    const first = await placeOrder(deps, request(), "k1");
+    const second = await placeOrder(deps, request(), "k1");
+    expect(second.replayed).toBe(true);
+    expect(second.placed).toEqual(first.placed);
+    expect(state.orders.size).toBe(1);
+  });
+
+  it("la misma clave con otro cuerpo da 409", async () => {
+    const { deps } = setup();
+    await placeOrder(deps, request(), "k1");
+    expect(await error(placeOrder(deps, request("chal-demo", 3), "k1"))).toMatchObject({ message: "La clave de idempotencia ya se usó con otro pedido", status: 409 });
+  });
+
+  it("dos llamadas concurrentes con la misma clave crean un solo pedido", async () => {
+    const { deps, state } = setup();
+    const [a, b] = await Promise.all([placeOrder(deps, request(), "k1"), placeOrder(deps, request(), "k1")]);
+    expect(a.placed).toEqual(b.placed);
+    expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
+    expect(state.orders.size).toBe(1);
+  });
+
+  it("un fallo de cotización libera la clave", async () => {
+    const { deps, state } = setup();
+    const failing = { ...deps.commerce, quote: () => Promise.reject(new Error("fallo")) };
+    await expect(placeOrder({ ...deps, commerce: failing }, request(), "k1")).rejects.toThrow("fallo");
+    expect(state.idempotency.size).toBe(0);
+    expect((await placeOrder(deps, request(), "k1")).replayed).toBe(false);
+  });
+
+  it("una referencia repetida se reintenta y, si sigue ocupada, falla", async () => {
+    const { deps } = setup();
+    const fixed = (n: number) => Buffer.alloc(n, 1);
+    await placeOrder({ ...deps, random: fixed }, request(), "k1");
+    await expect(placeOrder({ ...deps, random: fixed }, request(), "k2")).rejects.toThrow("referencia de pedido libre");
+  });
+
+  it("token ajeno y referencia inexistente dan el mismo 404", async () => {
+    const { deps } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    const other = await placeOrder(deps, request(), "k2");
+    const wrongToken = await error(readOrder(deps, placed.order.ref, other.placed.token));
+    const missing = await error(readOrder(deps, "ped-zzzzzzzzzzzz", placed.token));
+    const foreign = await error(readOrder({ ...deps, tenantId: "demo-c" }, placed.order.ref, placed.token));
+    expect(wrongToken).toEqual({ message: "Pedido no encontrado", status: 404, issues: undefined });
+    expect(missing).toEqual(wrongToken);
+    expect(foreign).toEqual(wrongToken);
+    expect(await error(simulatePayment(deps, placed.order.ref, other.placed.token))).toEqual(wrongToken);
+    expect((await readOrder(deps, placed.order.ref, placed.token)).status).toBe("pending_payment");
+  });
+
+  it("el pedido vence a los 15 minutos", async () => {
+    const { deps, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    advance(15 * 60_000);
+    expect((await readOrder(deps, placed.order.ref, placed.token)).status).toBe("pending_payment");
+    advance(1);
+    expect((await readOrder(deps, placed.order.ref, placed.token)).status).toBe("expired");
+    expect(await error(simulatePayment(deps, placed.order.ref, placed.token))).toMatchObject({ message: "El código de pago venció.", status: 409 });
+  });
+
+  it("un pedido pagado queda pagado y no vence", async () => {
+    const { deps, advance } = setup();
+    const { placed } = await placeOrder(deps, request(), "k1");
+    expect((await simulatePayment(deps, placed.order.ref, placed.token)).status).toBe("paid");
+    advance(60 * 60_000);
+    expect(await simulatePayment(deps, placed.order.ref, placed.token)).toMatchObject({ status: "paid", totalCents: 20000 });
+  });
+
+  it("el tope de 200 pedidos desplaza al más antiguo", async () => {
+    const { deps, state } = setup();
+    const first = (await placeOrder(deps, request(), "k0")).placed;
+    for (let i = 1; i <= MAX_ORDERS; i++) await placeOrder(deps, request(), `k${i}`);
+    expect(state.orders.size).toBe(MAX_ORDERS);
+    expect(state.orders.has(first.order.ref)).toBe(false);
+  });
+
+  it("al escribir purga claves de 10 minutos, pedidos de 24 horas y respeta el tope de claves", async () => {
+    const { deps, state, advance } = setup();
+    for (let i = 0; i < MAX_IDEMPOTENCY_KEYS; i++) state.idempotency.set(`relleno-${i}`, { fingerprint: "", createdAt: deps.clock(), result: new Promise(() => {}) });
+    const first = (await placeOrder(deps, request(), "k1")).placed;
+    expect(state.idempotency.size).toBe(MAX_IDEMPOTENCY_KEYS);
+    expect(state.idempotency.has("relleno-0")).toBe(false);
+    advance(10 * 60_000);
+    expect((await placeOrder(deps, request(), "k1")).replayed).toBe(false);
+    expect(state.idempotency.size).toBe(1);
+    advance(24 * 60 * 60_000);
+    await placeOrder(deps, request(), "k3");
+    expect(state.orders.has(first.order.ref)).toBe(false);
+    expect(state.orders.size).toBe(1);
+  });
+});

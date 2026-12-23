@@ -1,4 +1,4 @@
-import { matchSystemRoute, type Site, type SystemRouteKey } from "@novusitios/esquema";
+import { matchSystemRoute, ORDER_REF_REGEX, type Routes, type Site, type SystemRouteKey } from "@novusitios/esquema";
 import type { PageData } from "./catalog.ts";
 
 type Page = Site["pages"][number];
@@ -28,17 +28,26 @@ export function resolveRoute(site: Site, path: string): RouteResolution {
 
 /**
  * Qué se dibuja para una dirección (o `null` si sus segmentos no son válidos, p. ej. mayúsculas). La confirmación de un pedido
- * se trata como «no encontrado»: en el bloque 3 no existen pedidos. Un producto o una categoría se confirman al cargar el
- * catálogo (`settleResolution`).
+ * solo se resuelve si la referencia tiene su forma; que exista lo dice la API, no la página. Un producto o una categoría se
+ * confirman al cargar el catálogo (`settleResolution`).
  */
 export function resolveRenderable(site: Site, path: string | null): RouteResolution {
   if (path === null) return { kind: "notFound" };
   const resolution = resolveRoute(site, path);
-  if (resolution.kind === "system" && resolution.key === "orderPrefix") return { kind: "notFound" };
+  if (resolution.kind === "system" && resolution.key === "orderPrefix" && !ORDER_REF_REGEX.test(resolution.slug ?? "")) return { kind: "notFound" };
   return resolution;
 }
 
 /** Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado» (404 dentro del diseño, con `noindex`). */
 export function settleResolution(resolution: RouteResolution, data: Pick<PageData, "view">): RouteResolution {
   return resolution.kind === "system" && data.view.kind === "missing" ? { kind: "notFound" } : resolution;
+}
+
+/**
+ * Dirección con la que una página entra en la clave de su caché: la de un pedido no depende de la referencia, porque la
+ * página no lleva ningún dato del pedido.
+ */
+export function cacheKeyPath(routes: Routes, path: string): string {
+  const match = matchSystemRoute(routes, path);
+  return match?.key === "orderPrefix" && ORDER_REF_REGEX.test(match.slug ?? "") ? routes.orderPrefix : path;
 }

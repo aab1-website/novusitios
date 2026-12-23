@@ -81,7 +81,14 @@ describe("tienda en la ruta interna", () => {
 
   it("las vistas reciben las capacidades del comercio", async () => {
     const element = await page(["product", "chal-demo"]);
-    expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true });
+    expect((element.props.ctx as { features: unknown }).features).toEqual({ contactForm: true, shopActions: true, testPayments: true });
+  });
+
+  // La clave de la caché es el prefijo, sin referencia: aun así se dibuja el armazón del pedido.
+  it("la confirmación de un pedido llega a su vista, sin la referencia en sus datos", async () => {
+    const element = await page(["pago", "pedido", "ped-0123456789ab"]);
+    expect(element.props.routeKey).toBe("orderPrefix");
+    expect(JSON.stringify([element.props.data, (element.props.ctx as { currentPath: string }).currentPath])).not.toContain("ped-0123456789ab");
   });
 
   // Con `<Suspense>` los resultados llegarían ocultos y solo JavaScript los mostraría.

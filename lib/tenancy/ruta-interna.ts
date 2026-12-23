@@ -1,3 +1,4 @@
+import { simulatedPaymentsAllowed } from "@novusitios/comercio";
 import { INTERNAL_ROUTE_PREFIX } from "@novusitios/esquema";
 // Solo la resolución de rutas: el índice del paquete arrastraría los componentes al `proxy`.
 import { pathFromSegments, resolveRenderable } from "@novusitios/render/resolve";
@@ -42,6 +43,9 @@ export async function routeExists(ctx: TenantContext, pathname: string): Promise
   if (site === undefined || catalog === undefined) throw new Error("El comercio no tiene sitio o datos de venta");
   const resolution = resolveRenderable(site, pathFromSegments(match[1]?.split("/")));
   if (resolution.kind !== "system") return resolution.kind === "page";
+  // Un pedido solo existe con el pago de prueba habilitado. No se consulta su estado: el `proxy` y la aplicación no comparten
+  // memoria; la referencia ya llega con su forma comprobada.
+  if (resolution.key === "orderPrefix") return simulatedPaymentsAllowed(ctx.env) && simulatedPaymentsAllowed(process.env.APP_ENV);
   if (resolution.key === "productPrefix") return catalog.products.some((p) => p.slug === resolution.slug);
   if (resolution.key === "productCategoryPrefix") return catalog.categories.some((c) => c.slug === resolution.slug);
   return true;

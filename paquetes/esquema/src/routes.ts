@@ -27,6 +27,12 @@ export const PLATFORM_RESERVED_PREFIXES = Object.freeze(["/api/", "/health/", IN
 
 export const ROUTE_SLUG_REGEX = /^[a-z0-9-]{1,100}$/;
 
+// Formas de un pedido. Viven aquí porque las usan el comercio y el render, que no depende del comercio.
+/** Referencia de un pedido: `ped-` y 12 caracteres de Crockford en minúsculas. */
+export const ORDER_REF_REGEX = /^ped-[0-9a-hjkmnp-tv-z]{12}$/;
+/** Token de acceso a un pedido: 32 bytes en base64url. */
+export const ORDER_TOKEN_REGEX = /^[A-Za-z0-9_-]{43}$/;
+
 export const SystemRoutePathSchema = z
   .string()
   .max(60, "Máximo 60 caracteres")

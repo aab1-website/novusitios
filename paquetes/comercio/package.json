@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./simulado": "./src/simulado.ts",
+    "./servicio": "./src/servicio.ts",
+    "./pagos-simulado": "./src/pagos-simulado.ts",
     "./fixtures": "./src/fixtures/index.ts"
   },
   "dependencies": {

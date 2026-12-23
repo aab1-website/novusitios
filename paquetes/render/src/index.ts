@@ -27,6 +27,8 @@ export { CategoryPage } from "./system/CategoryPage.tsx";
 export { ProductPage } from "./system/ProductPage.tsx";
 export { SearchPage, SearchShell, SearchBody } from "./system/SearchPage.tsx";
 export { CartPage, CheckoutPage } from "./system/CartPage.tsx";
+export { OrderPage } from "./system/OrderPage.tsx";
+export { FakeQr } from "./shop/FakeQr.tsx";
 export { BLOCK_COMPONENTS, BlockRenderer, type BlockErrorInfo } from "./blocks/BlockRenderer.tsx";
 export type { BlockComponent, BlockProps } from "./blocks/types.ts";
 export { buildRobotsTxt } from "./seo/robots.ts";

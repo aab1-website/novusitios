@@ -1,0 +1,25 @@
+import { ORDER_REF_REGEX, ORDER_TOKEN_REGEX, simulatedPaymentsAllowed } from "@novusitios/comercio";
+import { fail, failure, reply, toOrderDto } from "@/lib/http/pedido-dto";
+import { permitirPedido, strictSameOrigin } from "@/lib/http/pedido-guardas";
+import { getCheckout } from "@/lib/tenancy/repositorio";
+import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
+
+const MAX_REQUESTS = 10;
+const WINDOW_MS = 10 * 60_000;
+
+/** Marca como pagado un pedido de prueba: no se cobra nada. */
+export async function POST(request: Request, context: RouteContext<"/api/pedidos/[ref]/simular-pago">): Promise<Response> {
+  if (!simulatedPaymentsAllowed(process.env.APP_ENV)) return fail("No encontrado", 404);
+  const tenant = await resolveTenantByHost(request.headers.get("host"));
+  if (tenant === null) return fail("No encontrado", 404);
+  if (!strictSameOrigin(request)) return fail("Origen no permitido", 403);
+  if (!permitirPedido("pedido-simular", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS)) return fail("Demasiadas solicitudes", 429);
+  const { ref } = await context.params;
+  const token = request.headers.get("x-pedido-token") ?? "";
+  if (!ORDER_REF_REGEX.test(ref) || !ORDER_TOKEN_REGEX.test(token)) return fail("Pedido no encontrado", 404);
+  try {
+    return reply({ order: toOrderDto(await getCheckout(tenant).pay(ref, token)) });
+  } catch (error) {
+    return failure(error, tenant.tenantId);
+  }
+}

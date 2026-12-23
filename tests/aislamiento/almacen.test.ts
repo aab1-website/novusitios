@@ -145,13 +145,19 @@ describe("repositorio", () => {
 
   it("las capacidades salen de la configuración del comercio", async () => {
     const { repo, ctx } = await open("demo-a");
-    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: true, shopActions: true });
+    // Sin ambiente de proceso, el pago de prueba queda cerrado aunque el contexto sea de pruebas.
+    vi.stubEnv("APP_ENV", "");
+    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: true, shopActions: true, testPayments: false });
+    expect(() => repo.getCheckout(ctx)).toThrow("El pago simulado no está habilitado en este ambiente");
+    vi.stubEnv("APP_ENV", "staging");
+    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: true, shopActions: true, testPayments: true });
     const { getStore } = await import("@/lib/tenancy/almacen");
     const store = await getStore("staging");
     const config = store.byId("demo-a")!;
     const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, byId: () => ({ ...config, commerce: { ...config.commerce, leads: false } }) });
-    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: false, shopActions: true });
+    expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: false, shopActions: true, testPayments: true });
     spy.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   it("el comercio rechaza un secreto distinto de la clave que espera", async () => {

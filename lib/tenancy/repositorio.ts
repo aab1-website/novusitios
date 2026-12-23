@@ -1,10 +1,14 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
+import { createSimulatedPayments } from "@novusitios/comercio/pagos-simulado";
+import { placeOrder, readOrder, simulatePayment, type CheckoutDeps, type PlacedOrder } from "@novusitios/comercio/servicio";
 import { createSimulatedCommerce, type SimulatedCommerce } from "@novusitios/comercio/simulado";
-import type { CommerceProduct } from "@novusitios/comercio";
+import { simulatedPaymentsAllowed, type CommerceProduct, type PlaceOrderRequest, type PublicOrder } from "@novusitios/comercio";
 import type { Site, TenantConfig } from "@novusitios/esquema";
 import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver, type RenderContext } from "@novusitios/render";
 import { getStore } from "./almacen";
 import type { TenantContext } from "./contexto";
+import { stateFor } from "./pedidos-memoria";
 import { SECRET_NAMES, secretName, type SecretName } from "./secretos";
 
 // La única puerta a los datos: toda función recibe el contexto del comercio, nunca un identificador suelto.
@@ -40,7 +44,8 @@ export async function getSecret(ctx: TenantContext, name: SecretName): Promise<s
 
 export async function getCommerce(ctx: TenantContext): Promise<SimulatedCommerce> {
   const { catalog, expectedApiKey } = required((await getStore(ctx.env)).commerceData(ctx.tenantId), "datos de venta");
-  return createSimulatedCommerce({ data: catalog, apiKey: await getSecret(ctx, "commerce-api-key"), expectedApiKey, env: ctx.env });
+  const apiKey = await getSecret(ctx, "commerce-api-key");
+  return createSimulatedCommerce({ data: catalog, apiKey, expectedApiKey, env: ctx.env, tenantId: ctx.tenantId, orders: stateFor(ctx.tenantId) });
 }
 
 function toCatalogProduct({ priceCents, ...product }: CommerceProduct): CatalogProduct {
@@ -81,9 +86,38 @@ export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolve
 
 /**
  * Capacidades del comercio que se entregan al render: el carrito usa `shopActions`; `contactForm` llega con el formulario
- * de contacto (PR H).
+ * de contacto (PR H) y `testPayments` habilita el pedido y el pago de prueba.
  */
 export async function getRenderFeatures(ctx: TenantContext): Promise<NonNullable<RenderContext["features"]>> {
   const { commerce } = await getTenantConfig(ctx);
-  return { contactForm: commerce.leads, shopActions: true };
+  return { contactForm: commerce.leads, shopActions: true, testPayments: testPaymentsEnabled(ctx) };
+}
+
+/** El contexto y el proceso tienen que admitirlo: ninguno de los dos basta por sí solo. */
+function testPaymentsEnabled(ctx: TenantContext): boolean {
+  return simulatedPaymentsAllowed(ctx.env) && simulatedPaymentsAllowed(process.env.APP_ENV);
+}
+
+export type CheckoutService = {
+  place(input: PlaceOrderRequest, idempotencyKey: string): Promise<{ placed: PlacedOrder; replayed: boolean }>;
+  read(ref: string, token: string): Promise<PublicOrder>;
+  pay(ref: string, token: string): Promise<PublicOrder>;
+};
+
+/** Pedidos de prueba del comercio del contexto. Lanza fuera de los ambientes de prueba. */
+export function getCheckout(ctx: TenantContext): CheckoutService {
+  if (!testPaymentsEnabled(ctx)) throw new Error("El pago simulado no está habilitado en este ambiente");
+  const deps = async (): Promise<CheckoutDeps> => ({
+    commerce: await getCommerce(ctx),
+    payments: createSimulatedPayments({ env: ctx.env }),
+    state: stateFor(ctx.tenantId),
+    tenantId: ctx.tenantId,
+    clock: Date.now,
+    random: randomBytes,
+  });
+  return Object.freeze({
+    place: async (input, idempotencyKey) => placeOrder(await deps(), input, idempotencyKey),
+    read: async (ref, token) => readOrder(await deps(), ref, token),
+    pay: async (ref, token) => simulatePayment(await deps(), ref, token),
+  } satisfies CheckoutService);
 }

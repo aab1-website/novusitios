@@ -1,5 +1,6 @@
 // Comprueba que cada comercio de prueba recibe solo sus propios datos. Las pruebas mutantes reutilizan esta comprobación.
 import { demoSiteA, demoSiteB, fakeMediaRef } from "@novusitios/esquema/fixtures";
+import { formatBobCents } from "@novusitios/render";
 import type * as repository from "@/lib/tenancy/repositorio";
 import type { TenantContext } from "@/lib/tenancy/contexto";
 import type { contextFromInternalRoute, resolveTenantByHost } from "@/lib/tenancy/resolucion";
@@ -28,6 +29,34 @@ export function testMedia(tenantId: string) {
   const media = new Map([[SHARED_MEDIA, entry(`medio de ${tenantId}`)]]);
   if (tenantId === "demo-a") media.set(ONLY_A_MEDIA, entry("solo de demo-a"));
   return media;
+}
+
+const ORDER_CUSTOMER = { name: "Persona Ficticia", email: "persona@demo.example", phone: "70000000" };
+
+type Placed = { tenant: string; ref: string; token: string };
+
+/**
+ * Pedidos: con la **misma** clave de idempotencia y el mismo tipo de cuerpo, cada comercio crea el suyo, con su precio; y
+ * ninguno lee el de un comercio anterior aunque conozca la referencia y el token.
+ */
+async function checkOrders(repo: Repo, ctx: TenantContext, key: string, placedBefore: Placed[]): Promise<Leak[]> {
+  const expected = EXPECTED[ctx.tenantId]!;
+  const leak = (detail: string): Leak => ({ kind: "fuga", area: "pedidos", tenant: ctx.tenantId, detail });
+  const leaks: Leak[] = [];
+  const checkout = repo.getCheckout(ctx);
+  const { placed, replayed } = await checkout.place({ items: [{ slug: expected.product, quantity: 1 }], customer: ORDER_CUSTOMER }, key);
+  if (replayed) leaks.push(leak(`recibió el pedido ${placed.order.ref} de otra petición`));
+  if (formatBobCents(placed.order.totalCents) !== expected.price) leaks.push(leak(`total ${placed.order.totalCents}`));
+  await checkout.read(placed.order.ref, placed.token).catch((error: Error) => leaks.push({ kind: "error", area: "pedidos", tenant: ctx.tenantId, detail: error.message }));
+  for (const other of placedBefore) {
+    const read = await checkout.read(other.ref, other.token).then(
+      () => true,
+      () => false,
+    );
+    if (read) leaks.push(leak(`lee el pedido de ${other.tenant}`));
+  }
+  placedBefore.push({ tenant: ctx.tenantId, ref: placed.order.ref, token: placed.token });
+  return leaks;
 }
 
 type Expected = {
@@ -88,6 +117,9 @@ async function checkInternalRoute(repo: Repo, ctx: TenantContext, seen: Map<stri
 export async function checkIsolation(repo: Repo): Promise<Leak[]> {
   const leaks: Leak[] = [];
   const routes = new Map<string, string>();
+  // Una clave nueva por comprobación: el estado de los pedidos dura lo que el proceso.
+  const orderKey = crypto.randomUUID();
+  const orders: Placed[] = [];
   for (const [tenant, expected] of Object.entries(EXPECTED)) {
     let ctx: TenantContext | null;
     try {
@@ -104,6 +136,11 @@ export async function checkIsolation(repo: Repo): Promise<Leak[]> {
       leaks.push(...(await checkInternalRoute(repo, ctx, routes)));
     } catch (error) {
       leaks.push({ kind: "error", area: "ruta interna", tenant, detail: (error as Error).message });
+    }
+    try {
+      leaks.push(...(await checkOrders(repo, ctx, orderKey, orders)));
+    } catch (error) {
+      leaks.push({ kind: "error", area: "pedidos", tenant, detail: (error as Error).message });
     }
     const actual = await readTenant(repo, ctx);
     const wanted: Record<string, unknown> = {

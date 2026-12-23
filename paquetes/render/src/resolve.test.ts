@@ -2,7 +2,7 @@ import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
 import { describe, expect, it } from "vitest";
 import { pageMetadata } from "./seo/metadata.ts";
 import { emptyPageData } from "./catalog.ts";
-import { pathFromSegments, resolveRenderable, resolveRoute, settleResolution } from "./resolve.ts";
+import { cacheKeyPath, pathFromSegments, resolveRenderable, resolveRoute, settleResolution } from "./resolve.ts";
 
 describe("pathFromSegments", () => {
   it("sin segmentos da la portada", () => {
@@ -58,7 +58,7 @@ describe("resolveRenderable", () => {
   const cases: [string, string[] | undefined][] = [
     ["una dirección inexistente", ["no-existe"]],
     ["una dirección en mayúsculas", ["NOSOTROS"]],
-    ["la confirmación de un pedido (no hay pedidos en el bloque 3)", ["pago", "pedido", "abc"]],
+    ["la confirmación de un pedido con una referencia mal formada", ["pago", "pedido", "abc"]],
   ];
   for (const [name, segments] of cases) {
     it(`${name} se resuelve como «no encontrado» y sus metadatos llevan noindex`, () => {
@@ -84,5 +84,22 @@ describe("resolveRenderable", () => {
   it("las páginas y las rutas de sistema con vista se conservan", () => {
     expect(resolveRenderable(demoSiteA, "/nosotros/").kind).toBe("page");
     expect(resolveRenderable(demoSiteA, "/tienda/")).toMatchObject({ kind: "system", key: "shop" });
+  });
+});
+
+describe("pedidos", () => {
+  const ref = "ped-0123456789ab";
+
+  it("orderPrefix con referencia válida resuelve como sistema e inválida como notFound", () => {
+    expect(resolveRenderable(demoSiteA, `/pago/pedido/${ref}/`)).toEqual({ kind: "system", key: "orderPrefix", slug: ref });
+    for (const bad of ["abc", "ped-0123456789a", "ped-0123456789abc", "ped-0123456789ai", `${ref}/otra`]) {
+      expect(resolveRenderable(demoSiteA, `/pago/pedido/${bad}/`), bad).toEqual({ kind: "notFound" });
+    }
+  });
+
+  it("cacheKeyPath colapsa toda referencia al prefijo", () => {
+    const { routes } = demoSiteA;
+    for (const other of [ref, "ped-zzzzzzzzzzzz"]) expect(cacheKeyPath(routes, `/pago/pedido/${other}/`)).toBe(routes.orderPrefix);
+    for (const path of ["/", "/nosotros/", "/pago/", "/pago/pedido/abc/", "/product/chal-demo/"]) expect(cacheKeyPath(routes, path)).toBe(path);
   });
 });

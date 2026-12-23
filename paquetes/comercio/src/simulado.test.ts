@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { demoCommerceA } from "./fixtures/index.ts";
 import { CommerceAuthError, createSimulatedCommerce } from "./simulado.ts";
 
-const base = { data: demoCommerceA, apiKey: "valor-ficticio-a", expectedApiKey: "valor-ficticio-a", env: "staging" };
+const base = { data: demoCommerceA, apiKey: "valor-ficticio-a", expectedApiKey: "valor-ficticio-a", env: "staging", tenantId: "demo-a", orders: { orders: new Map(), idempotency: new Map() } };
 const lead = { subject: "Consulta", name: "Persona Ficticia", email: "persona@example.com", message: "Mensaje de prueba" };
 
 describe("createSimulatedCommerce", () => {
@@ -37,5 +37,23 @@ describe("createSimulatedCommerce", () => {
     await commerce.createLead({ ...lead, phone: "59170000000" });
     expect(commerce.leadCount()).toBe(2);
     expect(other.leadCount()).toBe(0);
+  });
+
+  it("guarda copias del pedido y solo entrega y cambia los de su comercio", async () => {
+    const orders = { orders: new Map(), idempotency: new Map() };
+    const commerce = createSimulatedCommerce({ ...base, orders, clock: () => 0 });
+    const other = createSimulatedCommerce({ ...base, orders, tenantId: "demo-c" });
+    const quote = await commerce.quote([{ slug: "chal-demo", quantity: 1 }]);
+    const customer = { name: "Persona Ficticia", email: "persona@demo.example", phone: "70000000" };
+    const payment = { transactionId: "sim-0", amountCents: 10000, expiresAt: new Date(1000).toISOString(), paidAt: null, simulated: true as const };
+    const input = { ref: "ped-000000000000", quote, customer, accessTokenHash: "0".repeat(64), payment };
+    const created = await commerce.createOrder(input);
+    expect(created).toMatchObject({ tenantId: "demo-a", status: "pending_payment", totalCents: 10000, createdAt: new Date(0).toISOString() });
+    await expect(commerce.createOrder(input)).rejects.toThrow("La referencia del pedido ya existe");
+    created.totalCents = 1;
+    expect((await commerce.getOrder(input.ref))?.totalCents).toBe(10000);
+    expect(await other.getOrder(input.ref)).toBeNull();
+    await expect(other.saveOrder(created)).rejects.toThrow("El pedido no es de este comercio");
+    await expect(other.saveOrder({ ...created, tenantId: "demo-c" })).rejects.toThrow("El pedido no es de este comercio");
   });
 });

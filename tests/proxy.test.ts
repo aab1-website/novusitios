@@ -197,3 +197,16 @@ describe("direcciones inexistentes", () => {
     }
   }, 60_000);
 });
+
+describe("pedidos de prueba", () => {
+  const path = "/pago/pedido/ped-0123456789ab/";
+
+  it("/pago/pedido/<ref válida>/ existe en staging y da 404 en producción", async () => {
+    expect(rewrittenPath(await run(path))).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect((await run(path, "demo-a.example", {}, "production")).status).toBe(404);
+  });
+
+  it.each(["/pago/pedido/abc/", "/pago/pedido/ped-0123456789ai/", "/pago/pedido/", `${path}otra/`])("una referencia mal formada da 404 (%s)", async (bad) => {
+    expect(rewrittenPath(await run(bad))).toBe(`/sitio-interno/demo-a/${HASH_A}/_no-encontrada/`);
+  });
+});

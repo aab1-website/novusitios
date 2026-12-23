@@ -1,10 +1,12 @@
-// Comercio simulado: catálogo en memoria, sin pedidos ni datos guardados. Prohibido en producción.
+// Comercio simulado: catálogo en memoria y pedidos en el estado que recibe (el de su comercio). Prohibido en producción.
 
 import { timingSafeEqual } from "node:crypto";
 import type { ValidCatalog } from "./catalogo.ts";
 import type { CartItems } from "./cotizacion.ts";
 import { quoteCart } from "./cotizacion.ts";
+import type { Order } from "./pedido.ts";
 import type { CommerceProvider } from "./puerto.ts";
+import type { TenantOrderState } from "./servicio.ts";
 
 export class CommerceAuthError extends Error {
   constructor() {
@@ -26,10 +28,19 @@ function sameSecret(a: string, b: string): boolean {
 // Falla cerrado: solo los ambientes nombrados admiten el comercio simulado.
 const SIMULATED_ENVS: readonly string[] = ["local", "staging"];
 
-export function createSimulatedCommerce(options: { data: ValidCatalog; apiKey: string; expectedApiKey: string; env: string }): SimulatedCommerce {
+export function createSimulatedCommerce(options: {
+  data: ValidCatalog;
+  apiKey: string;
+  expectedApiKey: string;
+  env: string;
+  tenantId: string;
+  orders: TenantOrderState;
+  clock?: () => number;
+}): SimulatedCommerce {
   if (!SIMULATED_ENVS.includes(options.env)) throw new Error("El comercio simulado no se usa en producción");
   if (!sameSecret(options.apiKey, options.expectedApiKey)) throw new CommerceAuthError();
-  const { data } = options;
+  const { data, tenantId, orders: state } = options;
+  const clock = options.clock ?? Date.now;
   let leads = 0;
   return {
     catalog: async () => data,
@@ -39,5 +50,30 @@ export function createSimulatedCommerce(options: { data: ValidCatalog; apiKey: s
       leads += 1;
     },
     leadCount: () => leads,
+    // Se guardan y se entregan copias: nadie cambia un pedido guardado sin pasar por `saveOrder`.
+    createOrder: async ({ ref, quote, customer, accessTokenHash, payment }) => {
+      if (state.orders.has(ref)) throw new Error("La referencia del pedido ya existe");
+      const order: Order = {
+        ref,
+        tenantId,
+        status: "pending_payment",
+        createdAt: new Date(clock()).toISOString(),
+        lines: quote.lines,
+        totalCents: quote.totalCents,
+        customer,
+        accessTokenHash,
+        payment,
+      };
+      state.orders.set(ref, structuredClone(order));
+      return structuredClone(order);
+    },
+    getOrder: async (ref: string) => {
+      const order = state.orders.get(ref);
+      return order === undefined || order.tenantId !== tenantId ? null : structuredClone(order);
+    },
+    saveOrder: async (order: Order) => {
+      if (order.tenantId !== tenantId || state.orders.get(order.ref)?.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      state.orders.set(order.ref, structuredClone(order));
+    },
   };
 }

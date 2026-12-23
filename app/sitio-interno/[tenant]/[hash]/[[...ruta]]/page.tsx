@@ -1,5 +1,5 @@
-import { BlockRenderer, SearchBody, SearchShell, SystemView, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
-import type { BlockErrorInfo, RenderContext } from "@novusitios/render";
+import { BlockRenderer, SearchBody, SearchShell, SystemView, cacheKeyPath, loadPageData, normalizeSearchQuery, pageMetadata, pathFromSegments, resolveRenderable, settleResolution } from "@novusitios/render";
+import type { BlockErrorInfo, RenderContext, RouteResolution } from "@novusitios/render";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
@@ -25,7 +25,9 @@ async function loadPage(tenantId: string, hash: string, path: string | null) {
   cacheTag(`t:${tenantId}:contenido`, `t:${tenantId}:catalogo`);
   const tenant = await routeTenant(tenantId, hash);
   const [site, catalog] = await Promise.all([getSite(tenant), getCatalogReader(tenant)]);
-  const requested = resolveRenderable(site, path);
+  const found = resolveRenderable(site, path);
+  // La clave de un pedido es su prefijo, sin referencia (`cacheKeyPath`): se dibuja el armazón, igual para todo pedido.
+  const requested: RouteResolution = found.kind === "notFound" && path === site.routes.orderPrefix ? { kind: "system", key: "orderPrefix" } : found;
   const data = await loadPageData(site, requested, catalog);
   // Un producto o una categoría que el catálogo no tiene se resuelven como «no encontrado».
   return { site, env: tenant.env, data, resolution: settleResolution(requested, data) };
@@ -35,7 +37,9 @@ async function resolveRequest(params: Props["params"]) {
   const { tenant: tenantId, hash, ruta } = await params;
   if (isSample(tenantId, hash)) notFound();
   const tenant = await routeTenant(tenantId, hash);
-  return { tenantId, hash, tenant, ...(await loadPage(tenantId, hash, pathFromSegments(ruta))) };
+  const path = pathFromSegments(ruta);
+  const { routes } = await getSite(tenant);
+  return { tenantId, hash, tenant, ...(await loadPage(tenantId, hash, path === null ? null : cacheKeyPath(routes, path))) };
 }
 
 /**
