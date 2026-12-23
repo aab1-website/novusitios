@@ -31,7 +31,8 @@ const nextConfig: NextConfig = {
   experimental: {
     isrFlushToDisk: false,
     // El `proxy` copia en memoria el cuerpo de cada petición (10 MB por omisión) antes de que la ruta aplique su tope. Debe
-    // ser mayor que el tope de cualquier ruta (hoy 8 KiB): lo que pasa de aquí llega recortado, y la ruta debe rechazarlo.
+    // ser mayor que el tope de cualquier ruta (hoy 8 KiB). Lo que pasa de aquí se descarta por fragmentos completos y sin
+    // error: la ruta recibe un cuerpo recortado, que puede no llegar a su tope. Acota la memoria; no reemplaza ese rechazo.
     proxyClientMaxBodySize: "16kb",
   },
   // Plazo de las páginas de un comercio (el medido en el bloque 1); la cabecera para la CDN la pone Next, nunca a mano.
