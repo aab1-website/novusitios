@@ -6,5 +6,3 @@ nombre del prompt.
 | Archivo | Frente | Estado |
 |---|---|---|
 | `relevo-fase0-bloque5.md` | Fase 0, bloque 5: revisiones y publicación | Vigente |
-
-Los relevos anteriores están en el historial de git de este directorio.

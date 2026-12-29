@@ -53,9 +53,10 @@ El comercio sale de la cabecera `Host` (`lib/tenancy/resolucion.ts`; nunca `X-Fo
    una etiqueta de revisión de Cloud Run.
 3. Cualquier otro host cae en el comercio de respaldo (`NOVUSITIOS_DEMO_SITE`, o `demo-a`).
 
-El servicio de staging tiene hoy una sola dirección, que cae en A. Para atender B y C hacen falta las etiquetas `demo-b` y
-`demo-c` (y `demo-a`, para probar las tres igual). El pipeline de despliegue no las crea ni las mueve. Crearlas cambia la
-configuración del servicio y **requiere la autorización del propietario**:
+La dirección principal del servicio de staging cae en A. Para atender B y C hacen falta las etiquetas `demo-b` y
+`demo-c` (y `demo-a`, para probar las tres igual); existen desde el 2026-12-23, creadas con autorización del propietario.
+El pipeline de despliegue no las crea ni las mueve. Crearlas o quitarlas cambia la configuración del servicio y
+**requiere la autorización del propietario**:
 
 ```bash
 gcloud run services update-traffic <servicio> --region <region> --project <proyecto> \
@@ -65,8 +66,8 @@ gcloud run services update-traffic <servicio> --region <region> --project <proye
 - Cada etiqueta tiene su dirección (`https://demo-b---…run.app`); la aplicación ve ese host completo en `Host` y toma lo
   anterior a `---`. Las direcciones se leen del servicio y no se escriben en el repositorio.
 - Se deshace con `--remove-tags=demo-a,demo-b,demo-c`.
-- Sin verificar: que las etiquetas con `LATEST` sigan a la versión nueva después de cada despliegue. Comprobarlo tras el
-  primero: el guion falla en «misma versión desplegada» si alguna quedó atrás.
+- Las etiquetas con `LATEST` siguen a la versión nueva después de cada despliegue: comprobado en los dos despliegues del
+  2026-12-23. El guion falla en «misma versión desplegada» si alguna quedara atrás.
 - Límite de largo: la primera parte del host (`<etiqueta>---<servicio>-…`) es una etiqueta DNS de 63 caracteres como
   máximo, y Cloud Run limita además el largo de la etiqueta junto con el del nombre del servicio (confirmar la cifra en su
   documentación oficial). Las tres de prueba son cortas; un identificador de comercio admite hasta 40 caracteres, así que

@@ -25,7 +25,7 @@ Lee primero, en este orden: `CLAUDE.md` entero, `ESTADO.md`, `.devsecops.yml`, y
 ## 1. Estado real
 
 **Fusionado y publicado en staging (verificado el 2026-12-23):**
-- Bloques 0 a 4 cerrados. `main` en `ce8e00f` (PR 38). Revisión de staging `sitios-00033-lg2`.
+- Bloques 0 a 4 cerrados. `main` en `ce8e00f` (PR 38), publicado en staging.
 - El guion `scripts/aislamiento/verificar.mts` corrió contra los tres comercios de prueba en staging:
   58 comprobaciones, 0 con falla. Incluye páginas, 404 real, ruta interna bloqueada, mapa del sitio por dominio,
   cotización, contacto, pedido y pago de prueba, y la fuga de dirección en caché.
@@ -64,12 +64,14 @@ Lee primero, en este orden: `CLAUDE.md` entero, `ESTADO.md`, `.devsecops.yml`, y
 | Refrescar los datos en memoria por comercio cuando cambien secretos o catálogo | Sesión del bloque 5 | En el bloque 5 |
 | Resolutor de medios real y logotipo como imagen; caché del optimizador de imágenes | Sesión del bloque 5 | En el bloque 5 |
 | Reglas de aprobación de cada clase de parámetro (hoy solo está la tabla de clases) | Sesión del bloque 5 | En el bloque 5 |
-| Hacer obligatorio para fusionar el paso `construir`, y cubrir con la prueba «sin cliente» los PR de solo documentación | Sesión de NovuSitios, con el estándar | 2027-01-17 |
+| Ampliar los controles obligatorios para fusionar (detalle fuera del repositorio) | Sesión de NovuSitios, con el estándar | 2027-01-17 |
 | Dos alertas medias de Semgrep sobre la configuración de pnpm | Ver `ESTADO.md` | 2027-01-17 |
 | Los cuatro PR de Dependabot abiertos | Dueño (botón por PR); la sesión opera | Al reanudar |
-| Comparación visual de tienda, categoría y producto | Sesión del bloque 5 o del 7 | Antes del cierre de la fase |
+| Comparación visual de tienda, categoría y producto | Bloque 7 | Antes del cierre de la fase |
+| Imágenes de producto y categoría por el registro de medios; excepción de contraste de `text-on-surface` | Sesión del bloque 5 | En el bloque 5 |
+| Decisión de acceso a la consola (A4 del plan de la fase 0) | Dueño (botón) | Antes del bloque 6 |
 | Pie, teléfono repetido y orden de imagen en una columna | Bloque 7 | Antes de migrar un comercio |
-| Ramas locales de los bloques 2 y 3 ya fusionadas, sin borrar | Sesión del bloque 5 (borrar pide botón) | Sin fecha |
+| Ramas locales y remotas de los bloques 2 y 3 ya fusionadas, sin borrar. `chore/exp-bloque1-no-fusionar` no está fusionada y la cita `docs/experimentos/bloque1.md`: no se borra | Sesión del bloque 5 (borrar pide botón) | Sin fecha |
 
 ## 3. Decisiones del dueño (sus botones, textuales)
 
@@ -79,10 +81,11 @@ Del 2026-12-22 y 2026-12-23:
 - «Aceptar con límite»: el PR 33 se fusionó tras su segundo NO APTO, con la condición de cerrar la fuga de
   dirección en un PR aparte antes de cerrar el bloque. Se cumplió con el PR 36.
 - «Sí, crear las 3 etiquetas»: etiquetas de revisión en el servicio de staging.
-- «Sí, borrar lo ya fusionado»: se borraron las carpetas de trabajo y las ramas del bloque 4.
-- Una fusión por botón para cada PR del 23 al 38.
+- «Sí, borrar lo ya fusionado»: se borraron las carpetas de trabajo y las ramas `feat/aislamiento-*` y `fix/*`
+  del bloque 4. Queda `docs/relevo-bloque4`, local y remota, cuyo borrado pide botón.
+- Una fusión por botón para cada PR fusionado entre el 23 y el 38.
 
-Anteriores, en `ESTADO.md` y en el historial de este archivo: pedido y pago de prueba solo fuera de producción;
+Anteriores, en `ESTADO.md`: pedido y pago de prueba solo fuera de producción;
 la CDN nunca sirve contenido viejo (fase 1); repositorio propio y público; staging privado; direcciones por
 comercio; textos de referencia solo en el equipo.
 
@@ -91,10 +94,11 @@ comercio; textos de referencia solo en el equipo.
 Comprobado con `git status` el 2026-12-29:
 - Carpeta principal en `main`, igual a su remota, sin cambios pendientes. Sin worktrees de bloques anteriores.
 - `.referencia/` (ignorada por git): copia del sitio de referencia, capturas y mediciones. Vive solo en este
-  equipo, sin respaldo, por decisión del dueño. Se regenera con `pnpm run referencia:capturas`.
+  equipo, sin respaldo, por decisión del dueño. Solo las capturas se regeneran (con
+  `pnpm run referencia:capturas` y la referencia accesible); el resto no: no borrar.
 - Navegador de pruebas en la caché del usuario (descarga autorizada); no es parte del repositorio.
 - Entregables fuera del repositorio, en `~/CLAUDE_DESCARGAS/`, con el prefijo del proyecto.
-- Nada en `/tmp`, `/dev/shm` ni scratchpad.
+- Nada que conservar en `/tmp`, `/dev/shm` ni scratchpad.
 
 ## 5. Mensajes sin responder
 
@@ -130,8 +134,9 @@ que vas a construir ya existe en otro proyecto, dilo en el chat antes de escribi
 lectura y di qué leíste. Registra el origen de cada pieza traída en `docs/ORIGEN-DE-PIEZAS.md`.
 
 ## Qué construir
-El alcance sale de la fila del bloque 5 del plan de la fase 0; el reparto en PR lo define el plan del bloque, que
-es la primera tarea. Lo que el bloque debe dejar:
+El alcance sale de la fila del bloque 5 del plan de la fase 0, más los pendientes que `ESTADO.md` asigna al
+bloque 5; si exceden el esfuerzo del plan, el recorte lo decide el dueño. El reparto en PR lo define el plan del
+bloque, que es la primera tarea. Lo que el bloque debe dejar:
 - Una base por comercio, con revisiones de solo creación, un puntero a la revisión publicada y un registro de
   auditoría de cada publicación y reversión.
 - Herramienta de operador para publicar y revertir, con simulación por omisión.
@@ -144,7 +149,8 @@ prueba que tenga exactamente el rol propuesto para la consola, rechazado por per
 en 30 segundos o menos en las 3 instancias, 20 repeticiones) y el 7 (una base recuperada desde su respaldo).
 
 **Regla de integración:** primero el plan y sus decisiones; después los recursos de staging, cada creación con su
-botón; recién entonces los PR que escriben. Nada se fusiona sin el paso `construir` en verde. Tras cada fusión se
+botón; recién entonces los PR que escriben. Nada se fusiona sin el paso `construir` en verde, salvo un
+PR de solo documentación, donde el CI lo omite: ahí se corre en local `tests/criterio3-sin-cliente.test.ts`. Tras cada fusión se
 vuelve a correr el guion de aislamiento contra staging: una sola mezcla entre comercios detiene todo.
 
 ### Lo que NO se construye ahora (y por qué)
