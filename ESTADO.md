@@ -84,7 +84,7 @@ Todo se ejecuta desde la raíz del repositorio y los datos viven en `.referencia
 5. Comparación: `COMPARAR_URL=http://127.0.0.1:<puerto> pnpm run referencia:comparar`. Anchos 375, 768 y 1440; imágenes y catálogo tapados; tolerancia fija de 0,5 %. Cada página informa el porcentaje de píxeles distintos y la diferencia de altura, y falla si supera la tolerancia o si las alturas difieren. Resultado en `.referencia/comparacion-resultado.json` y diferencias en `.referencia/diferencias/`.
 6. Borrar `test-results/` al terminar. Huellas nuevas: `pnpm run criterio3:huellas` (simulación) y `-- --aplicar`.
 
-## Fase 0, bloque 4: aislamiento por comercio (iniciado el 2026-12-20)
+## Fase 0, bloque 4: aislamiento por comercio (cerrado el 2026-12-23)
 
 Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
 
@@ -98,15 +98,17 @@ Plan en nueve PR, cada uno desde `main` en `feat/aislamiento-<letra>`.
 - [x] PR H: contacto por POST y aviso (PR 35, fusionado).
 - [x] Corrección: la dirección de un visitante ya no llega a la copia en caché de otro (PR 36, fusionado).
 - [x] PR I: cierre del bloque. Guion de verificación (`docs/AISLAMIENTO.md`), probado en local y en staging.
-- [x] Verificación de aislamiento en staging: se corrió el 2026-12-23 con los tres comercios de prueba: 52 comprobaciones, 0 con falla (evidencia fuera del repositorio).
-- [ ] Comparación visual con la referencia para tienda, categoría y producto: **pendiente** (necesita datos que no están en el repositorio).
-- [x] PR G2: pedido y pago de prueba con comercio simulado y QR falso, solo fuera de producción (hecho en este PR, el 38).
+- [x] Verificación de aislamiento en staging: se corrió el 2026-12-23 con los tres comercios de prueba y el pedido de prueba ya publicado: 58 comprobaciones, 0 con falla (evidencia fuera del repositorio).
+- [ ] Comparación visual con la referencia para tienda, categoría y producto: **pendiente** (necesita datos que no están en el repositorio). Pasa a los bloques siguientes; no impidió el cierre.
+- [x] PR G2: pedido y pago de prueba con comercio simulado y QR falso, solo fuera de producción (PR 38, fusionado).
 
 Decisiones del dueño (2026-12-20):
 
 1. El bloque incluye el pedido y el pago de prueba, con comercio simulado y QR falso. Solo fuera de producción.
 2. Requisito para la fase 1: la CDN nunca sirve contenido viejo. No se usa `stale-while-revalidate` en la CDN.
 3. Reasignación del plan (no es decisión del dueño): la cuenta de cómputo por defecto se trata en el bloque 5, porque el bloque 4 no toca Firestore.
+
+Cierre del bloque 4 (2026-12-23). Los once PR están en `main` y publicados en staging. Lo que el bloque dejó para después está en «Condiciones previas a producción». El relevo para el bloque 5 es `Prompts/relevo-fase0-bloque5.md`.
 
 ## Medición del esfuerzo
 
@@ -118,7 +120,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | 1 | 2026-12-19 | 2026-12-19 | sin registrar | sin registrar |
 | 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
 | 3 | 2026-12-19 | 2026-12-20 | sin registrar (decisiones por botón) | 14,7 h de reloj entre el cierre del bloque 2 y la fusión del PR 21, con agentes y esperas de CI incluidas; las horas netas de agentes no se midieron |
-| 4 | 2026-12-20 | pendiente | sin registrar | pendiente |
+| 4 | 2026-12-20 | 2026-12-23 | sin registrar (decisiones por botón) | sin medir: 11 PR, con una pausa del 20 al 22 de diciembre |
+| 5 | pendiente | pendiente | — | — |
 
 ## Pendientes con fecha
 
