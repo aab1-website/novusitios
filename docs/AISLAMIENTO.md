@@ -66,8 +66,8 @@ gcloud run services update-traffic <servicio> --region <region> --project <proye
 - Cada etiqueta tiene su dirección (`https://demo-b---…run.app`); la aplicación ve ese host completo en `Host` y toma lo
   anterior a `---`. Las direcciones se leen del servicio y no se escriben en el repositorio.
 - Se deshace con `--remove-tags=demo-a,demo-b,demo-c`.
-- Las etiquetas con `LATEST` siguen a la versión nueva después de cada despliegue: comprobado en los dos despliegues del
-  2026-12-23. El guion falla en «misma versión desplegada» si alguna quedara atrás.
+- Las etiquetas con `LATEST` siguen a la versión nueva después de cada despliegue: comprobado en los dos despliegues
+  posteriores a su creación (2026-12-23). El guion falla en «misma versión desplegada» si alguna quedara atrás.
 - Límite de largo: la primera parte del host (`<etiqueta>---<servicio>-…`) es una etiqueta DNS de 63 caracteres como
   máximo, y Cloud Run limita además el largo de la etiqueta junto con el del nombre del servicio (confirmar la cifra en su
   documentación oficial). Las tres de prueba son cortas; un identificador de comercio admite hasta 40 caracteres, así que
