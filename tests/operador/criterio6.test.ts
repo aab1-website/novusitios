@@ -251,6 +251,20 @@ describe("criterio 6", () => {
     expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true, motivoDeCorte: "Error: se cortó la red" });
   });
 
+  it.each([401, 403])("un %i a mitad de la medición aborta con un mensaje claro y restaura", async (code) => {
+    const { evidence, published } = await measure({ status: (request) => (request >= 600 ? code : 200) }, 20);
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true });
+    expect(evidence.motivoDeCorte).toContain("NOVUSITIOS_TOKEN");
+    expect(evidence.resumen.sinLlegar).toBe(0);
+    expect(published()).toBe("original");
+  });
+
+  it("con 401 desde el principio no escribe nada y lo dice", async () => {
+    const { evidence, moves } = await measure({ status: () => 401 });
+    expect(moves).toEqual([]);
+    expect(evidence.motivoDeCorte).toContain("NOVUSITIOS_TOKEN");
+  });
+
   it("interrumpido, restaura", async () => {
     const interruption = new AbortController();
     const { evidence, published, moves } = await measure({ onMove: (movement) => movement === 3 && interruption.abort() }, 20, interruption.signal);

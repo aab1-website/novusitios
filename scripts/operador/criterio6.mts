@@ -202,6 +202,7 @@ const seconds = (ms: number): number => Math.round(Math.max(0, ms) / 100) / 10;
 export function traffic(ports: Pick<Ports, "get" | "now" | "sleep">) {
   const samples: Sample[] = [];
   const inFlight = new Set<Promise<void>>();
+  let denied = false;
   const send = () => {
     const sentAt = ports.now();
     const request: Promise<void> = ports
@@ -209,6 +210,7 @@ export function traffic(ports: Pick<Ports, "get" | "now" | "sleep">) {
       // Sin detalle: el mensaje de un fallo de red puede llevar la dirección.
       .catch((): Page => ({ status: 0, instance: null, body: "" }))
       .then(({ status, instance, body }) => {
+        denied ||= status === 401 || status === 403;
         samples.push({ status, instance, mark: markOf(body), brand: body.includes(demoSiteB.brand.name), sentAt, receivedAt: ports.now() });
         inFlight.delete(request);
       });
@@ -221,6 +223,8 @@ export function traffic(ports: Pick<Ports, "get" | "now" | "sleep">) {
       await ports.sleep(BURST_EVERY_MS);
     },
     drain: () => Promise.all(inFlight),
+    /** El servicio rechazó la identidad: no dice nada sobre lo que tarda una instancia. */
+    denied: () => denied,
   };
 }
 
@@ -229,8 +233,11 @@ type Traffic = ReturnType<typeof traffic>;
 /** Motivo para dejar de medir; el mensaje es apto para mostrarlo. */
 class Stop extends Error {}
 
-function checkInterrupted(signal: AbortSignal | undefined): void {
+const DENIED = "El servicio respondió 401 o 403: revise o renueve NOVUSITIOS_TOKEN (¿venció?). La medición no vale";
+
+function checkAbort(load: Traffic, signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new Stop("Interrumpido");
+  if (load.denied()) throw new Stop(DENIED);
 }
 
 const instancesOf = (samples: readonly Sample[]): Set<string> => new Set(samples.flatMap(({ instance }) => (instance === null ? [] : [instance])));
@@ -239,8 +246,9 @@ const instancesOf = (samples: readonly Sample[]): Set<string> => new Set(samples
 async function precheck(ports: Ports, load: Traffic, evidence: Evidence, signal?: AbortSignal): Promise<void> {
   const start = ports.now();
   do {
-    checkInterrupted(signal);
+    checkAbort(load, signal);
     await load.tick();
+    checkAbort(load, signal);
     evidence.instanciasAlEmpezar = instancesOf(load.samples).size;
     if (load.samples.some(({ status, brand }) => status !== 200 || !brand)) {
       throw new Stop("La portada no responde como el comercio de prueba: no se escribió nada");
@@ -278,7 +286,7 @@ async function setUp(ports: Ports, load: Traffic, revision: string, mark: string
   const { startedAt, writtenAt } = await moveUnderTraffic(ports, load, () => ports.publisher.publish(revision, "Medición del criterio 6: punto de partida"));
   const pause = PAUSE_MIN_MS + ports.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS);
   for (;;) {
-    checkInterrupted(signal);
+    checkAbort(load, signal);
     const window = load.samples.filter(({ sentAt, status }) => sentAt >= startedAt && status === 200);
     const showing = instancesOf(window.filter((sample) => sample.mark === mark));
     const elapsed = ports.now() - writtenAt;
@@ -310,7 +318,7 @@ async function repetition(
   };
 
   for (;;) {
-    checkInterrupted(signal);
+    checkAbort(load, signal);
     const { answered, firstNew } = observe();
     const elapsed = ports.now() - writtenAt;
     // Se espera a toda instancia que haya respondido, aunque la repetición vaya a ser inválida.
@@ -414,7 +422,7 @@ export async function runCriterion6(
     await precheck(ports, load, evidence, signal);
     const revisions = await ports.publisher.prepare(evidence.marcas);
     evidence.revisiones = revisions;
-    checkInterrupted(signal);
+    checkAbort(load, signal);
     evidence.restaurado = false;
     try {
       await setUp(ports, load, revisions.a, markA, signal);
@@ -422,7 +430,7 @@ export async function runCriterion6(
       let valid = 0;
       let publish = true;
       while (valid < repetitions) {
-        checkInterrupted(signal);
+        checkAbort(load, signal);
         const numero = evidence.repeticiones.length + 1;
         if (numero - 1 - valid >= MAX_INVALID) throw new Stop(`Hubo ${MAX_INVALID} repeticiones inválidas`);
         const accion = publish ? "publicar" : "revertir";
@@ -439,6 +447,7 @@ export async function runCriterion6(
             `${result.instanciasVistas} instancia(s), ${result.regresiones} regresión(es)`,
         );
       }
+      checkAbort(load, signal);
     } finally {
       const { restored, detoured } = await restore(ports, revisions.original, revisions.previous);
       evidence.restaurado = restored;
@@ -450,6 +459,7 @@ export async function runCriterion6(
     evidence.motivoDeCorte = error instanceof Stop ? error.message : describeError(error).message;
   }
   await load.drain();
+  if (load.denied()) evidence.motivoDeCorte ??= DENIED;
   evidence.resumen = summarize(evidence.repeticiones, load.samples);
   if (evidence.motivoDeCorte === null) evidence.veredicto = meetsCriterion(evidence.resumen) ? "SI" : "NO";
 }

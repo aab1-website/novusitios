@@ -105,6 +105,7 @@ Qué hace el guion:
   repeticiones, válidas o no: se espera a toda instancia que respondió, hasta 45 segundos.
 - Los segundos se cuentan desde que responde la escritura del puntero. Una regresión es una respuesta vieja a una petición
   enviada después de haber recibido lo nuevo de esa misma instancia.
+- Un 401 o 403 del servicio (por ejemplo, un `NOVUSITIOS_TOKEN` vencido) aborta la medición y restaura.
 - Al terminar, también con error o con Ctrl+C, deja publicada la revisión original. Si no lo logra, lo dice
   (`SIN RESTAURAR`) e imprime la orden completa para hacerlo. Si el proceso se mata con `kill -9` o se apaga el equipo,
   restaure a mano con la revisión anterior a la medición, que muestra `cli.mts auditoria --comercio demo-b`:
