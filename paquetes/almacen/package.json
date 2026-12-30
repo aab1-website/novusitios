@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./suplantacion": "./src/suplantacion.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "9.4.1",
     "@novusitios/comercio": "workspace:*",
     "@novusitios/esquema": "workspace:*",
+    "google-auth-library": "11.4.1",
     "zod": "4.6.7"
   }
 }
