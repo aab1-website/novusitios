@@ -51,6 +51,16 @@ describe("hash", () => {
     expect(snapshotVersion(parts)).toBe(hashJson({ v: 1, ...parts }));
   });
 
+  it("los hashes de los sitios de prueba no cambian", () => {
+    expect(hashSite(demoSiteA)).toBe("23be5ce7a610dec79cddae6f357f4bdb55da448dfb31e977c84e9cca399deeab");
+    expect(hashSite(demoSiteB)).toBe("b0fdb46faa3453b1e07b25b1a2f210502d3ca58e48d1bea1c0cdac74c6d4c84d");
+  });
+
+  it("`hashJson` distingue un `null` de una propiedad ausente y rechaza decimales", () => {
+    expect(hashJson({ a: null })).not.toBe(hashJson({}));
+    expect(() => hashJson({ a: 1.5 })).toThrow("enteros");
+  });
+
   it("mismo contenido, mismo hash; otro carácter, otro hash", () => {
     expect(hashSite(structuredClone(demoSiteA))).toBe(hashSite(demoSiteA));
     expect(hashSite(demoSiteA)).not.toBe(hashSite(demoSiteB));

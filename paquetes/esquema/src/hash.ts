@@ -8,9 +8,9 @@ export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-/** SHA-256 del JSON canónico de un valor. */
+/** SHA-256 del JSON canónico de un valor; `null` es un valor admitido. */
 export function hashJson(value: unknown): string {
-  return sha256Hex(canonicalJson(value));
+  return sha256Hex(canonicalJson(value, { allowNull: true }));
 }
 
 /** Las cuatro partes de lo publicado por un comercio; cada valor es un SHA-256 en hexadecimal. */

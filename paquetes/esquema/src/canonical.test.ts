@@ -184,3 +184,24 @@ describe("regresiones", () => {
     expect(catchError(() => canonicalJson(Object.create({}))).code).toBe("UNSUPPORTED_TYPE");
   });
 });
+
+describe("canonicalJson con `allowNull`", () => {
+  const allow = { allowNull: true };
+
+  it("serializa `null` en objetos, arreglos y en la raíz", () => {
+    expect(canonicalJson({ b: [null, 1], a: null }, allow)).toBe('{"a":null,"b":[null,1]}');
+    expect(canonicalJson(null, allow)).toBe("null");
+  });
+
+  it("sin la opción, o con `false`, `null` se sigue rechazando", () => {
+    for (const options of [undefined, {}, { allowNull: false }]) expect(catchError(() => canonicalJson({ a: [null] }, options)).code).toBe("NULL_VALUE");
+  });
+
+  it("los decimales y `undefined` en arreglos se rechazan en ambos modos", () => {
+    for (const options of [{}, allow]) {
+      expect(catchError(() => canonicalJson({ a: 1.5 }, options)).code).toBe("NON_INTEGER_NUMBER");
+      expect(catchError(() => canonicalJson([undefined], options)).code).toBe("UNDEFINED_IN_ARRAY");
+      expect(catchError(() => canonicalJson(undefined, options)).code).toBe("UNSUPPORTED_TYPE");
+    }
+  });
+});
