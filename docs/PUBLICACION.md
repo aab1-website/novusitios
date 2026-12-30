@@ -101,6 +101,8 @@ Qué hace el guion:
 - Crea dos revisiones que solo difieren en `seo.defaultDescription`, con marcas `medicion-<n>`, y las alterna 20 veces con
   tráfico continuo (12 peticiones cada 0,5 s). Las dos quedan en la base.
 - Una repetición es válida si respondieron las 3 instancias; las inválidas se repiten y se cuentan. Con 20 inválidas abandona.
+- Los tiempos, las instancias que no llegaron, las regresiones y las respuestas distintas de 200 cuentan en todas las
+  repeticiones, válidas o no: se espera a toda instancia que respondió, hasta 45 segundos.
 - Los segundos se cuentan desde que responde la escritura del puntero. Una regresión es una respuesta vieja a una petición
   enviada después de haber recibido lo nuevo de esa misma instancia.
 - Al terminar, también con error o con Ctrl+C, deja publicada la revisión original. Si no lo logra, lo dice

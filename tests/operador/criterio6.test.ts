@@ -138,6 +138,30 @@ describe("criterio 6", () => {
     expect(evidence.veredicto).toBe("SI");
   });
 
+  it("una instancia que no llega en una repetición inválida hace fallar el criterio", async () => {
+    let pair = false;
+    const { evidence } = await measure({
+      onMove: (movement) => (pair = movement === 3),
+      instances: () => (pair ? ["x", "y"] : ["x", "y", "z"]),
+      lag: (instance) => (pair && instance === "y" ? Infinity : 1000),
+    });
+    expect(evidence.repeticiones[1]).toMatchObject({ valida: false, segundos: null, instanciasVistas: 2 });
+    expect(evidence.resumen).toMatchObject({ repeticionesValidas: 4, sinLlegar: 1 });
+    expect(evidence.veredicto).toBe("NO");
+  });
+
+  it("el máximo incluye las repeticiones inválidas", async () => {
+    let pair = false;
+    const { evidence } = await measure({
+      // En la primera repetición: «b» aún no estuvo publicada.
+      onMove: (movement) => (pair = movement === 2),
+      instances: () => (pair ? ["x", "y"] : ["x", "y", "z"]),
+      lag: (instance) => (pair && instance === "y" ? 33_000 : 1000),
+    });
+    expect(evidence.resumen.maximoSegundos).toBeGreaterThan(30);
+    expect(evidence.veredicto).toBe("NO");
+  });
+
   it("abandona si las repeticiones siguen siendo inválidas, y restaura", async () => {
     let silent = false;
     const { evidence, published } = await measure({

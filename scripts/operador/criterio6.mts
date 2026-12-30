@@ -294,7 +294,8 @@ async function repetition(
     checkInterrupted(signal);
     const { answered, firstNew } = observe();
     const elapsed = ports.now() - writtenAt;
-    const waiting = answered.size >= REQUIRED_INSTANCES && [...answered].some((instance) => !firstNew.has(instance));
+    // Se espera a toda instancia que haya respondido, aunque la repetición vaya a ser inválida.
+    const waiting = [...answered].some((instance) => !firstNew.has(instance));
     if (elapsed >= OBSERVE_LIMIT_MS || (elapsed >= pause && !waiting)) break;
     await load.tick();
   }
@@ -334,13 +335,15 @@ export async function restore(ports: Pick<Ports, "publisher" | "sleep" | "log">,
 }
 
 export function summarize(repetitions: readonly Repetition[], samples: readonly { status: number }[]): Summary {
+  // Los tiempos cuentan en todas las repeticiones: una inválida no puede ocultar a una instancia que no llegó.
   const valid = repetitions.filter((entry) => entry.valida);
-  const times = valid.flatMap((entry) => (entry.segundos === null ? [] : [entry.segundos]));
+  const times = repetitions.flatMap((entry) => (entry.segundos === null ? [] : [entry.segundos]));
+  const all = repetitions.flatMap((entry) => entry.porInstancia.flatMap(({ segundos }) => (segundos === null ? [] : [segundos])));
   return {
     repeticionesValidas: valid.length,
     repeticionesInvalidas: repetitions.length - valid.length,
-    sinLlegar: valid.length - times.length,
-    maximoSegundos: times.length === 0 ? null : Math.max(...times),
+    sinLlegar: repetitions.filter((entry) => entry.porInstancia.some(({ segundos }) => segundos === null)).length,
+    maximoSegundos: all.length === 0 ? null : Math.max(...all),
     medianaSegundos: median(times),
     regresiones: repetitions.reduce((total, entry) => total + entry.regresiones, 0),
     peticiones: samples.length,
@@ -348,7 +351,7 @@ export function summarize(repetitions: readonly Repetition[], samples: readonly 
   };
 }
 
-/** Las regresiones y las respuestas distintas de 200 cuentan también en las repeticiones inválidas. */
+/** Todo cuenta sobre todas las repeticiones, también las inválidas. */
 export function meetsCriterion(summary: Summary): boolean {
   return (
     summary.sinLlegar === 0 &&
