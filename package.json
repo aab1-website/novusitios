@@ -11,7 +11,7 @@
     "test": "vitest",
     "test:build": "node --test tests/build/fuga-url.test.mjs",
     "test:build:firestore": "node --test tests/build/firestore-render.test.mjs",
-    "test:rules": "vitest --run --config vitest.emulador.config.mts",
+    "test:rules": "vitest --run --config vitest.emulador.config.mts && next build && node --test tests/build/firestore-render.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "referencia:rutas": "node scripts/referencia/rutas.mts",
     "referencia:capturas": "REFERENCIA_MODO=capturas playwright test",

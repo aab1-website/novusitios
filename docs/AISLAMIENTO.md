@@ -90,7 +90,8 @@ node scripts/aislamiento/verificar.mts --exige-firestore
 
 - `--local` fija `APP_ENV=staging`, y el emulador solo se admite en `local`: `--exige-firestore` no se combina con `--local`.
   De punta a punta contra el servidor compilado y el emulador sembrado se corre con la prueba siguiente, que además comprueba
-  que ninguna lectura que caiga dentro del render rompa la página (no está en la suite normal ni en el CI):
+  que ninguna lectura que caiga dentro del render rompa la página ni le quite la caché. No está en la suite normal; la corre
+  `npm run test:rules` (y por lo tanto el CI), después de las pruebas del emulador y de compilar. Sola:
 
 ```bash
 pnpm run build

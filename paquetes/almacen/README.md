@@ -19,7 +19,8 @@ La aplicación lo lee con `NOVUSITIOS_STORE=firestore` (`lib/tenancy/almacen-fir
 - Quien crea o publica se identifica con 3 a 128 caracteres de `[A-Za-z0-9._@-]`.
 - `motivo` y `nota` no llevan datos personales.
 - `firebase.json` no despliega reglas a las bases con nombre: las reglas de `sitio-*` y `plataforma-*` se comprueban con la lectura anónima del guion de verificación.
-- Pruebas con el emulador (Java 21 o más), en archivos `*.emulador.test.ts`, fuera de la suite normal:
+- Pruebas con el emulador (Java 21 o más), en archivos `*.emulador.test.ts`, fuera de la suite normal. La misma orden compila la
+  aplicación y corre `tests/build/firestore-render.test.mjs`:
 
 ```sh
 npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "npm run test:rules"

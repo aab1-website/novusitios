@@ -1,5 +1,6 @@
 // Contra la compilación real y el emulador de Firestore: ninguna lectura que caiga dentro del render rompe la página, y el
-// guion de aislamiento queda en verde leyendo de Firestore. Fuera de la suite normal:
+// guion de aislamiento queda en verde leyendo de Firestore. Fuera de la suite normal; la corre
+// `npm run test:rules` (también en el CI). Sola:
 //   pnpm run build && npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "pnpm run test:build:firestore"
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
