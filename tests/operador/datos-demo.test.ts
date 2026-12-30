@@ -1,3 +1,5 @@
+import { MAX_CONTENT_BYTES, tooManyRecords } from "@novusitios/almacen";
+import { canonicalJson } from "@novusitios/esquema";
 import { describe, expect, it } from "vitest";
 import { createMemoryStore } from "@/lib/tenancy/almacen-memoria";
 import { testRecords } from "@/lib/tenancy/datos-prueba";
@@ -15,5 +17,12 @@ describe("datos que siembra el operador", () => {
   it("publican la misma versión que el almacén en memoria de la aplicación", async () => {
     const store = createMemoryStore(await testRecords("staging"), "staging");
     expect(DEMO_TENANTS.map((tenant) => expectedVersion(tenant))).toEqual(DEMO_TENANTS.map(({ config }) => store.version(config.tenantId)));
+  });
+
+  it("caben en los topes con que la aplicación los lee", () => {
+    for (const { site, catalog, media } of DEMO_TENANTS) {
+      for (const value of [site, catalog, media]) expect(Buffer.byteLength(canonicalJson(value, { allowNull: true }))).toBeLessThan(MAX_CONTENT_BYTES);
+      expect(tooManyRecords("catalogos", catalog)).toBe(false);
+    }
   });
 });
