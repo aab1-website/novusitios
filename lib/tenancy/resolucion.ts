@@ -1,5 +1,6 @@
 import { HostnameSchema, INTERNAL_ROUTE_PREFIX, TENANT_ID_REGEX } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
+import { hasCleanContext } from "../contexto-limpio";
 import { getStore, storeAgeSeconds, storeKind, type StoreKind, type TenantStore } from "./almacen";
 import { REFERENCE_TENANT_ID } from "./almacen-memoria";
 import { bindStore, type TenantContext } from "./contexto";
@@ -80,7 +81,7 @@ export async function visibleStoreStatus(): Promise<StoreStatus | null> {
 }
 
 /** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */
-export async function configurationFault(): Promise<"entorno" | "almacen" | "respaldo" | null> {
+export async function configurationFault(): Promise<"entorno" | "contexto" | "almacen" | "respaldo" | null> {
   let env: RenderEnv;
   try {
     env = readEnv();
@@ -88,6 +89,8 @@ export async function configurationFault(): Promise<"entorno" | "almacen" | "res
     return "entorno";
   }
   try {
+    // Firestore exige el contexto que captura `instrumentation.ts`: sin él, una lectura en el render rompería la página.
+    if (env !== "production" && storeKind() === "firestore" && !hasCleanContext()) return "contexto";
     await getStore(env);
   } catch {
     return "almacen";

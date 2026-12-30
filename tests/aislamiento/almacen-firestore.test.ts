@@ -10,6 +10,7 @@ import { fakeCloud } from "./dobles-firestore";
 
 let errors: string[] = [];
 beforeEach(() => {
+  captureCleanContext();
   errors = [];
   vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
 });
@@ -97,7 +98,6 @@ describe("vigencia y lecturas simultáneas", () => {
 
 describe("lectura fuera de la petición", () => {
   it("ni la primera ni la `fresh` heredan el contexto asíncrono de quien las pide", async () => {
-    captureCleanContext();
     const { cloud } = await published();
     const request = new AsyncLocalStorage<string>();
     const seen: (string | undefined)[] = [];
