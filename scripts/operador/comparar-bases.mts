@@ -27,6 +27,8 @@ export type CollectionResult = {
   coleccion: ContentKind;
   enOrigen: number;
   enRestaurada: number;
+  /** Identificadores presentes en las dos bases. */
+  enAmbas: number;
   soloEnOrigen: string[];
   /** De las anteriores, las creadas después de `--hasta`: no cuentan. */
   posteriores: string[];
@@ -46,7 +48,10 @@ export type Comparison = {
   hasta: string | null;
   colecciones: CollectionResult[];
   diferencias: number;
+  /** Documentos presentes en las dos bases. */
   comparados: number;
+  /** Por qué la comparación no demuestra la restauración, además de las diferencias. */
+  motivos: string[];
   veredicto: "SI" | "NO";
 };
 
@@ -67,14 +72,23 @@ function isIntact(tenantId: string, id: string, data: unknown): boolean {
 export async function compareBases(deps: Pick<Deps, "content">, { tenantId, source, restored, until }: Options, date: string): Promise<Comparison> {
   const colecciones: CollectionResult[] = [];
   let compared = 0;
+  let previousInSource = 0;
+  let inSource = 0;
+  const reasons: string[] = [];
   for (const kind of KINDS) {
     const [original, copy] = await Promise.all([readAll(deps, source, kind), readAll(deps, restored, kind)]);
-    compared += new Set([...original.keys(), ...copy.keys()]).size;
+    const common = [...original.keys()].filter((id) => copy.has(id)).length;
+    const previous = [...original.values()].filter(({ created }) => until === null || created <= until.getTime()).length;
+    compared += common;
+    inSource += original.size;
+    previousInSource += previous;
+    if (previous > 0 && common === 0) reasons.push(`${kind}: ningún documento del origen está en la base restaurada`);
     const onlyOriginal = [...original.keys()].filter((id) => !copy.has(id)).sort();
     colecciones.push({
       coleccion: kind,
       enOrigen: original.size,
       enRestaurada: copy.size,
+      enAmbas: common,
       soloEnOrigen: onlyOriginal,
       posteriores: until === null ? [] : onlyOriginal.filter((id) => original.get(id)!.created > until.getTime()),
       soloEnRestaurada: [...copy.keys()].filter((id) => !original.has(id)).sort(),
@@ -87,6 +101,11 @@ export async function compareBases(deps: Pick<Deps, "content">, { tenantId, sour
       ).flatMap(([base, documents]) => [...documents].filter(([id, { data }]) => !isIntact(tenantId, id, data)).map(([id]) => ({ base, id }))),
     });
   }
+  if (inSource > 0 && previousInSource === 0) {
+    reasons.push("--hasta es anterior a todo el contenido del origen: no hay nada que demuestre la restauración");
+  }
+  // Dos bases sin nada en común no demuestran nada.
+  if (compared === 0 && reasons.length === 0) reasons.push("No hay ningún documento presente en las dos bases");
   const differences = colecciones.reduce(
     (total, c) => total + c.soloEnOrigen.length - c.posteriores.length + c.soloEnRestaurada.length + c.distintos.length + c.hashInvalido.length,
     0,
@@ -101,8 +120,8 @@ export async function compareBases(deps: Pick<Deps, "content">, { tenantId, sour
     colecciones,
     diferencias: differences,
     comparados: compared,
-    // Dos bases vacías no demuestran nada.
-    veredicto: differences === 0 && compared > 0 ? "SI" : "NO",
+    motivos: reasons,
+    veredicto: differences === 0 && reasons.length === 0 ? "SI" : "NO",
   };
 }
 
@@ -116,7 +135,7 @@ export function describeComparison(comparison: Comparison): string[] {
     for (const id of c.distintos) lines.push(`  documento distinto: ${id}`);
     for (const { base, id } of c.hashInvalido) lines.push(`  hash que no corresponde en ${base}: ${id}`);
   }
-  if (comparison.comparados === 0) lines.push("No hay ningún documento que comparar");
+  lines.push(...comparison.motivos);
   lines.push(`Diferencias: ${comparison.diferencias}. Veredicto: ${comparison.veredicto}`);
   return lines;
 }

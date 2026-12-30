@@ -38,7 +38,7 @@ const compare = (original: Doc[], copy: Doc[], options: Options = OPTIONS) =>
 describe("comparar bases", () => {
   it("sin diferencias: informa lo posterior al respaldo sin contarlo", async () => {
     const result = await compare([one, two, late], [one, two]);
-    expect(result).toMatchObject({ veredicto: "SI", diferencias: 0, comparados: 3 });
+    expect(result).toMatchObject({ veredicto: "SI", diferencias: 0, comparados: 2 });
     expect(result.colecciones[0]).toMatchObject({ enOrigen: 3, enRestaurada: 2, soloEnOrigen: [late.id], posteriores: [late.id] });
     expect(describeComparison(result).join("\n")).toContain("posterior, no cuenta");
   });
@@ -76,6 +76,30 @@ describe("comparar bases", () => {
       { base: "sitio-demo-a--r1", id: bad.id },
     ]);
     expect(result.veredicto).toBe("NO");
+  });
+
+  it("no aprueba una base restaurada vacía", async () => {
+    const result = await compare([one, two], []);
+    expect(result).toMatchObject({ veredicto: "NO", comparados: 0 });
+    expect(describeComparison(result).join("\n")).toContain("revisiones: ningún documento del origen está en la base restaurada");
+  });
+
+  it("no aprueba un --hasta anterior a todo el origen, y lo dice", async () => {
+    for (const copy of [[], [one]]) {
+      const result = await compare([one, two], copy, { ...OPTIONS, until: new Date(before - 60_000) });
+      expect(result.veredicto).toBe("NO");
+      expect(describeComparison(result).join("\n")).toContain("--hasta es anterior a todo el contenido del origen");
+    }
+  });
+
+  it("exige documentos en común en cada colección que ya tenía alguno", async () => {
+    const result = await compareBases(
+      fakeDeps({ "sitio-demo-a": { revisiones: [one], medios: [late] }, "sitio-demo-a--r1": { revisiones: [one] } }),
+      OPTIONS,
+      "f",
+    );
+    // «medios» solo tiene contenido posterior al respaldo: no se le exige.
+    expect(result).toMatchObject({ veredicto: "SI", comparados: 1, motivos: [] });
   });
 
   it("compara las tres colecciones y no aprueba dos bases vacías", async () => {

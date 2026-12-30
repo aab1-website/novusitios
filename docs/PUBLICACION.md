@@ -134,7 +134,9 @@ una **base nueva**; la original no se toca. Restaurar y borrar bases requieren a
    ```
 
    Exige los mismos identificadores en `revisiones`, `catalogos` y `medios`, y que el hash recalculado de cada documento sea
-   su identificador. Lo creado en el original después de `--hasta` se informa y no cuenta. `--origen <base>` cambia la base
+   su identificador, y algún documento presente en ambas en cada colección que ya tenía contenido a esa hora: una base
+   restaurada vacía, o un `--hasta` anterior a todo el original, no aprueban. Lo creado en el original después de `--hasta` se
+   informa y no cuenta. `--origen <base>` cambia la base
    con la que se compara (por omisión, `sitio-<id>`).
 4. Apuntar el comercio a la base restaurada:
 
