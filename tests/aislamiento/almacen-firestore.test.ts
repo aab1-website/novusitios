@@ -441,6 +441,23 @@ describe("antigüedad de lo servido", () => {
   });
 });
 
+describe("catálogo guardado con registros que la aplicación descarta", () => {
+  it("el comercio carga con los válidos y queda un aviso que lo nombra, sin contenido", async () => {
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { cloud, records } = await published();
+    const copy = structuredClone(records[1]!);
+    const { products } = copy.commerce.catalog as { products: unknown[] };
+    const valid = products.length;
+    products.push({ slug: "registro-privado" });
+    cloud.publish(copy);
+    const store = await cloud.source().current();
+    expect(store.commerceData("demo-b")!.catalog.products).toHaveLength(valid);
+    expect(warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
+      { severity: "WARNING", message: "Registros de catálogo descartados", tenantId: "demo-b", count: 1 },
+    ]);
+  });
+});
+
 describe("elección del almacén", () => {
   it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
     vi.resetModules();

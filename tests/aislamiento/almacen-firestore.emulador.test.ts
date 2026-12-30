@@ -128,6 +128,16 @@ describe("versión publicada de punta a punta", () => {
   });
 });
 
+describe("catálogo con registros inválidos", () => {
+  it("publicarlo se rechaza, así que ambas versiones coinciden", async () => {
+    const records = await contractRecords();
+    await publishAll(records);
+    const copy = structuredClone(records[1]!);
+    (copy.commerce.catalog as { products: unknown[] }).products.push({ slug: "incompleto" });
+    await expect(publish(copy)).rejects.toThrow("registro(s) inválido(s)");
+  });
+});
+
 /** El repositorio completo leyendo del origen dado. */
 async function repositoryOver(source: FirestoreSource) {
   vi.stubEnv("APP_ENV", "staging");

@@ -93,6 +93,13 @@ node scripts/aislamiento/verificar.mts --exige-firestore
 - Un comercio que no carga conserva su último estado válido o no entra; dos comercios con el mismo dominio quedan fuera los
   dos. Fuera de producción, un host sin comercio sigue cayendo en el de respaldo.
 
+### Catálogo y versión publicada
+
+Publicar rechaza un catálogo con algún registro inválido, así que la versión que calcula la aplicación (sobre lo validado)
+coincide con la que calcula `@novusitios/almacen` (sobre lo guardado). Un catálogo así solo puede llegar a la base sin pasar
+por la publicación, o si la aplicación desplegada exige más que quien publicó: el comercio carga con los registros válidos,
+queda un `WARNING` «Registros de catálogo descartados» con su `tenantId` y la cantidad, y las dos versiones difieren.
+
 ### Antigüedad de lo servido
 
 Si Firestore falla, cada instancia sigue sirviendo lo último que leyó. El registro `ERROR` lleva `antiguedadSegundos` y, fuera
