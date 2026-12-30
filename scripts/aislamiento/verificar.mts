@@ -55,6 +55,9 @@ const EXPECTED: Readonly<Record<Name, Expected>> = {
 const NAMES: readonly Name[] = ["A", "B", "C"];
 const ROUNDS = 10;
 const CONTACT_BLOCK = "contact-block";
+/** Pública a propósito fuera de producción: identifica la copia del servicio que respondió. */
+const INSTANCE_HEADER = "x-novusitios-instancia";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CACHED = "s-maxage=30, stale-while-revalidate=270";
 const NOT_STORED = /private.*no-store/;
 /** `robots.txt` fuera de producción: bloqueo total. */
@@ -133,6 +136,7 @@ function createClient(targets: Record<Name, Target>, token: string | undefined, 
           response.on("error", reject);
           response.on("end", () => {
             for (const header of Object.keys(response.headers)) {
+              if (header === INSTANCE_HEADER) continue;
               if (header.startsWith("x-novusitios-") || header.startsWith("x-middleware-request-")) internal.get(name)?.add(header);
             }
             resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString("utf8") });
@@ -281,6 +285,13 @@ async function checkPages(send: Client, report: Report): Promise<void> {
 
   for (const name of NAMES) {
     const own = EXPECTED[name];
+    await report(name, "cabecera de instancia (fuera de producción)", async () => {
+      const value = (await send(name, "/")).headers[INSTANCE_HEADER];
+      expect(value !== undefined, "no está presente");
+      expect(typeof value === "string" && UUID.test(value), "no tiene forma de UUID");
+      return "un UUID";
+    });
+
     await report(name, "caché: cabecera y acierto", async () => {
       let response = await send(name, own.product);
       // Una entrada vencida responde STALE y se renueva sola; con varias instancias puede tardar unas peticiones.
