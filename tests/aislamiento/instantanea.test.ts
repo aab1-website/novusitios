@@ -1,3 +1,4 @@
+import { fakeMediaRef } from "@novusitios/esquema/fixtures";
 import { getRewrittenUrl } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,8 @@ import { sameVersionStore } from "./dobles-almacen";
 
 // Almacén que cambia: cada petición lee de una sola instantánea y la ruta interna sigue valiendo si el puntero se mueve.
 vi.mock("server-only", () => ({}));
+
+const MEDIA = fakeMediaRef(1);
 
 beforeEach(() => {
   vi.resetModules();
@@ -20,17 +23,24 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Las dos publicaciones de `demo-a` difieren en el sitio, el precio y la configuración. */
+/** Las dos publicaciones de `demo-a` difieren en todo lo que una petición puede leer: sitio, rutas, catálogo, medios, secreto y configuración. */
 async function publications(): Promise<{ before: TenantStore; after: TenantStore }> {
   const { createMemoryStore } = await import("@/lib/tenancy/almacen-memoria");
   const { testRecords } = await import("@/lib/tenancy/datos-prueba");
   const records = await testRecords("staging");
+  records[0]!.media = new Map([[MEDIA, { width: 10, height: 10, alt: "medio anterior" }]]);
   const changed = records.map((original): TenantRecord => {
     if (original.config.tenantId !== "demo-a") return original;
     const record = structuredClone(original);
-    const site = record.site as { brand: { name: string } };
+    const site = record.site as { brand: { name: string }; routes: { search: string } };
     site.brand.name = "Marca nueva ficticia";
-    (record.commerce.catalog as { products: { priceCents: number }[] }).products[0]!.priceCents = 30000;
+    site.routes.search = "/hallar/";
+    const { products } = record.commerce.catalog as { products: { slug: string; sku: string; priceCents: number }[] };
+    products[0]!.priceCents = 30000;
+    products.push({ ...products[0]!, slug: "producto-nuevo", sku: "NUEVO-1" });
+    record.media = new Map([[MEDIA, { width: 10, height: 10, alt: "medio nuevo" }]]);
+    record.commerce.expectedApiKey = "valor-ficticio-nuevo";
+    record.secrets = Object.fromEntries(Object.keys(record.secrets).map((name) => [name, "valor-ficticio-nuevo"]));
     record.config.commerce.leads = false;
     return record;
   });
@@ -66,22 +76,28 @@ function source(first: TenantStore) {
 async function readAfterMove(origin: ReturnType<typeof source>, next: TenantStore) {
   const { resolveTenantByHost } = await import("@/lib/tenancy/resolucion");
   const repo = await import("@/lib/tenancy/repositorio");
+  const route = await import("@/lib/tenancy/ruta-interna");
   const ctx = (await resolveTenantByHost("demo-a.example", "staging"))!;
   origin.move(next);
   return {
     brand: (await repo.getSite(ctx)).brand.name,
     price: (await (await repo.getCatalogReader(ctx)).productBySlug("chal-demo"))?.priceLabel,
     leads: (await repo.getTenantConfig(ctx)).commerce.leads,
+    media: (await repo.getMediaResolver(ctx)).resolve(MEDIA)?.alt,
+    secret: await repo.getSecret(ctx, "commerce-api-key"),
+    version: await route.currentVersion(ctx),
+    newProduct: await route.routeExists(ctx, "/product/producto-nuevo/"),
+    search: (await route.canonicalPage(ctx, "/buscar/")).search,
   };
 }
 
-const BEFORE = { brand: "Demo Telares A", price: "Bs 100,00", leads: true };
-const AFTER = { brand: "Marca nueva ficticia", price: "Bs 300,00", leads: false };
+const BEFORE = { brand: "Demo Telares A", price: "Bs 100,00", leads: true, media: "medio anterior", secret: "valor-ficticio-a", newProduct: false, search: true };
+const AFTER = { brand: "Marca nueva ficticia", price: "Bs 300,00", leads: false, media: "medio nuevo", secret: "valor-ficticio-nuevo", newProduct: true, search: false };
 
 describe("instantánea por petición", () => {
-  it("sitio, catálogo y configuración salen de la instantánea con que se resolvió la petición", async () => {
+  it("toda lectura de la petición sale de la instantánea con que se resolvió", async () => {
     const { before, after } = await publications();
-    expect(await readAfterMove(source(before), after)).toEqual(BEFORE);
+    expect(await readAfterMove(source(before), after)).toEqual({ ...BEFORE, version: before.version("demo-a") });
   });
 
   it("mutante: si `storeOf` entrega siempre el almacén más nuevo, la petición mezcla versiones", async () => {
@@ -89,8 +105,7 @@ describe("instantánea por petición", () => {
     const origin = source(before);
     vi.doMock("@/lib/tenancy/contexto", () => ({ bindStore: () => {}, storeOf: () => origin.state.current }));
     const read = await readAfterMove(origin, after);
-    expect(read).toEqual(AFTER);
-    expect(read).not.toEqual(BEFORE);
+    expect(read).toEqual({ ...AFTER, version: after.version("demo-a") });
   });
 
   it("un contexto armado fuera de la resolución no tiene almacén", async () => {
