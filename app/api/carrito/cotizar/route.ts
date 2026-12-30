@@ -1,6 +1,7 @@
 import { QuoteRequestSchema } from "@novusitios/comercio";
 import { formatBobCents } from "@novusitios/render";
-import { ipCliente, permitir } from "@/lib/http/limite";
+import { ipCliente } from "@/lib/http/limite";
+import { permitirCompartido } from "@/lib/http/limite-compartido";
 import { BodyError, isJsonRequest, leerJson, leerTexto, MAX_API_BODY_BYTES, sameOrigin } from "@/lib/http/solicitud";
 import { getCommerce } from "@/lib/tenancy/repositorio";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
@@ -19,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request)) return fail("Origen no permitido", 403);
   try {
     // Dentro del `try`: `ipCliente` lanza si la configuración de saltos es inválida.
-    if (!permitir(`cotizar:${tenant.tenantId}`, ipCliente(request), MAX_REQUESTS, WINDOW_MS)) return fail("Demasiadas solicitudes", 429);
+    if (!(await permitirCompartido(`cotizar:${tenant.tenantId}`, ipCliente(request), MAX_REQUESTS, WINDOW_MS))) return fail("Demasiadas solicitudes", 429);
     if (!isJsonRequest(request)) return fail("El contenido debe ser application/json", 415);
     const body = QuoteRequestSchema.safeParse(leerJson(await leerTexto(request, MAX_API_BODY_BYTES)));
     if (!body.success) return fail("Datos inválidos", 422);

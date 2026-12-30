@@ -7,7 +7,7 @@ La aplicación lo lee con `NOVUSITIOS_STORE=firestore` (`lib/tenancy/almacen-fir
 |---|---|---|
 | `sitio-<tenantId>` | `revisiones`, `catalogos`, `medios` | JSON canónico; el identificador es su SHA-256. Solo se crea. |
 | `plataforma-publicacion` | `comercios`, `auditoria` | Puntero por comercio y auditoría, escritos en un mismo lote. |
-| `plataforma-estado` | (aún sin uso) | Estado compartido. |
+| `plataforma-estado` | `limites`, `ajustes` | Ventanas del límite de solicitudes (identificador: HMAC con la sal de `ajustes/sal`). |
 
 - `planChange` solo lee y rechaza con `RejectedChangeError`; `applyChange` escribe.
 - Revertir cambia solo la revisión: catálogo, medios y configuración quedan como están.

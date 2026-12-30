@@ -1,5 +1,5 @@
-// Límite de solicitudes en memoria (ventana fija) por instancia de Cloud Run. Es una defensa básica: el almacén compartido
-// llega con Firestore (bloque 5 o fase 1).
+// Límite de solicitudes en memoria (ventana fija) por instancia de Cloud Run. Con `NOVUSITIOS_STORE=firestore`, las
+// rutas cuentan además entre instancias (`limite-compartido.ts`).
 
 import { isIPv6 } from "node:net";
 
@@ -32,6 +32,17 @@ export function permitir(ambito: string, key: string, max: number, windowMs: num
   }
   current.count += 1;
   return current.count <= max;
+}
+
+/** Ventana local vigente de una clave: cuántas solicitudes lleva y cuándo vence. */
+export function localWindow(ambito: string, key: string): Readonly<{ count: number; expiresAt: number }> | undefined {
+  return scopes.get(ambito)?.get(key);
+}
+
+/** Adelanta el vencimiento de la ventana local al de la compartida: nunca vence después de ella. */
+export function capWindow(ambito: string, key: string, expiresAt: number): void {
+  const window = scopes.get(ambito)?.get(key);
+  if (window !== undefined) window.expiresAt = Math.min(window.expiresAt, expiresAt);
 }
 
 function prune(windows: Map<string, Window>, now: number): void {
