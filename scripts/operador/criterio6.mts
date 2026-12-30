@@ -60,6 +60,8 @@ const RESTORE_ATTEMPTS = 20;
 const DETOUR_ATTEMPTS = 6;
 /** El puntero exige 10 s entre dos movimientos. */
 const RESTORE_WAIT_MS = 3_000;
+/** Una escritura que falló por la red puede aplicarse después: antes de darlo por restaurado se vuelve a leer. */
+const CONFIRM_WAIT_MS = 10_000;
 const INSTANCE_HEADER = "x-novusitios-instancia";
 const MARK = /medicion-(\d+)/;
 
@@ -350,7 +352,11 @@ export async function restore(
   for (let attempt = 1; attempt <= RESTORE_ATTEMPTS; attempt++) {
     try {
       const current = await ports.publisher.current();
-      if (current === original) return { restored: true, detoured };
+      if (current === original) {
+        await ports.sleep(CONFIRM_WAIT_MS);
+        if ((await ports.publisher.current()) === original) return { restored: true, detoured };
+        continue;
+      }
       if (previous !== null && !detoured && current !== previous && detourAttempts < DETOUR_ATTEMPTS) {
         detourAttempts++;
         await ports.publisher.publish(previous, "Medición del criterio 6: revisión anterior, antes de restaurar");

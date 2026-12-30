@@ -31,27 +31,30 @@ type Options = {
   /** Respuestas sin la cabecera de instancia. */
   anonymous?: (request: number) => boolean;
   failMove?: (movement: number) => boolean;
+  /** Movimiento que da error pero se aplica pasados unos segundos. */
+  lateMove?: number;
   /** Revisión anterior a la original antes de medir. */
   earlier?: string | null;
   onMove?: (movement: number) => void;
 };
 
-function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, earlier = null, anonymous = () => false, onMove }: Options = {}) {
+function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, lateMove, earlier = null, anonymous = () => false, onMove }: Options = {}) {
   let clock = 0;
   let requests = 0;
   let movements = 0;
   const history: { at: number; revision: string }[] = [earlier, "original"].flatMap((revision) => (revision === null ? [] : [{ at: -Infinity, revision }]));
   const moves: string[] = [];
-  const published = () => history.at(-1)!.revision;
+  const published = () => [...history].reverse().find((entry) => entry.at <= clock)!.revision;
   const description: Record<string, string> = { original: "Sitio de ejemplo", p: "Sitio anterior", a: MARKS[0], b: MARKS[1] };
   const previous = () => [...history].reverse().find((entry) => entry.revision !== published())?.revision ?? null;
 
   const move = async (kind: string, revision: string) => {
     movements++;
     if (failMove?.(movements)) throw new Error("fallo simulado");
-    history.push({ at: clock, revision });
+    history.push({ at: clock + (movements === lateMove ? 3000 : 0), revision });
     moves.push(`${kind}:${revision}`);
     onMove?.(movements);
+    if (movements === lateMove) throw new Error("se cortó la red");
   };
   const publisher: Publisher = {
     current: async () => published(),
@@ -236,6 +239,14 @@ describe("criterio 6", () => {
     const { evidence, published } = await measure({ earlier: "p", failMove: (movement) => movement >= 4 && ++refused <= 6 }, 2);
     expect(published()).toBe("original");
     expect(evidence).toMatchObject({ restaurado: true, movimientoExtra: false, revisionAnteriorDeMedicion: true });
+  });
+
+  it("una escritura que falla por la red y se aplica después no se da por restaurada", async () => {
+    // La primera escritura: al releer enseguida, el puntero todavía muestra la original.
+    const { evidence, published, elapsed } = await measure({ lateMove: 1 }, 2);
+    expect(elapsed()).toBeGreaterThan(3000);
+    expect(published()).toBe("original");
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true, motivoDeCorte: "Error: se cortó la red" });
   });
 
   it("interrumpido, restaura", async () => {
