@@ -46,6 +46,16 @@ describe("regla de importaciones", () => {
     ["app/x.ts", "@novusitios/comercio/pagos-simulado"],
     ["proxy.ts", "@novusitios/comercio/servicio"],
     ["lib/x.ts", "../paquetes/comercio/src/pagos-simulado.ts"],
+    ["app/x.ts", "@novusitios/comercio/almacen-pedidos"],
+    ["lib/x.ts", "../paquetes/comercio/src/almacen-pedidos.ts"],
+    ["proxy.ts", "@novusitios/comercio/almacen-pedidos"],
+    ["app/x.ts", "@novusitios/almacen"],
+    ["app/sitio-interno/x.ts", "@novusitios/almacen"],
+    ["app/x.ts", "@novusitios/almacen/suplantacion"],
+    ["proxy.ts", "@novusitios/almacen"],
+    ["instrumentation.ts", "@novusitios/almacen"],
+    ["lib/x.ts", "../paquetes/almacen/src/pedidos.ts"],
+    ["lib/http/x.ts", "@novusitios/almacen"],
   ])("%s no puede importar %s", async (file, from) => {
     expect(await violations(file, use("y", from))).toBe(1);
   }, 120_000);
@@ -71,6 +81,28 @@ describe("regla de importaciones", () => {
     ["paquetes/render/src/x.test.ts", "y", "@novusitios/esquema/fixtures"],
   ])("%s sí puede importar %s de %s", async (file, name, from) => {
     expect(await violations(file, use(name, from))).toBe(0);
+  }, 120_000);
+});
+
+describe("el paquete de Firestore y su cliente de estado", () => {
+  const limiter = "@/lib/http/limite-compartido";
+  const load = (from: string) => `export const x = () => import("${from}");\n`;
+
+  it("solo lib/tenancy y limite-compartido importan @novusitios/almacen", async () => {
+    for (const file of ["lib/tenancy/x.ts", "lib/http/limite-compartido.ts", "scripts/x.mts", "tests/x.ts"]) {
+      expect(await violations(file, use("y", "@novusitios/almacen")), file).toBe(0);
+      expect(await violations(file, load("@novusitios/almacen")), file).toBe(0);
+    }
+    for (const file of ["app/x.ts", "lib/x.ts", "proxy.ts", "instrumentation.ts", "app/sitio-interno/x.ts"]) expect(await violations(file, load("@novusitios/almacen")), file).toBe(1);
+  }, 120_000);
+
+  it("stateClient solo se importa en lib/tenancy, y el módulo solo se carga con import() desde instrumentation", async () => {
+    for (const file of ["app/x.ts", "app/sitio-interno/x.ts", "lib/x.ts", "proxy.ts", "instrumentation.ts"]) expect(await violations(file, use("stateClient", limiter)), file).toBe(1);
+    expect(await violations("lib/x.ts", use("stateClient", "./http/limite-compartido"))).toBe(1);
+    expect(await violations("lib/tenancy/x.ts", use("stateClient", "../http/limite-compartido"))).toBe(0);
+    expect(await violations("app/x.ts", use("permitirCompartido", limiter))).toBe(0);
+    expect(await violations("app/x.ts", load(limiter))).toBe(1);
+    expect(await violations("instrumentation.ts", load("./lib/http/limite-compartido"))).toBe(0);
   }, 120_000);
 });
 
