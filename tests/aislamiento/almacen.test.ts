@@ -144,7 +144,9 @@ describe("repositorio", () => {
   });
 
   it("las capacidades salen de la configuración del comercio", async () => {
-    const { repo, ctx } = await open("demo-a");
+    const opened = await open("demo-a");
+    const { repo } = opened;
+    let { ctx } = opened;
     // Sin ambiente de proceso, el pago de prueba queda cerrado aunque el contexto sea de pruebas.
     vi.stubEnv("APP_ENV", "");
     expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: true, shopActions: true, testPayments: false });
@@ -155,16 +157,19 @@ describe("repositorio", () => {
     const store = await getStore("staging");
     const config = store.byId("demo-a")!;
     const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, byId: () => ({ ...config, commerce: { ...config.commerce, leads: false } }) });
+    // El contexto conserva el almacén con que se resolvió: el cambio lo ve una petición nueva.
+    expect((await repo.getRenderFeatures(ctx)).contactForm).toBe(true);
+    ({ ctx } = await open("demo-a"));
     expect(await repo.getRenderFeatures(ctx)).toEqual({ contactForm: false, shopActions: true, testPayments: true });
     spy.mockRestore();
     vi.unstubAllEnvs();
   });
 
   it("el comercio rechaza un secreto distinto de la clave que espera", async () => {
-    const { repo, ctx } = await open("demo-c");
     const { getStore } = await import("@/lib/tenancy/almacen");
     const store = await getStore("staging");
     const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, secret: () => "valor-ficticio-a" });
+    const { repo, ctx } = await open("demo-c");
     await expect(repo.getCommerce(ctx)).rejects.toThrow(CommerceAuthError);
     spy.mockRestore();
   });

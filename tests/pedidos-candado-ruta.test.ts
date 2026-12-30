@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenderEnv } from "@novusitios/render";
-import type { TenantContext } from "@/lib/tenancy/contexto";
+import { bindStore, storeOf, type TenantContext } from "@/lib/tenancy/contexto";
 import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
 import { NOT_FOUND_PATH, canonicalPage } from "@/lib/tenancy/ruta-interna";
 
@@ -18,7 +18,10 @@ const PATHS = ["/pago/pedido/ped-0123456789ab/", "/_pedido/"];
 
 /** Se arma antes de fijar `APP_ENV`: los datos de prueba no se cargan con el proceso en producción. */
 async function context(env: RenderEnv): Promise<TenantContext> {
-  return { ...(await resolveTenantByHost("demo-a.example", "staging"))!, env };
+  const resolved = (await resolveTenantByHost("demo-a.example", "staging"))!;
+  const ctx = { ...resolved, env };
+  bindStore(ctx, storeOf(resolved));
+  return ctx;
 }
 
 describe("candado de la página de pedido en la ruta interna", () => {

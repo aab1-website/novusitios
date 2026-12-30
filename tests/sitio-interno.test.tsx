@@ -1,14 +1,13 @@
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { demoSiteA } from "@novusitios/esquema/fixtures";
-import { hashSite } from "@novusitios/esquema/hash";
 import type { BlockErrorInfo } from "@novusitios/render";
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TenantLayout from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/layout";
 import Page, { generateMetadata, generateStaticParams } from "@/app/sitio-interno/[tenant]/[hash]/[[...ruta]]/page";
+import { getStore } from "@/lib/tenancy/almacen";
 
 // Armazón de la ruta interna: la dirección actual, las etiquetas de caché por comercio y la clave de cada función en caché.
 const cacheTag = vi.fn();
@@ -20,8 +19,9 @@ vi.mock("next/headers", () => ({ headers: async () => requestHeaders() }));
 vi.mock("next/cache", () => ({ cacheTag: (...tags: string[]) => cacheTag(...tags), cacheLife: () => {} }));
 
 const root = path.resolve(import.meta.dirname, "..");
-const HASH = hashSite(demoSiteA);
-const params = (tenant: string, ruta: string[] = []) => Promise.resolve({ tenant, hash: HASH, ruta });
+const store = await getStore("staging");
+// Un comercio inexistente usa la versión de A: se rechaza por el comercio.
+const params = (tenant: string, ruta: string[] = []) => Promise.resolve({ tenant, hash: store.version(tenant) ?? store.version("demo-a")!, ruta });
 
 async function frame(tenant: string, ruta: string[]): Promise<string> {
   return renderToStaticMarkup(await TenantLayout({ children: <p>contenido</p>, params: params(tenant, ruta) }));
@@ -45,7 +45,7 @@ describe("armazón de la ruta interna", () => {
     await expect(TenantLayout({ children: null, params: params("demo-x") })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
   });
 
-  it("A y C tienen el mismo hash de sitio y las etiquetas llevan cada una su comercio", async () => {
+  it("A y C comparten el sitio y las etiquetas llevan cada una su comercio", async () => {
     for (const tenant of ["demo-a", "demo-c"]) {
       cacheTag.mockClear();
       await frame(tenant, []);

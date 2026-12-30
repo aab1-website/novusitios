@@ -1,0 +1,68 @@
+import { demoSiteA, fakeMediaRef } from "@novusitios/esquema/fixtures";
+import { snapshotVersion } from "@novusitios/esquema/hash";
+import { describe, expect, it, vi } from "vitest";
+import { createMemoryStore, type TenantRecord } from "@/lib/tenancy/almacen-memoria";
+import { testRecords } from "@/lib/tenancy/datos-prueba";
+
+// Versión publicada: cambia con lo que se muestra o se admite (configuración, sitio, catálogo y medios), no con un secreto.
+
+const base = async (): Promise<TenantRecord> => structuredClone((await testRecords("staging"))[0]!);
+const versionOf = (record: TenantRecord): string => createMemoryStore([record]).version("demo-a")!;
+
+type Catalog = { products: { priceCents: number }[] };
+
+async function changed(mutate: (record: TenantRecord) => void): Promise<boolean> {
+  const record = await base();
+  mutate(record);
+  return versionOf(record) !== versionOf(await base());
+}
+
+describe("versión publicada", () => {
+  it("es estable y con forma de SHA-256", async () => {
+    expect(versionOf(await base())).toBe(versionOf(await base()));
+    expect(versionOf(await base())).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it.each<[string, (record: TenantRecord) => void]>([
+    ["el precio", (r) => void ((r.commerce.catalog as Catalog).products[0]!.priceCents += 1)],
+    ["un medio", (r) => void (r.media = new Map([[fakeMediaRef(1), { width: 1, height: 1, alt: "medio" }]]))],
+    ["`leads`", (r) => void (r.config.commerce.leads = false)],
+    ["el sitio", (r) => void (r.site = { ...demoSiteA, brand: { ...demoSiteA.brand, name: "Otra marca ficticia" } })],
+  ])("cambiar solo %s cambia la versión", async (_what, mutate) => {
+    expect(await changed(mutate)).toBe(true);
+  });
+
+  it("cambiar un secreto no cambia la versión", async () => {
+    expect(
+      await changed((r) => {
+        r.secrets = Object.fromEntries(Object.keys(r.secrets).map((name) => [name, "otro-valor-ficticio"]));
+        r.commerce.expectedApiKey = "otro-valor-ficticio";
+      }),
+    ).toBe(false);
+  });
+
+  it("un registro de catálogo inválido se descarta: el almacén carga y la versión es la del catálogo válido", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const record = await base();
+    const products = (record.commerce.catalog as Catalog).products;
+    products.push({ ...products[0]!, priceCents: 1.5 });
+    expect(versionOf(record)).toBe(versionOf(await base()));
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("cada una de las cuatro partes cuenta", () => {
+    const parts = { config: "1", site: "2", catalog: "3", media: "4" };
+    for (const key of Object.keys(parts)) expect(snapshotVersion({ ...parts, [key]: "x" }), key).not.toBe(snapshotVersion(parts));
+  });
+
+  it("`at` da el propio almacén con la versión vigente y `null` con cualquier otra", async () => {
+    const store = createMemoryStore(await testRecords("staging"));
+    const version = store.version("demo-a")!;
+    expect(store.at("demo-a", version)).toBe(store);
+    expect(store.at("demo-b", version)).toBeNull();
+    expect(store.at("demo-a", "f".repeat(64))).toBeNull();
+    expect(store.at("nadie", version)).toBeNull();
+    expect(store.version("nadie")).toBeNull();
+  });
+});

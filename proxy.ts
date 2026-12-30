@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SEARCH_HEADER, encodeSearchHeader, isCanonicalQuery } from "@/lib/http/direccion";
 import { MAX_API_BODY_BYTES } from "@/lib/http/solicitud";
-import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
-import { canonicalPage, currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
+import { admitsInternalPath, resolveTenantByHost } from "@/lib/tenancy/resolucion";
+import { canonicalPage, currentVersion, internalPath } from "@/lib/tenancy/ruta-interna";
 
-// Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<hash>/…`,
+// Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<versión>/…`,
 // que nunca se sirve desde fuera.
 
 /**
@@ -105,7 +105,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const tenant = await resolveTenantByHost(request.headers.get(inner ? HOST_HEADER : "host"));
   if (tenant === null) return notFound();
   // La segunda pasada solo entra a la ruta interna del comercio de ese `Host`.
-  if (secondPass) return pathname.startsWith(internalPath(tenant.tenantId, await currentSiteHash(tenant), "/")) ? NextResponse.next() : notFound();
+  // La versión puede haber dejado de ser la vigente entre las dos pasadas: vale cualquiera que el almacén conserve.
+  if (secondPass) return (await admitsInternalPath(tenant, pathname)) ? NextResponse.next() : notFound();
 
   const headers = new Headers(request.headers);
   headers.delete(MARK_HEADER);
@@ -134,7 +135,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.rewrite(ownServerUrl(page.path), { request: { headers } });
   }
   // `URL` nuevo: `nextUrl` quitaría la barra final si la dirección pedida no la tenía.
-  const destination = new URL(internalPath(tenant.tenantId, await currentSiteHash(tenant), page.path), request.url);
+  const destination = new URL(internalPath(tenant.tenantId, await currentVersion(tenant), page.path), request.url);
   return NextResponse.rewrite(destination, { request: { headers }, status: page.found ? undefined : 404 });
 }
 

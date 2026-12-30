@@ -1,5 +1,5 @@
 import { parseSite, parseTenantConfig, type MediaRef, type SchemaIssue, type TenantConfig } from "@novusitios/esquema";
-import { hashSite } from "@novusitios/esquema/hash";
+import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
 import { validateCatalog } from "@novusitios/comercio";
 import type { RenderEnv } from "@novusitios/render";
 import type { CommerceData, MediaEntry, StoredSite, TenantStore } from "./almacen";
@@ -24,7 +24,7 @@ export type TenantRecord = {
   secrets: Readonly<Record<string, string>>;
 };
 
-type Entry = { config: TenantConfig; site: StoredSite; commerce: CommerceData; media: ReadonlyMap<MediaRef, MediaEntry> };
+type Entry = { config: TenantConfig; site: StoredSite; commerce: CommerceData; media: ReadonlyMap<MediaRef, MediaEntry>; version: string };
 
 function describeIssues(issues: SchemaIssue[]): string {
   return issues
@@ -45,11 +45,17 @@ function toEntry(record: TenantRecord, env: RenderEnv): Entry {
     // Solo la cantidad: los registros pueden traer datos del comercio.
     console.warn(JSON.stringify({ severity: "WARNING", message: "Registros de catálogo descartados", tenantId, count: discarded.length }));
   }
+  const ownConfig = { ...config.config, tenantId };
+  const siteHash = hashSite(site.site);
+  const media = new Map(record.media);
   return {
-    config: { ...config.config, tenantId },
-    site: { site: site.site, hash: hashSite(site.site) },
+    config: ownConfig,
+    site: { site: site.site, hash: siteHash },
     commerce: { catalog, expectedApiKey: record.commerce.expectedApiKey },
-    media: new Map(record.media),
+    media,
+    // El catálogo entra ya validado: un registro descartado no cuenta ni impide calcularla. Los secretos nunca entran: la
+    // versión viaja en la ruta interna.
+    version: snapshotVersion({ config: hashJson(ownConfig), site: siteHash, catalog: hashJson(catalog), media: hashJson(Object.fromEntries(media)) }),
   };
 }
 
@@ -80,12 +86,15 @@ export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "pro
     }
   });
   const find = (id: string) => entries.find((entry) => belongsTo(entry, id)) ?? null;
-  return Object.freeze({
+  const store: TenantStore = Object.freeze({
     byId: (id: string) => find(id)?.config ?? null,
     byDomain: (host: string) => entries.find((entry) => entry.config.domains.includes(host))?.config ?? null,
     site: (id: string) => find(id)?.site ?? null,
     commerceData: (id: string) => find(id)?.commerce ?? null,
     media: (id: string) => find(id)?.media ?? new Map<MediaRef, MediaEntry>(),
     secret: (fullName: string) => secrets.get(fullName) ?? null,
+    version: (id: string) => find(id)?.version ?? null,
+    at: (id: string, version: string) => (find(id)?.version === version ? store : null),
   });
+  return store;
 }

@@ -1,7 +1,5 @@
-import { demoSiteA } from "@novusitios/esquema/fixtures";
-import { hashSite } from "@novusitios/esquema/hash";
-import { demoSiteB } from "@novusitios/esquema/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getStore } from "@/lib/tenancy/almacen";
 import { contextFromInternalRoute, normalizeHost, resolveTenantByHost } from "@/lib/tenancy/resolucion";
 import type { RenderEnv } from "@novusitios/render";
 
@@ -120,13 +118,16 @@ describe("resolveTenantByHost", () => {
 });
 
 describe("contextFromInternalRoute", () => {
-  it("exige un comercio existente y el hash vigente de su sitio", async () => {
-    expect((await contextFromInternalRoute("demo-a", hashSite(demoSiteA)))?.tenantId).toBe("demo-a");
-    expect((await contextFromInternalRoute("demo-c", hashSite(demoSiteA)))?.tenantId).toBe("demo-c");
-    expect(await contextFromInternalRoute("demo-a", hashSite(demoSiteB))).toBeNull();
-    expect(await contextFromInternalRoute("nadie", hashSite(demoSiteA))).toBeNull();
-    expect(await contextFromInternalRoute("../demo-a", hashSite(demoSiteA))).toBeNull();
-    expect(await contextFromInternalRoute("demo-a", hashSite(demoSiteA).toUpperCase())).toBeNull();
+  it("exige un comercio existente y su versión publicada", async () => {
+    const store = await getStore("staging");
+    const [a, b, c] = ["demo-a", "demo-b", "demo-c"].map((id) => store.version(id)!) as [string, string, string];
+    expect((await contextFromInternalRoute("demo-a", a))?.tenantId).toBe("demo-a");
+    expect((await contextFromInternalRoute("demo-c", c))?.tenantId).toBe("demo-c");
+    // A y C comparten el sitio, no la versión; y el hash del sitio ya no abre la ruta.
+    for (const other of [b, c, store.site("demo-a")!.hash, "f".repeat(64)]) expect(await contextFromInternalRoute("demo-a", other)).toBeNull();
+    expect(await contextFromInternalRoute("nadie", a)).toBeNull();
+    expect(await contextFromInternalRoute("../demo-a", a)).toBeNull();
+    expect(await contextFromInternalRoute("demo-a", a.toUpperCase())).toBeNull();
     expect(await contextFromInternalRoute("demo-a", "")).toBeNull();
   });
 });

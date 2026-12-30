@@ -6,8 +6,8 @@ import { createSimulatedCommerce, type SimulatedCommerce } from "@novusitios/com
 import { simulatedPaymentsAllowed, type CommerceProduct, type PlaceOrderRequest, type PublicOrder } from "@novusitios/comercio";
 import type { Site, TenantConfig } from "@novusitios/esquema";
 import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver, type RenderContext } from "@novusitios/render";
-import { getStore, type TenantStore } from "./almacen";
-import type { TenantContext } from "./contexto";
+import type { TenantStore } from "./almacen";
+import { storeOf, type TenantContext } from "./contexto";
 import { stateFor } from "./pedidos-memoria";
 import { SECRET_NAMES, secretName, type SecretName } from "./secretos";
 
@@ -30,23 +30,23 @@ function deepFreeze<T>(value: T): T {
 
 /** El sitio es el objeto compartido del proceso: se entrega congelado para que ninguna petición lo altere para las demás. */
 export async function getSite(ctx: TenantContext): Promise<Site> {
-  return deepFreeze(required((await getStore(ctx.env)).site(ctx.tenantId), "sitio").site);
+  return deepFreeze(required(storeOf(ctx).site(ctx.tenantId), "sitio").site);
 }
 
 export async function getTenantConfig(ctx: TenantContext): Promise<TenantConfig> {
-  return required((await getStore(ctx.env)).byId(ctx.tenantId), "configuración");
+  return required(storeOf(ctx).byId(ctx.tenantId), "configuración");
 }
 
 export async function getSecret(ctx: TenantContext, name: SecretName): Promise<string> {
   if (!SECRET_NAMES.includes(name)) throw new Error("Secreto fuera de la lista admitida");
-  return required((await getStore(ctx.env)).secret(secretName(ctx.tenantId, name)), "el secreto pedido");
+  return required(storeOf(ctx).secret(secretName(ctx.tenantId, name)), "el secreto pedido");
 }
 
 /** Una instancia por comercio y por almacén: lo que el comercio recibe se conserva entre peticiones. */
 const commerces = new WeakMap<TenantStore, Map<string, SimulatedCommerce>>();
 
 export async function getCommerce(ctx: TenantContext): Promise<SimulatedCommerce> {
-  const store = await getStore(ctx.env);
+  const store = storeOf(ctx);
   let byTenant = commerces.get(store);
   if (byTenant === undefined) commerces.set(store, (byTenant = new Map()));
   let commerce = byTenant.get(ctx.tenantId);
@@ -85,7 +85,7 @@ export async function getCatalogReader(ctx: TenantContext): Promise<CatalogReade
 
 /** Resuelve solo las referencias del registro de medios del propio comercio. */
 export async function getMediaResolver(ctx: TenantContext): Promise<MediaResolver> {
-  const media = (await getStore(ctx.env)).media(ctx.tenantId);
+  const media = storeOf(ctx).media(ctx.tenantId);
   return Object.freeze({
     resolve: (ref) => {
       const entry = media.get(ref);

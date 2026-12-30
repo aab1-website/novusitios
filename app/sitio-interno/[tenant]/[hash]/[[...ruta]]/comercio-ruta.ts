@@ -12,5 +12,5 @@ export function isSample(tenantId: string, hash: string): boolean {
   return tenantId === SAMPLE_PARAMS.tenant && hash === SAMPLE_PARAMS.hash;
 }
 
-/** Comercio de la ruta interna; si el identificador o el hash no corresponden, no encontrado. */
+/** Comercio de la ruta interna; si el identificador o la versión (`hash`) no corresponden, no encontrado. */
 export const routeTenant = cache(async (tenantId: string, hash: string) => (await contextFromInternalRoute(tenantId, hash)) ?? notFound());

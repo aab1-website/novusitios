@@ -3,24 +3,23 @@ import { INTERNAL_ROUTE_PREFIX } from "@novusitios/esquema";
 // Solo la resolución de rutas: el índice del paquete arrastraría los componentes al `proxy`.
 import { pathFromSegments, resolveRenderable } from "@novusitios/render/resolve";
 import { ORDER_PATH } from "../http/direccion";
-import { getStore } from "./almacen";
-import type { TenantContext } from "./contexto";
+import { storeOf, type TenantContext } from "./contexto";
 
 // Sin `server-only`: lo importa el `proxy`.
 
 /**
- * Ruta interna a la que el `proxy` reescribe una petición. El identificador y el hash llegan ya validados (salen del
+ * Ruta interna a la que el `proxy` reescribe una petición. El identificador y la versión llegan ya validados (salen del
  * contexto resuelto y del almacén), nunca del texto de la petición; `path` es la ruta pública, con barra inicial.
  */
-export function internalPath(tenantId: string, hash: string, path: string): string {
-  return `${INTERNAL_ROUTE_PREFIX}${tenantId}/${hash}${path}`;
+export function internalPath(tenantId: string, version: string, path: string): string {
+  return `${INTERNAL_ROUTE_PREFIX}${tenantId}/${version}${path}`;
 }
 
-/** Hash del sitio vigente del comercio. */
-export async function currentSiteHash(ctx: TenantContext): Promise<string> {
-  const stored = (await getStore(ctx.env)).site(ctx.tenantId);
-  if (stored === null) throw new Error("El comercio no tiene sitio");
-  return stored.hash;
+/** Versión publicada del comercio en la instantánea de la petición. */
+export async function currentVersion(ctx: TenantContext): Promise<string> {
+  const version = storeOf(ctx).version(ctx.tenantId);
+  if (version === null) throw new Error("El comercio no tiene sitio");
+  return version;
 }
 
 /**
@@ -43,7 +42,7 @@ const PUBLIC_PATH = /^\/(?:([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/?)?$/;
 export async function routeExists(ctx: TenantContext, pathname: string): Promise<boolean> {
   const match = PUBLIC_PATH.exec(pathname);
   if (match === null) return false;
-  const store = await getStore(ctx.env);
+  const store = storeOf(ctx);
   const site = store.site(ctx.tenantId)?.site;
   const catalog = store.commerceData(ctx.tenantId)?.catalog;
   if (site === undefined || catalog === undefined) throw new Error("El comercio no tiene sitio o datos de venta");
@@ -66,7 +65,7 @@ export async function canonicalPage(ctx: TenantContext, decoded: string): Promis
   if (decoded === ORDER_PATH && testOrdersAllowed(ctx)) return order;
   if (!(await routeExists(ctx, decoded))) return { path: NOT_FOUND_PATH, found: false, search: false };
   const path = decoded.endsWith("/") ? decoded : `${decoded}/`;
-  const site = (await getStore(ctx.env)).site(ctx.tenantId)?.site;
+  const site = storeOf(ctx).site(ctx.tenantId)?.site;
   if (site === undefined) throw new Error("El comercio no tiene sitio");
   const resolution = resolveRenderable(site, path);
   if (resolution.kind === "system" && resolution.key === "orderPrefix") return order;
