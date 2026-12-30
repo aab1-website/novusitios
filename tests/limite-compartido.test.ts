@@ -5,6 +5,7 @@ import { POST as createOrder } from "@/app/api/pedidos/route";
 import { GET as readOrder } from "@/app/api/pedidos/[ref]/route";
 import { POST as payOrder } from "@/app/api/pedidos/[ref]/simular-pago/route";
 import { captureCleanContext } from "@/lib/contexto-limpio";
+import { localWindow } from "@/lib/http/limite";
 import { permitirCompartido, preloadSharedLimit } from "@/lib/http/limite-compartido";
 import { register } from "@/instrumentation";
 
@@ -16,7 +17,9 @@ const shared = vi.hoisted(() => ({
   counts: new Map<string, { count: number; expiresAt: number }>(),
   calls: [] as { scope: string; key: string }[],
   /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
-  mode: "normal" as "normal" | "caida" | "sin-confirmacion" | "sin-permiso" | "colgado" | "sin-comercio",
+  mode: "normal" as "normal" | "caida" | "sin-confirmacion" | "sin-permiso" | "colgado",
+  /** Milisegundos que tarda en responder. */
+  delay: 0,
   saltFailures: 0,
   saltHangs: false,
   saltReads: 0,
@@ -44,8 +47,8 @@ vi.mock("@novusitios/almacen", () => ({
     if (shared.mode === "caida") throw new Error(`fallo con ${key}`);
     if (shared.mode === "sin-permiso") throw Object.assign(new Error(`denegado ${key}`), { code: 7 });
     if (shared.mode === "colgado") return new Promise<never>(() => {});
-    // Mutante: el ámbito pierde el comercio.
-    const id = JSON.stringify([shared.mode === "sin-comercio" ? scope.replace(/:demo-[a-z]+$/, "") : scope, key]);
+    if (shared.delay > 0) await new Promise((resolve) => setTimeout(resolve, shared.delay));
+    const id = JSON.stringify([scope, key]);
     let window = shared.counts.get(id);
     if (window === undefined || now >= window.expiresAt) shared.counts.set(id, (window = { count: 0, expiresAt: now + windowMs }));
     if (window.count >= max) return { admitted: false, count: window.count, expiresAt: window.expiresAt };
@@ -68,6 +71,7 @@ beforeEach(() => {
   shared.kind = "firestore";
   shared.mode = "normal";
   shared.counts.clear();
+  shared.delay = 0;
   shared.calls.length = 0;
   logged.length = 0;
   shared.saltFailures = 0;
@@ -209,6 +213,60 @@ describe("permitirCompartido", () => {
   });
 });
 
+describe("respuesta tardía", () => {
+  async function late(max: number, onWindow: (count: number, expiresAt: number) => void) {
+    vi.useFakeTimers();
+    shared.delay = 3_000;
+    const call = permitirCompartido("s:demo-a", "a", max, WINDOW, onWindow);
+    await vi.advanceTimersByTimeAsync(1_000);
+    return call;
+  }
+
+  it("la admitida por plazo se cuenta una sola vez cuando la escritura llega", async () => {
+    await preloadSharedLimit();
+    const seen = vi.fn();
+    expect(await late(5, seen)).toBe(true);
+    expect(shared.counts.size).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([...shared.counts.values()].map(({ count }) => count)).toEqual([1]);
+    expect(shared.calls).toHaveLength(1);
+    expect(seen.mock.calls.map(([count]) => count)).toEqual([1]);
+  });
+
+  it("un rechazo tardío se ignora: no cambia la ventana local ni vuelve a avisar", async () => {
+    await preloadSharedLimit();
+    shared.counts.set(JSON.stringify(["s:demo-a", "a"]), { count: 5, expiresAt: Date.now() + 60_000 });
+    const seen = vi.fn();
+    expect(await late(5, seen)).toBe(true);
+    const { expiresAt } = localWindow("s:demo-a", "a")!;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(localWindow("s:demo-a", "a")!.expiresAt).toBe(expiresAt);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ráfaga sobre una misma clave con Firestore sin responder", () => {
+  async function burst(separateInstances: boolean) {
+    await preloadSharedLimit();
+    shared.mode = "colgado";
+    vi.useFakeTimers();
+    const calls = Array.from({ length: 200 }, () => {
+      if (separateInstances) otherInstance();
+      return permitirCompartido("s:demo-a", "a", 5, WINDOW);
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    return (await Promise.all(calls)).filter(Boolean).length;
+  }
+
+  it("en una instancia pasan 5 de 200: el tope local", async () => {
+    expect(await burst(false)).toBe(5);
+  });
+
+  it("con las ventanas locales separadas pasan las 200: el tope vale por instancia", async () => {
+    expect(await burst(true)).toBe(200);
+  });
+});
+
 describe("causas del aviso", () => {
   it("permiso y sal tienen su código, cada causa con su cupo, sin el mensaje del error", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -302,12 +360,6 @@ describe("rutas con el límite compartido", () => {
     expect((await send(62, "demo-c.example")).status).toBe(201);
   });
 
-  it("mutante: sin el comercio en el ámbito, el cupo de A deja sin formulario a C", async () => {
-    shared.mode = "sin-comercio";
-    await fillTenant();
-    expect((await send(62, "demo-c.example")).status).toBe(429);
-  });
-
   const near = line("WARNING", "Tope de mensajes de contacto al 80 %", "demo-a");
   const full = line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a");
   const times = (entry: string) => logged.filter((found) => found === entry).length;
@@ -349,5 +401,22 @@ describe("rutas con el límite compartido", () => {
     for (let i = 1; i <= 60; i++) expect((await send(i)).status).toBe(201);
     expect((await send(61)).status).toBe(429);
     expect(logged).toContain(line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a"));
+  });
+});
+
+// Una prueba por cada expresión de ámbito de las rutas: si alguna perdiera el comercio, agotar la de A rechazaría a C.
+describe("aislamiento de cada ámbito", () => {
+  const context = { params: Promise.resolve({ ref: "x" }) };
+  it.each([
+    ["contacto", 5, (host: string) => contact(request("/api/contacto/", message, { host }))],
+    ["cotizar", 120, (host: string) => quote(request("/api/carrito/cotizar/", { items: [] }, { host }))],
+    ["pedidos (crear)", 6, (host: string) => createOrder(request("/api/pedidos/", {}, { host }))],
+    ["pedidos (leer)", 60, (host: string) => readOrder(request("/api/pedidos/x/", {}, { host, method: "GET" }), context)],
+    ["pedidos (pagar)", 10, (host: string) => payOrder(request("/api/pedidos/x/simular-pago/", {}, { host }), context)],
+  ])("%s: el cupo de A no afecta a C", async (_name, max, call) => {
+    const next = (host: string) => (otherInstance(), call(host));
+    for (let i = 0; i < max; i++) expect((await next("demo-a.example")).status).not.toBe(429);
+    expect((await next("demo-a.example")).status).toBe(429);
+    expect((await next("demo-c.example")).status).not.toBe(429);
   });
 });
