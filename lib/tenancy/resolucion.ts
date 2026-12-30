@@ -1,6 +1,6 @@
 import { HostnameSchema, INTERNAL_ROUTE_PREFIX, TENANT_ID_REGEX } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
-import { getStore, type TenantStore } from "./almacen";
+import { getStore, storeKind, type StoreKind, type TenantStore } from "./almacen";
 import { REFERENCE_TENANT_ID } from "./almacen-memoria";
 import { bindStore, type TenantContext } from "./contexto";
 
@@ -67,6 +67,12 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   const fallback = store.byId(fallbackTenantId(env));
   if (fallback === null) throw new Error("NOVUSITIOS_DEMO_SITE no corresponde a un comercio de prueba");
   return createContext(fallback.tenantId, env, store);
+}
+
+/** Origen de los datos, para la sonda de salud fuera de producción; `null` en producción o sin un ambiente válido. */
+export function visibleStoreKind(): StoreKind | null {
+  const env = process.env.APP_ENV;
+  return env === "local" || env === "staging" ? storeKind() : null;
 }
 
 /** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */

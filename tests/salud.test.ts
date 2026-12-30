@@ -24,7 +24,16 @@ describe("/health/", () => {
     expect(await response.json()).toMatchObject({ status: "ok" });
   });
 
+  it.each(["local", "staging"])("fuera de producción (%s) informa de dónde lee", async (env) => {
+    expect(await (await health({ APP_ENV: env })).json()).toMatchObject({ almacen: "memoria" });
+  });
+
+  it("en producción no informa el origen, aunque se pida Firestore", async () => {
+    expect(await (await health({ APP_ENV: "production", NOVUSITIOS_STORE: "firestore" })).json()).not.toHaveProperty("almacen");
+  });
+
   it.each([
+    ["el origen de datos es desconocido", "almacen", { APP_ENV: "staging", NOVUSITIOS_STORE: "otro-privado" }],
     ["APP_ENV vacío", "entorno", { APP_ENV: "" }],
     ["APP_ENV desconocido", "entorno", { APP_ENV: "produccion" }],
     ["el almacén no carga", "almacen", { APP_ENV: "local", NOVUSITIOS_SITE_FILE: "no-existe-privado.json" }],
