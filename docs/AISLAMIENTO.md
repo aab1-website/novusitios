@@ -170,6 +170,11 @@ El tope rige ahora en todas las instancias juntas, así que **agotarlo es más b
 - [ ] Reto anti-robot o contador fragmentado para el tope por comercio.
 - [ ] Sal en el gestor de secretos, fuera de la base que la usa.
 - [ ] Medir contención y latencia reales, incluido el primer arranque.
+- [ ] El techo de cuentas compartidas por minuto y el corte tras un fallo son comunes a todos los comercios de una instancia:
+      el tráfico contra un comercio puede dejar a los demás, en esa instancia, solo con su límite local. Pasar a un techo por
+      comercio o reservar una parte para el contacto.
+- [ ] Un conflicto entre escrituras de una misma clave se trata hoy como una caída (causa `otro`) y abre el corte: darle causa
+      propia y que no lo abra.
 
 ## Qué comprueba y qué no
 
