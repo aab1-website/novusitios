@@ -5,7 +5,7 @@ import { canonicalJson } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
 import { describe, expect, it } from "vitest";
-import { createContent, readContent } from "./contenido.ts";
+import { createContent, MAX_CONTENT_BYTES, readContent } from "./contenido.ts";
 import type { ContentKind } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
@@ -127,5 +127,29 @@ describe("identidad de quien escribe", () => {
       await expect(attempt, createdBy).rejects.toThrow("Identificador de quien hace el cambio inválido");
     }
     expect(created).toEqual([]);
+  });
+});
+
+describe("comprobaciones de createContent", () => {
+  it("el tope se mide en bytes, no en caracteres", async () => {
+    const { db, created } = fakeDb();
+    const value = { categories: [], products: ["ñ".repeat(MAX_CONTENT_BYTES / 2)] };
+    expect(canonicalJson(value).length).toBeLessThan(MAX_CONTENT_BYTES);
+    await expect(create(db, "catalogos", value)).rejects.toThrow("supera 900000 bytes");
+    expect(created).toEqual([]);
+  });
+
+  it("no da por creado un documento igual que declara otro comercio", async () => {
+    const existing = { v: 1, tenantId: "demo-b", json: "{}", bytes: 2, creadoPor: "operador-prueba", nota: "prueba" };
+    const db = {
+      databaseId: "sitio-demo-a",
+      collection: () => ({
+        doc: () => ({
+          create: () => Promise.reject(Object.assign(new Error("ALREADY_EXISTS"), { code: 6 })),
+          get: async () => ({ data: () => existing }),
+        }),
+      }),
+    } as unknown as Firestore;
+    await expect(create(db, "medios", {})).rejects.toThrow("Ya existe un documento distinto");
   });
 });

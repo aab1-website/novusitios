@@ -294,6 +294,38 @@ describe("publicación", () => {
     expect(failure).not.toBeInstanceOf(RejectedChangeError);
   });
 
+  it("el alta exige las cuatro partes", async () => {
+    const alta = { action: "alta", config: config(), ...(await seed()) } as const;
+    for (const field of ["config", "revision", "catalogo", "medios"] as const) {
+      await rejects(planChange(deps, change({ ...alta, [field]: undefined })), "El alta exige configuración, revisión, catálogo y medios");
+    }
+  });
+
+  it("configurar y cambiar de base exigen su dato", async () => {
+    await register();
+    await rejects(planChange(deps, change({ action: "configurar" })), "Falta la configuración");
+    await rejects(planChange(deps, change({ action: "cambiar-base" })), "Falta la base");
+  });
+
+  it("con el puntero vigente fuera del modelo o de otro comercio, no planifica", async () => {
+    await register();
+    const revision = await put("revisiones", site("Segunda"));
+    const ref = db(PUBLICATION_DATABASE).collection("comercios").doc(TENANT);
+    for (const damage of [{ tenantId: "demo-b" }, { tenantId: TENANT, extra: 1 }]) {
+      await ref.update(damage);
+      await rejects(planChange(deps, change({ action: "publicar", revision })), "El puntero vigente no cumple el modelo");
+    }
+  });
+
+  it("si no puede leer los dominios de otro comercio, no publica", async () => {
+    const content = await seed();
+    const ref = db(PUBLICATION_DATABASE).collection("comercios").doc("demo-b");
+    for (const broken of [{}, { config: "no es JSON" }, { config: "{}" }, { config: '{"domains":[1]}' }]) {
+      await ref.set(broken);
+      await rejects(planChange(deps, change({ action: "alta", config: config(), ...content })), "No se pueden leer los dominios de otro comercio");
+    }
+  });
+
   it("planificar no escribe", async () => {
     const content = await seed();
     await planChange(deps, change({ action: "alta", config: config(), ...content }));
