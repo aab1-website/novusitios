@@ -1,8 +1,8 @@
-// Contenido de solo creación: el identificador de cada documento es el SHA-256 de su JSON serializado.
+// Contenido de solo creación: el identificador de cada documento es el SHA-256 de su JSON canónico (con `null` admitido).
 import type { Firestore } from "@google-cloud/firestore";
-import { sha256Hex } from "@novusitios/esquema/hash";
+import { canonicalJson } from "@novusitios/esquema";
+import { hashJson, sha256Hex } from "@novusitios/esquema/hash";
 import { ContentDoc, HashSchema } from "./modelo.ts";
-import { serializeContent } from "./serializado.ts";
 
 export type ContentKind = "revisiones" | "catalogos" | "medios";
 
@@ -17,10 +17,11 @@ export async function createContent(
   kind: ContentKind,
   { tenantId, value, createdBy, note }: { tenantId: string; value: unknown; createdBy: string; note: string },
 ): Promise<{ hash: string; created: boolean }> {
-  const json = serializeContent(value);
+  // El catálogo lleva `null` como valor (`parentSlug`, `description`, `image`).
+  const json = canonicalJson(value, { allowNull: true });
   const bytes = Buffer.byteLength(json, "utf8");
   if (bytes > MAX_CONTENT_BYTES) throw new Error(`El contenido supera ${MAX_CONTENT_BYTES} bytes`);
-  const hash = sha256Hex(json);
+  const hash = hashJson(value);
   const document = ContentDoc.parse({ v: 1, tenantId, json, bytes, creadoPor: createdBy, nota: note });
   const ref = db.collection(kind).doc(hash);
   try {

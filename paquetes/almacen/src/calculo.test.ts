@@ -1,0 +1,53 @@
+// El hash del contenido y la versión publicada tienen un solo cálculo en el repositorio: el de `@novusitios/esquema`.
+import type { Firestore } from "@google-cloud/firestore";
+import { demoCommerceA } from "@novusitios/comercio/fixtures";
+import { canonicalJson } from "@novusitios/esquema";
+import { demoSiteA } from "@novusitios/esquema/fixtures";
+import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
+import { describe, expect, it } from "vitest";
+import { createContent, type ContentKind } from "./contenido.ts";
+import { versionOf } from "./version.ts";
+
+/** Doble mínimo de Firestore: anota lo que `createContent` intenta crear. */
+function fakeDb() {
+  const created: { path: string; json: string }[] = [];
+  const db = {
+    collection: (kind: string) => ({
+      doc: (id: string) => ({
+        create: async ({ json }: { json: string }) => void created.push({ path: `${kind}/${id}`, json }),
+      }),
+    }),
+  } as unknown as Firestore;
+  return { db, created };
+}
+
+const create = (db: Firestore, kind: ContentKind, value: unknown) =>
+  createContent(db, kind, { tenantId: "demo-a", value, createdBy: "operador@example.com", note: "prueba" });
+
+describe("un solo cálculo", () => {
+  it("el contenido se guarda como JSON canónico y se identifica con hashJson", async () => {
+    const { db, created } = fakeDb();
+    const { hash } = await create(db, "catalogos", demoCommerceA);
+    expect(hash).toBe(hashJson(demoCommerceA));
+    expect(created).toEqual([{ path: `catalogos/${hash}`, json: canonicalJson(demoCommerceA, { allowNull: true }) }]);
+    expect(JSON.parse(created[0]!.json)).toEqual(demoCommerceA);
+    expect((await create(db, "revisiones", demoSiteA)).hash).toBe(hashSite(demoSiteA));
+  });
+
+  it("la versión es la de snapshotVersion", () => {
+    const config = canonicalJson({ tenantId: "demo-a" });
+    const parts = { revision: hashSite(demoSiteA), catalogo: hashJson(demoCommerceA), medios: hashJson({}) };
+    expect(versionOf({ config, ...parts })).toBe(
+      snapshotVersion({ config: hashJson({ tenantId: "demo-a" }), site: parts.revision, catalog: parts.catalogo, media: parts.medios }),
+    );
+  });
+
+  it("rechaza antes de escribir lo que no es canónico", async () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    const invalid = [1.5, Number.MAX_SAFE_INTEGER + 1, "e\u0301", "\ud800", [undefined], new Array(1), new Date(0), () => 0, { [Symbol("s")]: 1 }, cyclic];
+    const { db, created } = fakeDb();
+    for (const [index, value] of invalid.entries()) await expect(create(db, "catalogos", { value }), String(index)).rejects.toThrow();
+    expect(created).toEqual([]);
+  });
+});
