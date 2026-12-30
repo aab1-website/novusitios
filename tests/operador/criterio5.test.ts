@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { UsageError } from "../../scripts/operador/comun.mts";
 import {
+  criterionTokens,
+  exitCodeOf,
   interpret,
   newRevision,
   parseCriterionArguments,
@@ -66,6 +68,7 @@ const empty = (): Evidence => ({
   revision: null,
   updateTime: null,
   casos: [],
+  sinLimpiar: [],
   veredicto: "INCOMPLETA",
 });
 
@@ -128,6 +131,40 @@ describe("criterio 5", () => {
     const cloud = fakeCloud(undefined, Number.POSITIVE_INFINITY);
     await expect(run(cloud)).rejects.toThrow("10 minutos");
     expect(cloud.log.every(({ request }) => request.method === "GET")).toBe(true);
+  });
+
+  it("anota lo que no pudo limpiar y entonces no sale con 0", async () => {
+    const cloud = fakeCloud();
+    const inner = cloud.ports.send;
+    cloud.ports.send = async (who, request) => {
+      if (who === "dueno" && request.method === "DELETE") {
+        if (request.url.includes("/criterio5/sdk-")) return { http: 500, json: {} };
+        if (request.url.includes("/auditoria/")) throw new Error("sin red");
+        if (request.url.includes("/criterio5/control-")) return { http: 404, json: {} };
+      }
+      return inner(who, request);
+    };
+    const { evidence } = await run(cloud);
+    expect(evidence.sinLimpiar).toEqual([
+      "sitio-demo-a/criterio5/sdk-s1: HTTP_500",
+      "plataforma-publicacion/auditoria/criterio5-s1--1: SIN_RESPUESTA",
+    ]);
+    expect(exitCodeOf({ ...evidence, veredicto: "SI" })).toBe(1);
+    expect(exitCodeOf({ ...evidence, veredicto: "SI", sinLimpiar: [] })).toBe(0);
+    expect(exitCodeOf({ ...evidence, veredicto: "NO", sinLimpiar: [] })).toBe(1);
+  });
+
+  it("pide el token del dueño recién cuando lo usa", async () => {
+    let reads = 0;
+    const tokens = criterionTokens(() => `token-${++reads}`);
+    expect([tokens.source, reads]).toEqual(["token-1", 1]);
+    await expect(tokens.dueno()).resolves.toBe("token-2");
+    await expect(tokens.dueno()).resolves.toBe("token-2");
+    // En el flujo, la primera petición del dueño llega después de la espera de IAM.
+    const cloud = fakeCloud(undefined, 2);
+    await run(cloud);
+    const firstOwner = cloud.log.findIndex((c) => c.who === "dueno");
+    expect(cloud.log.slice(0, firstOwner).filter((c) => c.request.url.includes("inexistente"))).toHaveLength(3);
   });
 
   it("interpreta las respuestas REST", () => {

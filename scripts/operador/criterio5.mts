@@ -133,6 +133,8 @@ export type Evidence = {
   revision: string | null;
   updateTime: string | null;
   casos: Case[];
+  /** Documentos desechables que no se pudieron borrar, con el motivo. */
+  sinLimpiar: string[];
   veredicto: "SI" | "NO" | "INCOMPLETA";
 };
 
@@ -254,13 +256,30 @@ export async function runCriterion5(ports: Ports, { project, tenantId, suffix, r
   } finally {
     // La auditoría y el estado solo existirían si un permiso estuviera de más.
     for (const leftover of [...["control", "sdk", "lote-1", "lote-2"].map(scratch), audit, state]) {
+      const request = deleteDocument(leftover);
+      let outcome: Outcome;
       try {
-        await ports.send("dueno", deleteDocument(leftover));
+        outcome = interpret(request, await ports.send("dueno", request));
       } catch {
-        console.error(`No se pudo borrar ${leftover.database}/${leftover.collection}/${leftover.id}`);
+        outcome = "SIN_RESPUESTA";
+      }
+      if (outcome !== "OK" && outcome !== "NO_ENCONTRADO") {
+        evidence.sinLimpiar.push(`${leftover.database}/${leftover.collection}/${leftover.id}: ${outcome}`);
       }
     }
   }
+}
+
+/** 0 solo si el criterio se cumple y no quedó ningún resto. */
+export const exitCodeOf = ({ veredicto, sinLimpiar }: Evidence): number => (veredicto === "SI" && sinLimpiar.length === 0 ? EXIT_OK : EXIT_REJECTED);
+
+/**
+ * `source` se lee ya, para suplantar. El del dueño se pide en su primer uso, después de la espera de IAM: así no llega
+ * vencido a la limpieza.
+ */
+export function criterionTokens(read: () => string): { source: string; dueno: () => Promise<string> } {
+  let owner: string | undefined;
+  return { source: read(), dueno: async () => (owner ??= read()) };
 }
 
 export const STEPS: readonly string[] = [
@@ -335,11 +354,11 @@ async function main(): Promise<number> {
 
   const file = path.resolve(output!);
   mkdirSync(path.dirname(file), { recursive: true });
-  const ownerToken = gcloudToken();
-  const tester = impersonateAccount(TEST_ACCOUNT, project, ownerToken);
+  const tokens = criterionTokens(gcloudToken);
+  const tester = impersonateAccount(TEST_ACCOUNT, project, tokens.source);
   const db = createClient({ databaseId: contentDatabaseId(tenantId), env: "staging", projectId: project, auth: tester.auth });
   const ports: Ports = {
-    send: restSender({ prueba: tester.token, dueno: async () => ownerToken }, project),
+    send: restSender({ prueba: tester.token, dueno: tokens.dueno }, project),
     sdk: firestoreSdk(db),
     wait: (ms) => sleep(ms),
     now: () => Date.now(),
@@ -353,6 +372,7 @@ async function main(): Promise<number> {
     revision: null,
     updateTime: null,
     casos: [],
+    sinLimpiar: [],
     veredicto: "INCOMPLETA",
   };
   try {
@@ -361,9 +381,10 @@ async function main(): Promise<number> {
   } finally {
     writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`);
     for (const c of evidence.casos) console.log(`${c.ok ? "ok   " : "FALLA"} ${c.paso}. ${c.accion}: ${c.obtenido} (esperado ${c.esperado})`);
+    for (const leftover of evidence.sinLimpiar) console.log(`SIN LIMPIAR ${leftover}`);
     console.log(`Veredicto del criterio 5: ${evidence.veredicto}`);
   }
-  return evidence.veredicto === "SI" ? EXIT_OK : EXIT_REJECTED;
+  return exitCodeOf(evidence);
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

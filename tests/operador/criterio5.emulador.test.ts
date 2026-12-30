@@ -78,6 +78,7 @@ describe("criterio 5 contra el emulador", () => {
       revision: null,
       updateTime: null,
       casos: [],
+      sinLimpiar: [],
       veredicto: "INCOMPLETA",
     };
     await runCriterion5(
