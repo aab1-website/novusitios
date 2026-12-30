@@ -11,7 +11,7 @@ import {
   type TenantConfig,
 } from "@novusitios/esquema";
 import { contentDatabaseId, isContentDatabaseOf } from "./bases.ts";
-import { readContent } from "./contenido.ts";
+import { ContentError, readContent } from "./contenido.ts";
 import { AUDIT_COLLECTION, POINTERS_COLLECTION, readPointers } from "./lectura.ts";
 import { describeIssues, PointerDoc, shapeProblem, type Action, type ContentKind, type SnapshotDoc } from "./modelo.ts";
 import { versionOf } from "./version.ts";
@@ -137,7 +137,9 @@ async function validateSnapshot(deps: Deps, tenantId: string, snapshot: Snapshot
     try {
       return await readContent(db, kind, tenantId, hash);
     } catch (error) {
-      return reject((error as Error).message);
+      // Un fallo del SDK (red, permisos) no es un rechazo del cambio: se relanza tal cual.
+      if (!(error instanceof ContentError)) throw error;
+      return reject(error.message);
     }
   };
   const [rawSite, rawCatalog, rawMedia] = await Promise.all([

@@ -44,15 +44,23 @@ export async function createContent(
   return { hash, created: false };
 }
 
+/** El documento pedido falta o no es lo que debe; el mensaje es apto para mostrarlo. */
+export class ContentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ContentError";
+  }
+}
+
 /** Lee un documento y comprueba que sea del comercio y que su contenido corresponda al hash pedido. */
 export async function readContent(db: Firestore, kind: ContentKind, tenantId: string, hash: string): Promise<unknown> {
   assertOwnDatabase(db, tenantId);
-  if (!HashSchema.safeParse(hash).success) throw new Error("Hash inválido");
+  if (!HashSchema.safeParse(hash).success) throw new ContentError("Hash inválido");
   const snapshot = await db.collection(kind).doc(hash).get();
-  if (!snapshot.exists) throw new Error(`No existe ${kind}/${hash}`);
+  if (!snapshot.exists) throw new ContentError(`No existe ${kind}/${hash}`);
   const document = ContentDoc.safeParse(snapshot.data());
-  if (!document.success) throw new Error(`El documento ${kind}/${hash} no cumple el modelo`);
-  if (document.data.tenantId !== tenantId) throw new Error(`El documento ${kind}/${hash} es de otro comercio`);
-  if (sha256Hex(document.data.json) !== hash) throw new Error(`El contenido de ${kind}/${hash} no corresponde a su hash`);
+  if (!document.success) throw new ContentError(`El documento ${kind}/${hash} no cumple el modelo`);
+  if (document.data.tenantId !== tenantId) throw new ContentError(`El documento ${kind}/${hash} es de otro comercio`);
+  if (sha256Hex(document.data.json) !== hash) throw new ContentError(`El contenido de ${kind}/${hash} no corresponde a su hash`);
   return JSON.parse(document.data.json);
 }

@@ -284,6 +284,15 @@ describe("publicación", () => {
     }
   });
 
+  it("un fallo del SDK al leer el contenido no se presenta como rechazo", async () => {
+    const content = await seed();
+    const failure = new Error("7 PERMISSION_DENIED: detalle interno");
+    const broken = { databaseId: "sitio-demo-a", collection: () => ({ doc: () => ({ get: () => Promise.reject(failure) }) }) } as unknown as Firestore;
+    const plan = planChange({ ...deps, content: () => broken }, change({ action: "alta", config: config(), ...content }));
+    await expect(plan).rejects.toBe(failure);
+    expect(failure).not.toBeInstanceOf(RejectedChangeError);
+  });
+
   it("planificar no escribe", async () => {
     const content = await seed();
     await planChange(deps, change({ action: "alta", config: config(), ...content }));
