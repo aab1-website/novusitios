@@ -4,6 +4,7 @@ import { parseCommand } from "../../scripts/operador/cli.mts";
 import { UsageError } from "../../scripts/operador/comun.mts";
 import {
   countRegressions,
+  describeEvidence,
   exitCodeOf,
   markOf,
   marksFor,
@@ -86,7 +87,7 @@ function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, statu
 
 async function measure(options: Options = {}, repetitions = 4, signal?: AbortSignal) {
   const cloud = fake(options);
-  const evidence = newEvidence("ejemplo-staging", "2026-01-01T00:00:00.000Z", MARKS);
+  const evidence = newEvidence("2026-01-01T00:00:00.000Z", MARKS);
   await runCriterion6(cloud.ports, evidence, { repetitions, signal });
   return { ...cloud, evidence };
 }
@@ -109,7 +110,7 @@ describe("criterio 6", () => {
 
   it("son 20 repeticiones válidas por omisión", async () => {
     const cloud = fake({ lag: () => 0 });
-    const evidence = newEvidence("ejemplo-staging", "f", MARKS);
+    const evidence = newEvidence("f", MARKS);
     await runCriterion6(cloud.ports, evidence);
     expect(evidence.resumen.repeticionesValidas).toBe(20);
     expect(evidence.veredicto).toBe("SI");
@@ -256,6 +257,21 @@ describe("criterio 6", () => {
     expect(moves.at(-1)).toBe("publicar:original");
     expect(published()).toBe("original");
     expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", motivoDeCorte: "Interrumpido", restaurado: true });
+  });
+});
+
+describe("salida y evidencia", () => {
+  it("dice que quedó restaurado y la evidencia no lleva el proyecto", async () => {
+    const { evidence } = await measure({}, 1);
+    expect(describeEvidence(evidence, "sitios-operador.ana")).toContain("Restaurado: contenido original publicado");
+    expect(evidence).not.toHaveProperty("proyecto");
+  });
+
+  it("sin restaurar, da la orden de rescate en lugar de esa línea", async () => {
+    const { evidence } = await measure({ failMove: (movement) => movement >= 3 }, 4);
+    const lines = describeEvidence(evidence, "sitios-operador.ana");
+    expect(lines).not.toContain("Restaurado: contenido original publicado");
+    expect(lines).toContain(rescueCommand("original", "sitios-operador.ana"));
   });
 });
 

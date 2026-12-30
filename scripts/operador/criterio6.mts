@@ -121,7 +121,6 @@ export type Summary = {
 export type Evidence = {
   criterio: 6;
   fecha: string;
-  proyecto: string;
   comercio: string;
   marcas: [string, string];
   revisiones: { original: string; previous: string | null; a: string; b: string } | null;
@@ -138,11 +137,11 @@ export type Evidence = {
   veredicto: "SI" | "NO" | "INCOMPLETA";
 };
 
-export function newEvidence(project: string, date: string, marks: [string, string]): Evidence {
+/** La evidencia no lleva el nombre del proyecto: se ve en pantalla al empezar. */
+export function newEvidence(date: string, marks: [string, string]): Evidence {
   return {
     criterio: 6,
     fecha: date,
-    proyecto: project,
     comercio: TENANT,
     marcas: marks,
     revisiones: null,
@@ -535,6 +534,26 @@ export function pageReader(url: URL, token: string | undefined, fetchImplementat
   };
 }
 
+/** Lo que se muestra al terminar. */
+export function describeEvidence(evidence: Evidence, by: string): string[] {
+  const { resumen } = evidence;
+  const lines = [
+    `Repeticiones válidas: ${resumen.repeticionesValidas}; inválidas: ${resumen.repeticionesInvalidas}; ` +
+      `máximo: ${resumen.maximoSegundos ?? "-"} s; mediana: ${resumen.medianaSegundos ?? "-"} s; ` +
+      `regresiones: ${resumen.regresiones}; respuestas distintas de 200: ${resumen.respuestasNo200} de ${resumen.peticiones}; ` +
+      `200 sin instancia: ${resumen.respuestasSinInstancia}`,
+  ];
+  if (evidence.motivoDeCorte !== null) lines.push(`Corte: ${evidence.motivoDeCorte}`);
+  if (evidence.movimientoExtra) lines.push("Movimiento extra: se publicó la revisión anterior antes de restaurar la original.");
+  if (evidence.revisionAnteriorDeMedicion !== false && evidence.revisiones !== null) {
+    lines.push(`AVISO: en ${TENANT}, «revertir» sin --a puede publicar una revisión de medición; use revertir --a <hash>.`);
+  }
+  if (evidence.restaurado) lines.push("Restaurado: contenido original publicado");
+  else lines.push("SIN RESTAURAR: publique la revisión original con esta orden:", rescueCommand(evidence.revisiones!.original, by));
+  lines.push(`Veredicto del criterio 6: ${evidence.veredicto}`);
+  return lines;
+}
+
 export const STEPS: readonly string[] = [
   "Comprobar (sin escribir) que respondan 3 instancias distintas con la portada de prueba de demo-b.",
   "Crear dos revisiones de demo-b que solo difieren en la descripción por omisión, con marcas medicion-<n>.",
@@ -593,26 +612,12 @@ async function main(): Promise<number> {
     publisher: firestorePublisher(deps, by!),
     log: (line) => console.log(line),
   };
-  const evidence = newEvidence(project, new Date().toISOString(), marksFor(Date.now()));
+  const evidence = newEvidence(new Date().toISOString(), marksFor(Date.now()));
   await runCriterion6(ports, evidence, { signal: interruption.signal });
 
-  const { resumen } = evidence;
-  console.log(
-    `Repeticiones válidas: ${resumen.repeticionesValidas}; inválidas: ${resumen.repeticionesInvalidas}; ` +
-      `máximo: ${resumen.maximoSegundos ?? "-"} s; mediana: ${resumen.medianaSegundos ?? "-"} s; ` +
-      `regresiones: ${resumen.regresiones}; respuestas distintas de 200: ${resumen.respuestasNo200} de ${resumen.peticiones}; ` +
-      `200 sin instancia: ${resumen.respuestasSinInstancia}`,
-  );
-  if (evidence.motivoDeCorte !== null) console.log(`Corte: ${evidence.motivoDeCorte}`);
-  if (!evidence.restaurado) {
-    console.log("SIN RESTAURAR: publique la revisión original con esta orden:");
-    console.log(rescueCommand(evidence.revisiones!.original, by!));
-  }
-  if (evidence.movimientoExtra) console.log("Movimiento extra: se publicó la revisión anterior antes de restaurar la original.");
-  if (evidence.revisionAnteriorDeMedicion !== false && evidence.revisiones !== null) {
-    console.log(`AVISO: en ${TENANT}, «revertir» sin --a puede publicar una revisión de medición; use revertir --a <hash>.`);
-  }
-  console.log(`Veredicto del criterio 6: ${evidence.veredicto}`);
+  // Un error del SDK puede nombrar el proyecto.
+  if (evidence.motivoDeCorte !== null) evidence.motivoDeCorte = evidence.motivoDeCorte.replaceAll(project, "<proyecto>");
+  describeEvidence(evidence, by!).forEach((line) => console.log(line));
   try {
     writeEvidence(file, evidence);
   } catch {

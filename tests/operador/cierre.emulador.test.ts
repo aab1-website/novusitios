@@ -75,7 +75,7 @@ function ports(publisher: Publisher): Ports {
 
 describe("criterio 6 sobre Firestore", () => {
   const run = async (publisher: Publisher) => {
-    const evidence = newEvidence("demo-pruebas", "f", ["medicion-101", "medicion-102"]);
+    const evidence = newEvidence("f", ["medicion-101", "medicion-102"]);
     await runCriterion6(ports(publisher), evidence, { repetitions: 2 });
     return evidence;
   };
