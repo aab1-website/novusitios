@@ -71,6 +71,7 @@ const empty = (): Evidence => ({
   comercio: OPTIONS.tenantId,
   cuentaDePrueba: "prueba-consola",
   revision: null,
+  revisionQueQueda: null,
   updateTime: null,
   casos: [],
   sinLimpiar: [],
@@ -155,6 +156,27 @@ describe("criterio 5", () => {
       return reread ? { http: 200, json: alter(response.json as { updateTime: string }) } : response;
     };
     expect((await run(cloud)).failed).toEqual(["releer la revisión: hash y updateTime"]);
+  });
+
+  it("anota la revisión que queda y el mensaje de error del paso 6", async () => {
+    const cloud = fakeCloud();
+    const failure = Object.assign(new Error("7 PERMISSION_DENIED: persona@example.com en projects/123456789012"), { code: 7 });
+    cloud.ports.sdk = { doc: cloud.sdk.doc, batchCreate: () => Promise.reject(failure) };
+    const { evidence } = await run(cloud);
+    expect(evidence.revisionQueQueda).toBe(`sitio-demo-a/revisiones/${newRevision(OPTIONS.tenantId, OPTIONS.suffix).id}`);
+    expect(evidence.casos.filter((c) => c.detalle !== undefined)).toEqual([
+      expect.objectContaining({ paso: 6, obtenido: "DENEGADO", detalle: "7 PERMISSION_DENIED: <correo> en projects/<numero>" }),
+    ]);
+  });
+
+  it("no anota una revisión que no se llegó a crear", async () => {
+    const cloud = fakeCloud();
+    const inner = cloud.ports.send;
+    cloud.ports.send = async (who, request) => {
+      if (who === "prueba" && request.url.endsWith(":commit")) return { http: 403, json: {} };
+      return inner(who, request);
+    };
+    expect((await run(cloud)).evidence.revisionQueQueda).toBeNull();
   });
 
   it("se rinde si la propagación no llega, sin escribir nada", async () => {

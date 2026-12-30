@@ -76,6 +76,7 @@ describe("criterio 5 contra el emulador", () => {
       comercio: TENANT,
       cuentaDePrueba: "prueba-consola",
       revision: null,
+      revisionQueQueda: null,
       updateTime: null,
       casos: [],
       sinLimpiar: [],

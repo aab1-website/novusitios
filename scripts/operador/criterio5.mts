@@ -21,7 +21,7 @@ import { contentDatabaseId, createClient, PUBLICATION_DATABASE, STATE_DATABASE, 
 import { canonicalJson, TENANT_ID_REGEX } from "../../paquetes/esquema/src/index.ts";
 import { demoSiteA } from "../../paquetes/esquema/src/fixtures/index.ts";
 import { sha256Hex } from "../../paquetes/esquema/src/hash.ts";
-import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, preflight, readStaging, ROOT, UsageError } from "./comun.mts";
+import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, preflight, readStaging, redact, ROOT, UsageError } from "./comun.mts";
 
 export const TEST_ACCOUNT = "prueba-consola";
 const REVISIONS = "revisiones";
@@ -127,7 +127,16 @@ export type Ports = {
   now(): number;
 };
 
-export type Case = { paso: number; accion: string; esperado: string; obtenido: string; http: number | null; ok: boolean };
+export type Case = {
+  paso: number;
+  accion: string;
+  esperado: string;
+  obtenido: string;
+  http: number | null;
+  ok: boolean;
+  /** Mensaje del error, sin correos, tokens ni números de proyecto (paso 6). */
+  detalle?: string;
+};
 export type Evidence = {
   criterio: 5;
   fecha: string;
@@ -135,6 +144,8 @@ export type Evidence = {
   comercio: string;
   cuentaDePrueba: string;
   revision: string | null;
+  /** La revisión de prueba, que queda en la base: es inmutable y no se limpia. */
+  revisionQueQueda: string | null;
   updateTime: string | null;
   casos: Case[];
   /** Documentos desechables que no se pudieron borrar, con el motivo. */
@@ -184,8 +195,8 @@ export async function runCriterion5(ports: Ports, { project, tenantId, suffix, r
   const state = target(STATE_DATABASE, SCRATCH, suffix);
   const changed = toFields({ nota: "modificado" });
 
-  const record = (paso: number, accion: string, esperado: string, obtenido: string, http: number | null = null) => {
-    evidence.casos.push({ paso, accion, esperado, obtenido, http, ok: obtenido === esperado });
+  const record = (paso: number, accion: string, esperado: string, obtenido: string, http: number | null = null, detalle?: string) => {
+    evidence.casos.push({ paso, accion, esperado, obtenido, http, ok: obtenido === esperado, ...(detalle === undefined ? {} : { detalle }) });
   };
   const rest = async (paso: number, accion: string, esperado: Outcome, request: Request, who: Who = "prueba") => {
     const response = await ports.send(who, request);
@@ -194,12 +205,14 @@ export async function runCriterion5(ports: Ports, { project, tenantId, suffix, r
   };
   const sdk = async (paso: number, accion: string, esperado: Outcome, run: () => Promise<unknown>) => {
     let outcome: Outcome = "OK";
+    let detail: string | undefined;
     try {
       await run();
     } catch (error) {
       outcome = grpcOutcome((error as { code?: unknown }).code);
+      if (paso === 6) detail = redact(String((error as { message?: unknown }).message ?? error));
     }
-    record(paso, accion, esperado, outcome);
+    record(paso, accion, esperado, outcome, null, detail);
   };
 
   await waitForPropagation(ports, scratch("inexistente"));
@@ -207,6 +220,8 @@ export async function runCriterion5(ports: Ports, { project, tenantId, suffix, r
   try {
     // Paso 1.
     await rest(1, "crear una revisión nueva", "OK", commit(existing, updateWrite(existing, revision.fields, { exists: false })));
+    // Se anota apenas se crea: aunque el resto falle, queda dicho qué documento permanece.
+    if (evidence.casos.at(-1)!.ok) evidence.revisionQueQueda = `${contentDatabase}/${REVISIONS}/${revision.id}`;
     const before = (await ports.send("dueno", getDocument(existing))).json as Stored | null;
     if (!before?.updateTime) throw new Error("No se pudo releer la revisión recién creada");
     evidence.revision = revision.id;
@@ -413,6 +428,7 @@ async function main(): Promise<number> {
     comercio: tenantId,
     cuentaDePrueba: TEST_ACCOUNT,
     revision: null,
+    revisionQueQueda: null,
     updateTime: null,
     casos: [],
     sinLimpiar: [],
@@ -422,8 +438,9 @@ async function main(): Promise<number> {
     await runCriterion5(ports, { project, tenantId, suffix: `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}` }, evidence);
     evidence.veredicto = evidence.casos.every((entry) => entry.ok) ? "SI" : "NO";
   } finally {
-    for (const c of evidence.casos) console.log(`${c.ok ? "ok   " : "FALLA"} ${c.paso}. ${c.accion}: ${c.obtenido} (esperado ${c.esperado})`);
+    for (const c of evidence.casos) console.log(`${c.ok ? "ok   " : "FALLA"} ${c.paso}. ${c.accion}: ${c.obtenido} (esperado ${c.esperado})${c.detalle === undefined ? "" : ` — ${c.detalle}`}`);
     for (const leftover of evidence.sinLimpiar) console.log(`SIN LIMPIAR ${leftover}`);
+    if (evidence.revisionQueQueda !== null) console.log(`Queda (inmutable): ${evidence.revisionQueQueda}`);
     console.log(`Veredicto del criterio 5: ${evidence.veredicto}`);
     try {
       writeEvidence(file, evidence);
