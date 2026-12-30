@@ -79,6 +79,48 @@ Token para un servicio privado, con una cuenta que pueda invocarlo (sin verifica
 export NOVUSITIOS_TOKEN="$(gcloud auth print-identity-token)"
 ```
 
+## Almacén Firestore
+
+El servicio lee de memoria salvo que `NOVUSITIOS_STORE=firestore`. Con esa variable, el guion se corre además con
+`--exige-firestore`: cada comercio debe informar `"almacen":"firestore"` en `/health/` (campo que no existe en producción).
+
+```bash
+node scripts/aislamiento/verificar.mts --exige-firestore
+```
+
+- `--local` fija `APP_ENV=staging`, y el emulador solo se admite en `local`: `--exige-firestore` no se combina con `--local`.
+  De punta a punta contra el servidor compilado y el emulador sembrado se corre con la prueba siguiente, que además comprueba
+  que ninguna lectura que caiga dentro del render rompa la página ni le quite la caché. No está en la suite normal; la corre
+  `npm run test:rules` (y por lo tanto el CI), después de las pruebas del emulador y de compilar. Sola:
+
+```bash
+pnpm run build
+npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "pnpm run test:build:firestore"
+```
+
+- Un comercio que no carga conserva su último estado válido o no entra; dos comercios con el mismo dominio quedan fuera los
+  dos. Fuera de producción, un host sin comercio sigue cayendo en el de respaldo.
+
+### Catálogo y versión publicada
+
+Publicar rechaza un catálogo con algún registro inválido, así que la versión que calcula la aplicación (sobre lo validado)
+coincide con la que calcula `@novusitios/almacen` (sobre lo guardado). Un catálogo así solo puede llegar a la base sin pasar
+por la publicación, o si la aplicación desplegada exige más que quien publicó: el comercio carga con los registros válidos,
+queda un `WARNING` «Registros de catálogo descartados» con su `tenantId` y la cantidad, y las dos versiones difieren.
+
+### Antigüedad de lo servido
+
+Si Firestore falla, cada instancia sigue sirviendo lo último que leyó. El registro `ERROR` lleva `antiguedadSegundos` y, fuera
+de producción, `/health/` informa `almacenEdadSegundos`: los segundos desde que se confirmó el dato más viejo que se sirve.
+
+**`almacenEdadSegundos` no sirve sola como alerta.** Crece también sin tráfico, porque cada instancia solo lee cuando llega una
+petición: tras un rato inactiva, el primer fallo registra una antigüedad grande aunque Firestore acabe de caer. Para alertar
+hay que combinarla con el `ERROR` de lectura repetido. La propia consulta de `/health/` provoca una lectura si lo leído venció.
+
+| Constante (`lib/tenancy/almacen-firestore.ts`) | Valor | Estado |
+|---|---|---|
+| `MAX_SERVED_AGE_SECONDS` | `null` (sin máximo; nada lo aplica) | **Decisión pendiente del propietario** |
+
 ## Qué comprueba y qué no
 
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,

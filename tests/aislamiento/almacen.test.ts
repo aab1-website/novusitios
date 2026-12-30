@@ -168,7 +168,7 @@ describe("repositorio", () => {
   it("el comercio rechaza un secreto distinto de la clave que espera", async () => {
     const { getStore } = await import("@/lib/tenancy/almacen");
     const store = await getStore("staging");
-    const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, secret: () => "valor-ficticio-a" });
+    const spy = vi.spyOn(await import("@/lib/tenancy/almacen"), "getStore").mockResolvedValue({ ...store, secret: () => "valor-ficticio-demo-a" });
     const { repo, ctx } = await open("demo-c");
     await expect(repo.getCommerce(ctx)).rejects.toThrow(CommerceAuthError);
     spy.mockRestore();

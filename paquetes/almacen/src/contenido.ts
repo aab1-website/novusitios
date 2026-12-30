@@ -62,6 +62,8 @@ export async function readContent(db: Firestore, kind: ContentKind, tenantId: st
   const document = ContentDoc.safeParse(snapshot.data());
   if (!document.success) throw new ContentError(`El documento ${kind}/${hash} no cumple el modelo`);
   if (document.data.tenantId !== tenantId) throw new ContentError(`El documento ${kind}/${hash} es de otro comercio`);
+  // Antes de calcular el hash o interpretar: lo escrito sin pasar por `createContent` puede ser enorme.
+  if (Buffer.byteLength(document.data.json, "utf8") > MAX_CONTENT_BYTES) throw new ContentError(`El documento ${kind}/${hash} supera ${MAX_CONTENT_BYTES} bytes`);
   if (sha256Hex(document.data.json) !== hash) throw new ContentError(`El contenido de ${kind}/${hash} no corresponde a su hash`);
   return JSON.parse(document.data.json);
 }

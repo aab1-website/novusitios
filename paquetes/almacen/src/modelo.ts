@@ -42,6 +42,21 @@ const PixelsSchema = z.number().int().min(1);
 /** Registro de medios de un comercio: de cada referencia, sus dimensiones y texto alternativo. */
 export const MediaRegistry = z.record(MediaRefSchema, z.strictObject({ width: PixelsSchema, height: PixelsSchema, alt: AltTextSchema }));
 
+/**
+ * Tope de registros de un catálogo o de medios. Ningún registro válido ocupa menos de 70 bytes, así que un documento de
+ * 900 000 bytes no puede traer más registros válidos que estos: se cuenta antes de validar uno por uno.
+ */
+export const MAX_CONTENT_RECORDS = 13_000;
+
+/** Cuenta, sin validar, los registros de un catálogo o de un registro de medios. */
+export function tooManyRecords(kind: ContentKind, value: unknown): boolean {
+  if (kind === "revisiones" || value === null || typeof value !== "object") return false;
+  if (kind === "medios") return Object.keys(value).length > MAX_CONTENT_RECORDS;
+  const { categories, products } = value as { categories?: unknown; products?: unknown };
+  const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  return count(categories) + count(products) > MAX_CONTENT_RECORDS;
+}
+
 /** Motivo por el que un valor no es un registro de medios, o `null`. */
 export function mediaProblem(value: unknown): string | null {
   const result = MediaRegistry.safeParse(value);
@@ -52,6 +67,7 @@ export function mediaProblem(value: unknown): string | null {
 
 /** Motivo por el que un valor no puede guardarse como contenido de ese tipo, o `null`. */
 export function shapeProblem(kind: ContentKind, value: unknown): string | null {
+  if (tooManyRecords(kind, value)) return `El contenido supera ${MAX_CONTENT_RECORDS} registros`;
   if (kind === "medios") return mediaProblem(value);
   if (kind === "catalogos") {
     return CatalogShape.safeParse(value).success ? null : "El catálogo debe ser un objeto con los arreglos «categories» y «products», sin otras claves";

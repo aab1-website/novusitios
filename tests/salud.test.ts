@@ -24,7 +24,45 @@ describe("/health/", () => {
     expect(await response.json()).toMatchObject({ status: "ok" });
   });
 
+  it.each(["local", "staging"])("fuera de producción (%s) informa de dónde lee", async (env) => {
+    expect(await (await health({ APP_ENV: env })).json()).toMatchObject({ almacen: "memoria" });
+  });
+
+  it("con Firestore informa además la antigüedad de lo servido", async () => {
+    vi.doMock("@/lib/tenancy/almacen", async (importOriginal) => {
+      const original = await importOriginal<typeof import("@/lib/tenancy/almacen")>();
+      return { ...original, getStore: () => original.getStore("staging"), storeKind: () => "firestore", storeAgeSeconds: async () => 42 };
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.doMock("@/lib/contexto-limpio", () => ({ hasCleanContext: () => true, outsideRequest: <T>(task: () => T) => task() }));
+    expect(await (await health({ APP_ENV: "staging" })).json()).toMatchObject({ almacen: "firestore", almacenEdadSegundos: 42 });
+    vi.doUnmock("@/lib/contexto-limpio");
+    vi.doUnmock("@/lib/tenancy/almacen");
+  });
+
+  it("con Firestore y sin el contexto de arranque: 503, y la lectura lo registra una sola vez", async () => {
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("novusitios.contexto.limpio")];
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await health({ APP_ENV: "staging", NOVUSITIOS_STORE: "firestore" });
+    expect(response.status).toBe(503);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ severity: "ERROR", causa: "contexto" });
+    log.mockClear();
+    const { captureCleanContext, hasCleanContext, outsideRequest } = await import("@/lib/contexto-limpio");
+    expect(hasCleanContext()).toBe(false);
+    expect([outsideRequest(() => 1), outsideRequest(() => 2)]).toEqual([1, 2]);
+    expect(log.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
+      { severity: "ERROR", message: "Sin contexto de arranque: la lectura corre dentro de la petición", causa: "contexto" },
+    ]);
+    captureCleanContext();
+    expect(hasCleanContext()).toBe(true);
+  });
+
+  it("en producción no informa el origen, aunque se pida Firestore", async () => {
+    expect(await (await health({ APP_ENV: "production", NOVUSITIOS_STORE: "firestore" })).json()).not.toHaveProperty("almacen");
+  });
+
   it.each([
+    ["el origen de datos es desconocido", "almacen", { APP_ENV: "staging", NOVUSITIOS_STORE: "otro-privado" }],
     ["APP_ENV vacío", "entorno", { APP_ENV: "" }],
     ["APP_ENV desconocido", "entorno", { APP_ENV: "produccion" }],
     ["el almacén no carga", "almacen", { APP_ENV: "local", NOVUSITIOS_SITE_FILE: "no-existe-privado.json" }],

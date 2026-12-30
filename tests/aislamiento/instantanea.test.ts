@@ -91,7 +91,7 @@ async function readAfterMove(origin: ReturnType<typeof source>, next: TenantStor
   };
 }
 
-const BEFORE = { brand: "Demo Telares A", price: "Bs 100,00", leads: true, media: "medio anterior", secret: "valor-ficticio-a", newProduct: false, search: true };
+const BEFORE = { brand: "Demo Telares A", price: "Bs 100,00", leads: true, media: "medio anterior", secret: "valor-ficticio-demo-a", newProduct: false, search: true };
 const AFTER = { brand: "Marca nueva ficticia", price: "Bs 300,00", leads: false, media: "medio nuevo", secret: "valor-ficticio-nuevo", newProduct: true, search: false };
 
 describe("instantánea por petición", () => {

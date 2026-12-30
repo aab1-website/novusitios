@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   cacheComponents: true,
+  // El SDK de Firestore no está en la lista de paquetes externos de Next: se carga con `require`, sin empaquetarlo.
+  serverExternalPackages: ["@google-cloud/firestore"],
   // El `proxy` necesita ver `_rsc` y la cabecera `RSC`: Next guarda la dirección completa en la caché, y sin esto un `_rsc`
   // escrito por un visitante pasaría inadvertido.
   skipProxyUrlNormalize: true,

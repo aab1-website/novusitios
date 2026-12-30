@@ -70,9 +70,9 @@ type Expected = {
 };
 
 const EXPECTED: Record<string, Expected> = {
-  "demo-a": { brand: "Demo Telares A", pages: demoSiteA.pages.map((p) => p.path), categories: ["chales", "mantas"], product: "chal-demo", price: "Bs 100,00", secret: "valor-ficticio-a", onlyA: "solo de demo-a" },
-  "demo-b": { brand: "Demo Cerámica B", pages: demoSiteB.pages.map((p) => p.path), categories: ["tazas"], product: "jarra-demo", price: "Bs 123,45", secret: "valor-ficticio-b", onlyA: null },
-  "demo-c": { brand: "Demo Telares A", pages: demoSiteA.pages.map((p) => p.path), categories: ["chales", "mantas"], product: "chal-demo", price: "Bs 200,00", secret: "valor-ficticio-c", onlyA: null },
+  "demo-a": { brand: "Demo Telares A", pages: demoSiteA.pages.map((p) => p.path), categories: ["chales", "mantas"], product: "chal-demo", price: "Bs 100,00", secret: "valor-ficticio-demo-a", onlyA: "solo de demo-a" },
+  "demo-b": { brand: "Demo Cerámica B", pages: demoSiteB.pages.map((p) => p.path), categories: ["tazas"], product: "jarra-demo", price: "Bs 123,45", secret: "valor-ficticio-demo-b", onlyA: null },
+  "demo-c": { brand: "Demo Telares A", pages: demoSiteA.pages.map((p) => p.path), categories: ["chales", "mantas"], product: "chal-demo", price: "Bs 200,00", secret: "valor-ficticio-demo-c", onlyA: null },
 };
 
 async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string, unknown>> {

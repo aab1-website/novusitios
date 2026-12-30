@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { versionDesplegada } from "@/lib/estado";
 import { trustedHops } from "@/lib/http/limite";
-import { configurationFault } from "@/lib/tenancy/resolucion";
+import { configurationFault, visibleStoreStatus } from "@/lib/tenancy/resolucion";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -16,7 +16,8 @@ function hopsFault(): "saltos" | null {
 
 /**
  * Sonda de vida para Cloud Run y para la verificación posdespliegue del pipeline.
- * No consulta servicios externos: la caída de uno no debe reciclar instancias sanas.
+ * La caída de un servicio externo no debe reciclar instancias sanas: con `NOVUSITIOS_STORE=firestore` y datos ya leídos, el
+ * almacén sirve lo último conocido y la sonda sigue en 200; solo una instancia sin ningún dato responde 503.
  * Sí comprueba la configuración propia: con un `APP_ENV` inválido, un almacén que no carga o unos saltos de confianza
  * inválidos, habría rutas que responderían 500, así que la sonda responde 503 para que ese despliegue no parezca sano. La
  * respuesta no da detalles; el registro lleva solo el código de la causa.
@@ -28,8 +29,10 @@ export async function GET() {
     console.error(JSON.stringify({ severity: "ERROR", message: "Configuración no válida: la salud falla", causa }));
     return Response.json({ status: "error" }, { status: 503, headers: NO_STORE });
   }
+  // Solo fuera de producción: de dónde lee cada comercio (lo comprueba el guion de aislamiento) y con qué antigüedad.
+  const almacen = await visibleStoreStatus();
   return Response.json(
-    { status: "ok", revision: process.env.K_REVISION ?? "local", commit: versionDesplegada() },
+    { status: "ok", revision: process.env.K_REVISION ?? "local", commit: versionDesplegada(), ...almacen },
     { headers: NO_STORE },
   );
 }

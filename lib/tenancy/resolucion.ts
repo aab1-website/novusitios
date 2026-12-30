@@ -1,6 +1,7 @@
 import { HostnameSchema, INTERNAL_ROUTE_PREFIX, TENANT_ID_REGEX } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
-import { getStore, type TenantStore } from "./almacen";
+import { hasCleanContext } from "../contexto-limpio";
+import { getStore, storeAgeSeconds, storeKind, type StoreKind, type TenantStore } from "./almacen";
 import { REFERENCE_TENANT_ID } from "./almacen-memoria";
 import { bindStore, type TenantContext } from "./contexto";
 
@@ -69,8 +70,18 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   return createContext(fallback.tenantId, env, store);
 }
 
+export type StoreStatus = { almacen: StoreKind; almacenEdadSegundos?: number };
+
+/** Origen de los datos y su antigüedad, para la sonda de salud fuera de producción; `null` en producción o sin ambiente. */
+export async function visibleStoreStatus(): Promise<StoreStatus | null> {
+  const env = process.env.APP_ENV;
+  if (env !== "local" && env !== "staging") return null;
+  const age = await storeAgeSeconds(env);
+  return { almacen: storeKind(), ...(age === null ? {} : { almacenEdadSegundos: age }) };
+}
+
 /** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */
-export async function configurationFault(): Promise<"entorno" | "almacen" | "respaldo" | null> {
+export async function configurationFault(): Promise<"entorno" | "contexto" | "almacen" | "respaldo" | null> {
   let env: RenderEnv;
   try {
     env = readEnv();
@@ -78,6 +89,8 @@ export async function configurationFault(): Promise<"entorno" | "almacen" | "res
     return "entorno";
   }
   try {
+    // Firestore exige el contexto que captura `instrumentation.ts`: sin él, una lectura en el render rompería la página.
+    if (env !== "production" && storeKind() === "firestore" && !hasCleanContext()) return "contexto";
     await getStore(env);
   } catch {
     return "almacen";
@@ -91,10 +104,13 @@ export async function configurationFault(): Promise<"entorno" | "almacen" | "res
   return null;
 }
 
-/** Almacén que conserva esa versión del comercio. Si el actual no la tiene, se vuelve a leer una sola vez. */
+/**
+ * Almacén que conserva esa versión del comercio. Si lo que hay en memoria la tiene, se usa sin refrescar: la vigencia la
+ * renueva solo el `proxy`, al resolver el comercio. Si no la tiene, se vuelve a leer una sola vez.
+ */
 async function pinnedStore(tenantId: string, version: string, env: RenderEnv): Promise<TenantStore | null> {
   if (!TENANT_ID_REGEX.test(tenantId) || !/^[0-9a-f]{64}$/.test(version)) return null;
-  return (await getStore(env)).at(tenantId, version) ?? (await getStore(env, { fresh: true })).at(tenantId, version);
+  return (await getStore(env, { cached: true })).at(tenantId, version) ?? (await getStore(env, { fresh: true })).at(tenantId, version);
 }
 
 /** Contexto a partir de la ruta interna: el comercio existe y la versión es una que se conserva; si no, `null`. */
