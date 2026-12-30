@@ -1,5 +1,6 @@
 // La medición del criterio 6 con dobles y reloj simulado: ninguna prueba espera de verdad.
 import { describe, expect, it } from "vitest";
+import { parseCommand } from "../../scripts/operador/cli.mts";
 import { UsageError } from "../../scripts/operador/comun.mts";
 import {
   countRegressions,
@@ -9,6 +10,7 @@ import {
   newEvidence,
   pageReader,
   parseCriterionArguments,
+  rescueCommand,
   runCriterion6,
   serviceUrl,
   type Ports,
@@ -232,6 +234,20 @@ describe("cálculo de regresiones", () => {
 });
 
 describe("entradas", () => {
+  it("la orden de rescate está completa y la herramienta la admite tal cual", () => {
+    const revision = "a".repeat(64);
+    const line = rescueCommand(revision, "sitios-operador.ana");
+    const [node, script, ...argv] = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]!);
+    expect([node, script]).toEqual(["node", "scripts/operador/cli.mts"]);
+    expect(parseCommand(argv)).toMatchObject({
+      order: "revertir",
+      tenantId: "demo-b",
+      apply: true,
+      by: "sitios-operador.ana",
+      values: { a: revision, motivo: "Restaurar tras la medicion" },
+    });
+  });
+
   it("las marcas son dos y distintas", () => {
     const [a, b] = marksFor(1_700_000_000_000);
     expect([markOf(`x ${a} y`), markOf(b), markOf("nada")]).toEqual([a, b, null]);

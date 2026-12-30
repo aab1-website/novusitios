@@ -106,8 +106,12 @@ Qué hace el guion:
 - Los segundos se cuentan desde que responde la escritura del puntero. Una regresión es una respuesta vieja a una petición
   enviada después de haber recibido lo nuevo de esa misma instancia.
 - Al terminar, también con error o con Ctrl+C, deja publicada la revisión original. Si no lo logra, lo dice
-  (`SIN RESTAURAR`) con el hash que hay que publicar con `cli.mts publicar`. Si el proceso se mata con `kill -9` o se apaga
-  el equipo, restaure a mano: `cli.mts auditoria` muestra la revisión anterior a la medición.
+  (`SIN RESTAURAR`) e imprime la orden completa para hacerlo. Si el proceso se mata con `kill -9` o se apaga el equipo,
+  restaure a mano con la revisión anterior a la medición, que muestra `cli.mts auditoria --comercio demo-b`:
+
+  ```bash
+  node scripts/operador/cli.mts revertir --comercio demo-b --a <hash> --motivo "Restaurar tras la medicion" --por <alias> --aplicar
+  ```
 
 Mientras tanto puede correrse `node scripts/aislamiento/verificar.mts --exige-firestore`. Los pedidos de prueba viven en la
 memoria de cada instancia mientras no se compartan: con 3 instancias, esos casos pueden fallar.

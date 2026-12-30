@@ -451,6 +451,12 @@ export function firestorePublisher(deps: Deps, by: string): Publisher {
 
 // --- Guion -----------------------------------------------------------------------
 
+/** Orden completa para publicar a mano la revisión original; se puede copiar y ejecutar tal cual. */
+export function rescueCommand(revision: string, by: string): string {
+  const alias = by.slice(by.indexOf(".") + 1);
+  return `node scripts/operador/cli.mts revertir --comercio ${TENANT} --a ${revision} --motivo "Restaurar tras la medicion" --por ${alias} --aplicar`;
+}
+
 /** Misma regla que scripts/aislamiento/verificar.mts. El valor no se repite en ningún mensaje. */
 export function serviceUrl(environment: Environment): URL {
   const value = environment.NOVUSITIOS_URL_B;
@@ -545,7 +551,8 @@ async function main(): Promise<number> {
   );
   if (evidence.motivoDeCorte !== null) console.log(`Corte: ${evidence.motivoDeCorte}`);
   if (!evidence.restaurado) {
-    console.log(`SIN RESTAURAR: publique la revisión original con cli.mts publicar --comercio ${TENANT} --revision ${evidence.revisiones?.original}`);
+    console.log("SIN RESTAURAR: publique la revisión original con esta orden:");
+    console.log(rescueCommand(evidence.revisiones!.original, by!));
   }
   console.log(`Veredicto del criterio 6: ${evidence.veredicto}`);
   try {
