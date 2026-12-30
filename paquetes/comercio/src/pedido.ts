@@ -58,12 +58,14 @@ export class OrderStateError extends Error {
 
 /** Error de negocio de un pedido, con el estado HTTP que le corresponde. */
 export class OrderError extends Error {
-  constructor(
-    message: string,
-    readonly status: 404 | 409 | 422,
-    readonly issues?: { slug: string; message: string }[],
-  ) {
+  // Campos declarados de forma explícita: Node no admite propiedades de parámetro al quitar los tipos.
+  readonly status: 404 | 409 | 422;
+  readonly issues?: { slug: string; message: string }[];
+
+  constructor(message: string, status: 404 | 409 | 422, issues?: { slug: string; message: string }[]) {
     super(message);
     this.name = "OrderError";
+    this.status = status;
+    this.issues = issues;
   }
 }

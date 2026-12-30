@@ -304,6 +304,21 @@ jobs:
           node-version: ${{ vars.NODE_VERSION || '22' }}
           cache: ${{ steps.pm.outputs.pm }}
           cache-dependency-path: ${{ matrix.componente.ruta }}/${{ steps.pm.outputs.lock }}
+      # El emulador de Firestore exige Java 21 o superior; solo hace falta si existe test:rules.
+      - name: Detectar pruebas de reglas (node)
+        id: reglas
+        if: matrix.componente.stack == 'node'
+        run: |
+          set -euo pipefail
+          existe=false
+          if jq -e '.scripts["test:rules"]' package.json >/dev/null; then existe=true; fi
+          echo "existe=$existe" >> "$GITHUB_OUTPUT"
+      - name: Java 21 (emulador de Firestore)
+        if: matrix.componente.stack == 'node' && steps.reglas.outputs.existe == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Lint + pruebas (node)
         if: matrix.componente.stack == 'node'
         env:

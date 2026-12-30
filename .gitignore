@@ -14,6 +14,12 @@ paquetes/*/node_modules
 # testing
 /coverage
 
+# residuos del emulador de Firebase
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+
 # next.js
 /.next/
 /out/

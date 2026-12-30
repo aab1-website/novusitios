@@ -5,3 +5,6 @@ packages:
 # minimumReleaseAge y trustPolicy quedan pendientes: hoy rechazan dependencias
 # vigentes del proyecto (ver ESTADO.md).
 blockExoticSubdeps: true
+# Ningún script de instalación de dependencias se ejecuta: los que lo declaran se rechazan aquí, uno por uno.
+allowBuilds:
+  protobufjs: false
