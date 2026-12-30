@@ -176,6 +176,30 @@ El tope rige ahora en todas las instancias juntas, así que **agotarlo es más b
 - [ ] Un conflicto entre escrituras de una misma clave se trata hoy como una caída (causa `otro`) y abre el corte: darle causa
       propia y que no lo abra.
 
+## Pedidos de prueba
+
+Solo existen fuera de producción. Con `NOVUSITIOS_STORE=firestore` se guardan en `plataforma-estado` y los comparten todas las
+instancias: `pedidos/{tenantId}/items/{ref}` y `pedidos/{tenantId}/claves/{hash}`. El comercio va en la ruta y lo fija el
+servidor. La clave de idempotencia y el token de acceso se guardan solo como hash.
+
+| Regla | Valor |
+|---|---|
+| Vigencia del pedido | 24 h |
+| Vigencia de la clave de idempotencia | 10 min |
+| Pedidos vigentes por comercio | 200; el siguiente recibe 429 y no se desaloja ninguno |
+| Plazo por operación | 5 s |
+
+- No hay borrado: los documentos vencen por `expiraEn` (vencimiento automático de Firestore, que puede tardar); la vigencia
+  se comprueba siempre al leer.
+- **Sin alternativa local:** si Firestore falla o vence el plazo, la ruta responde 503 y queda un `ERROR` «Pedidos de prueba
+  no disponibles» con `tenantId` y `causa` (`plazo` u `otro`), sin datos del pedido. Una escritura que venció el plazo puede
+  completarse después: repetir con la misma clave devuelve ese pedido.
+- El tope se cuenta antes de la transacción: bajo concurrencia es aproximado.
+- Cada creación cuesta un conteo, una lectura para confirmar que la referencia está libre, la lectura de la clave y dos
+  escrituras.
+- El pedido guarda el nombre, el correo y el teléfono escritos en el formulario hasta que Firestore lo borra. El formulario es
+  de prueba: no corresponde usar datos reales.
+
 ## Qué comprueba y qué no
 
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,
@@ -193,7 +217,7 @@ Límites fuera del modo `--local`:
 - El contacto admite 5 envíos cada 10 minutos por dirección y comercio (entre instancias con Firestore; con `memoria`, por
   instancia): cada corrida gasta uno. Repetirla muchas veces seguidas da 429.
 - `robots.txt` bloquea todo fuera de producción, así que es igual para los tres.
-- Los pedidos de prueba viven en la memoria de cada instancia: con más de una, el pedido puede no encontrarse (falla) y el
-  404 de otro comercio no probaría nada por sí solo. La prueba concluyente es la de `--local` y las de `tests/`.
+- Con `memoria`, los pedidos de prueba viven en cada instancia: con más de una, el pedido puede no encontrarse (falla) y el
+  404 de otro comercio no probaría nada por sí solo. Con `firestore` son comunes a todas (ver «Pedidos de prueba»).
 - Cada corrida crea un pedido por comercio; se admiten 6 cada 10 minutos por dirección y comercio (igual que el contacto,
   entre instancias solo con Firestore).
