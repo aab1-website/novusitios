@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./canonical.ts";
 import { demoSiteA, demoSiteB } from "./fixtures/index.ts";
-import { hashSite, mediaRefFromBytes, sha256Hex } from "./hash.ts";
+import { hashJson, hashSite, mediaRefFromBytes, sha256Hex, snapshotVersion } from "./hash.ts";
 import { parseSite } from "./parse.ts";
 import { MediaRefSchema } from "./primitives.ts";
 
@@ -43,6 +43,12 @@ describe("hash", () => {
 
   it("V1: el SHA-256 del JSON canónico no depende del orden de las claves", () => {
     expect(sha256Hex(canonicalJson({ b: 2, a: 1 }))).toBe("43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777");
+  });
+
+  it("`hashJson` resume el JSON canónico y la versión de instantánea lleva su formato", () => {
+    expect(hashJson({ b: 2, a: 1 })).toBe(sha256Hex('{"a":1,"b":2}'));
+    const parts = { config: "1", site: "2", catalog: "3", media: "4" };
+    expect(snapshotVersion(parts)).toBe(hashJson({ v: 1, ...parts }));
   });
 
   it("mismo contenido, mismo hash; otro carácter, otro hash", () => {
