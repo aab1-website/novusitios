@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createClient, PUBLICATION_DATABASE, readContent, type Deps } from "../../paquetes/almacen/src/index.ts";
+import { createClient, createContent, PUBLICATION_DATABASE, readContent, type Deps } from "../../paquetes/almacen/src/index.ts";
 import { compareBases } from "../../scripts/operador/comparar-bases.mts";
 import { firestorePublisher, newEvidence, runCriterion6, type Ports, type Publisher } from "../../scripts/operador/criterio6.mts";
 import { DEMO_TENANTS } from "../../scripts/operador/datos-demo.mts";
@@ -88,6 +88,22 @@ describe("criterio 6 sobre Firestore", () => {
     expect((await pointer()).revision).toBe(original);
     const actions = (await audits()).map((doc) => doc.data()).sort((a, b) => a.numero - b.numero).slice(numero as number);
     expect(actions.map((entry) => entry.accion)).toEqual(["publicar", "publicar", "revertir", "publicar"]);
+  });
+
+  it("con una revisión anterior, deja el puntero con ella como anterior", async () => {
+    const publisher = firestorePublisher(deps, BY);
+    const { revision: original } = await pointer();
+    const { a: earlier } = await publisher.prepare(["medicion-201", "medicion-202"]);
+    // Una revisión sin marca, publicada antes que la original.
+    const site = (await readContent(db("sitio-demo-b"), "revisiones", "demo-b", earlier)) as { seo: Record<string, unknown> };
+    const value = { ...site, seo: { ...site.seo, defaultDescription: "Descripción de antes" } };
+    const { hash } = await createContent(db("sitio-demo-b"), "revisiones", { tenantId: "demo-b", value, createdBy: BY, note: "prueba" });
+    await publisher.publish(hash, "Versión de antes");
+    await publisher.publish(original as string, "Versión vigente");
+
+    const evidence = await run(publisher);
+    expect(evidence).toMatchObject({ veredicto: "SI", movimientoExtra: true, revisionAnteriorDeMedicion: false });
+    expect(await pointer()).toMatchObject({ revision: original, revisionAnterior: hash });
   });
 
   it("restaura el original si falla a mitad, y no arranca sobre una revisión de medición", async () => {

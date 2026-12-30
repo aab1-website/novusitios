@@ -7,7 +7,8 @@
 // imprime ni se guarda. Sin --aplicar solo enumera los pasos: no hace ninguna llamada.
 // El guion no cambia la cantidad de instancias: solo comprueba que respondan 3 distintas y, si no, no escribe nada.
 // Al terminar, también si falla o se interrumpe (Ctrl+C), deja publicada la revisión original. Las dos revisiones de
-// medición quedan creadas: son inmutables.
+// medición quedan creadas: son inmutables. Si antes había una revisión anterior, publica un momento esa y después la
+// original (un movimiento extra), para que «revertir» no publique una de medición.
 // --salida no sobrescribe un archivo y, dentro del repositorio, solo admite una ruta que git ignore.
 //
 // Códigos de salida: 0 cumple y quedó restaurado, 1 no cumple, no terminó o no se restauró, 2 uso incorrecto.
@@ -54,7 +55,9 @@ const PRECHECK_LIMIT_MS = 30_000;
 const SETUP_LIMIT_MS = 60_000;
 /** Repeticiones inválidas tras las que se abandona. */
 const MAX_INVALID = 20;
-const RESTORE_ATTEMPTS = 15;
+const RESTORE_ATTEMPTS = 20;
+/** Intentos del movimiento extra antes de dejarlo y restaurar directamente. */
+const DETOUR_ATTEMPTS = 6;
 /** El puntero exige 10 s entre dos movimientos. */
 const RESTORE_WAIT_MS = 3_000;
 const INSTANCE_HEADER = "x-novusitios-instancia";
@@ -66,8 +69,13 @@ type Sample = Page & { sentAt: number; receivedAt: number };
 export type Publisher = {
   /** Revisión publicada ahora. */
   current(): Promise<string>;
-  /** Crea dos revisiones que difieren de la publicada solo en la descripción, con las marcas dadas. No mueve el puntero. */
-  prepare(marks: readonly [string, string]): Promise<{ original: string; a: string; b: string }>;
+  /** La revisión a la que volvería «revertir». */
+  previous(): Promise<string | null>;
+  /**
+   * Crea dos revisiones que difieren de la publicada solo en la descripción, con las marcas dadas. No mueve el puntero.
+   * `previous` es la revisión anterior a la publicada, si existe y no es de una medición.
+   */
+  prepare(marks: readonly [string, string]): Promise<{ original: string; previous: string | null; a: string; b: string }>;
   publish(revision: string, reason: string): Promise<void>;
   revert(reason: string): Promise<void>;
 };
@@ -111,12 +119,16 @@ export type Evidence = {
   proyecto: string;
   comercio: string;
   marcas: [string, string];
-  revisiones: { original: string; a: string; b: string } | null;
+  revisiones: { original: string; previous: string | null; a: string; b: string } | null;
   instanciasAlEmpezar: number;
   repeticiones: Repetition[];
   resumen: Summary;
   /** `true` si quedó publicada la revisión original (o no se llegó a mover el puntero). */
   restaurado: boolean;
+  /** Se publicó la revisión anterior antes de la original, para que «revertir» no publique una de medición. */
+  movimientoExtra: boolean;
+  /** `true`: «revertir» sin --a publicaría una revisión de medición; `null`: no se pudo comprobar o no se llegó a escribir. */
+  revisionAnteriorDeMedicion: boolean | null;
   motivoDeCorte: string | null;
   veredicto: "SI" | "NO" | "INCOMPLETA";
 };
@@ -142,6 +154,8 @@ export function newEvidence(project: string, date: string, marks: [string, strin
       respuestasNo200: 0,
     },
     restaurado: true,
+    movimientoExtra: false,
+    revisionAnteriorDeMedicion: null,
     motivoDeCorte: null,
     veredicto: "INCOMPLETA",
   };
@@ -319,19 +333,34 @@ async function repetition(
   };
 }
 
-/** Deja publicada la revisión original. Insiste: el puntero exige 10 s entre movimientos y la red puede fallar. */
-export async function restore(ports: Pick<Ports, "publisher" | "sleep" | "log">, original: string): Promise<boolean> {
+/**
+ * Deja publicada la revisión original. Con `previous`, publica antes esa: así la revisión anterior del puntero vuelve a ser
+ * la de antes de medir. Insiste: el puntero exige 10 s entre movimientos y la red puede fallar.
+ */
+export async function restore(
+  ports: Pick<Ports, "publisher" | "sleep" | "log">,
+  original: string,
+  previous: string | null = null,
+): Promise<{ restored: boolean; detoured: boolean }> {
+  let detoured = false;
+  let detourAttempts = 0;
   for (let attempt = 1; attempt <= RESTORE_ATTEMPTS; attempt++) {
     try {
-      if ((await ports.publisher.current()) === original) return true;
-      await ports.publisher.publish(original, "Medición del criterio 6: se restaura el contenido original");
-      return true;
+      const current = await ports.publisher.current();
+      if (current === original) return { restored: true, detoured };
+      if (previous !== null && !detoured && current !== previous && detourAttempts < DETOUR_ATTEMPTS) {
+        detourAttempts++;
+        await ports.publisher.publish(previous, "Medición del criterio 6: revisión anterior, antes de restaurar");
+        detoured = true;
+      } else {
+        await ports.publisher.publish(original, "Medición del criterio 6: se restaura el contenido original");
+      }
     } catch {
       ports.log(`Restauración: intento ${attempt} fallido`);
     }
     await ports.sleep(RESTORE_WAIT_MS);
   }
-  return false;
+  return { restored: (await ports.publisher.current().catch(() => null)) === original, detoured };
 }
 
 export function summarize(repetitions: readonly Repetition[], samples: readonly { status: number }[]): Summary {
@@ -400,7 +429,11 @@ export async function runCriterion6(
         );
       }
     } finally {
-      evidence.restaurado = await restore(ports, revisions.original);
+      const { restored, detoured } = await restore(ports, revisions.original, revisions.previous);
+      evidence.restaurado = restored;
+      evidence.movimientoExtra = detoured;
+      const previous = await ports.publisher.previous().catch(() => undefined);
+      evidence.revisionAnteriorDeMedicion = previous === undefined ? null : previous === revisions.a || previous === revisions.b;
     }
   } catch (error) {
     evidence.motivoDeCorte = error instanceof Stop ? error.message : describeError(error).message;
@@ -426,8 +459,9 @@ export function firestorePublisher(deps: Deps, by: string): Publisher {
   };
   return {
     current: async () => (await pointer()).revision,
+    previous: async () => (await pointer()).revisionAnterior,
     async prepare(marks) {
-      const { base, revision } = await pointer();
+      const { base, revision, revisionAnterior } = await pointer();
       const db = deps.content(base);
       const site = (await readContent(db, "revisiones", TENANT, revision)) as Site;
       if (MARK.test(site.seo.defaultDescription)) {
@@ -442,7 +476,14 @@ export function firestorePublisher(deps: Deps, by: string): Publisher {
           return (await createContent(db, "revisiones", { tenantId: TENANT, value, createdBy: by, note: "medición del criterio 6" })).hash;
         }),
       );
-      return { original: revision, a: a!, b: b! };
+      // Solo se vuelve a publicar una anterior que se pueda leer y que no sea de otra medición.
+      let previous: string | null = null;
+      if (revisionAnterior !== null) {
+        const earlier = await readContent(db, "revisiones", TENANT, revisionAnterior).catch(() => null);
+        const description = (earlier as Site | null)?.seo?.defaultDescription;
+        if (description !== undefined && !MARK.test(description)) previous = revisionAnterior;
+      }
+      return { original: revision, previous, a: a!, b: b! };
     },
     publish: (revision, reason) => move({ action: "publicar", revision, reason }),
     revert: (reason) => move({ action: "revertir", reason }),
@@ -553,6 +594,10 @@ async function main(): Promise<number> {
   if (!evidence.restaurado) {
     console.log("SIN RESTAURAR: publique la revisión original con esta orden:");
     console.log(rescueCommand(evidence.revisiones!.original, by!));
+  }
+  if (evidence.movimientoExtra) console.log("Movimiento extra: se publicó la revisión anterior antes de restaurar la original.");
+  if (evidence.revisionAnteriorDeMedicion !== false && evidence.revisiones !== null) {
+    console.log(`AVISO: en ${TENANT}, «revertir» sin --a puede publicar una revisión de medición; use revertir --a <hash>.`);
   }
   console.log(`Veredicto del criterio 6: ${evidence.veredicto}`);
   try {

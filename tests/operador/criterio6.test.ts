@@ -29,17 +29,20 @@ type Options = {
   view?: (instance: string, revision: string, sinceMove: number) => string;
   status?: (request: number) => number;
   failMove?: (movement: number) => boolean;
+  /** Revisión anterior a la original antes de medir. */
+  earlier?: string | null;
   onMove?: (movement: number) => void;
 };
 
-function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, onMove }: Options = {}) {
+function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, earlier = null, onMove }: Options = {}) {
   let clock = 0;
   let requests = 0;
   let movements = 0;
-  const history: { at: number; revision: string }[] = [{ at: -Infinity, revision: "original" }];
+  const history: { at: number; revision: string }[] = [earlier, "original"].flatMap((revision) => (revision === null ? [] : [{ at: -Infinity, revision }]));
   const moves: string[] = [];
   const published = () => history.at(-1)!.revision;
-  const description: Record<string, string> = { original: "Sitio de ejemplo", a: MARKS[0], b: MARKS[1] };
+  const description: Record<string, string> = { original: "Sitio de ejemplo", p: "Sitio anterior", a: MARKS[0], b: MARKS[1] };
+  const previous = () => [...history].reverse().find((entry) => entry.revision !== published())?.revision ?? null;
 
   const move = async (kind: string, revision: string) => {
     movements++;
@@ -50,12 +53,10 @@ function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, statu
   };
   const publisher: Publisher = {
     current: async () => published(),
-    prepare: async () => ({ original: "original", a: "a", b: "b" }),
+    previous: async () => previous(),
+    prepare: async () => ({ original: "original", previous: earlier, a: "a", b: "b" }),
     publish: (revision) => move("publicar", revision),
-    revert: () => {
-      const previous = [...history].reverse().find((entry) => entry.revision !== published())!.revision;
-      return move("revertir", previous);
-    },
+    revert: () => move("revertir", previous()!),
   };
   const ports: Ports = {
     now: () => clock,
@@ -74,7 +75,7 @@ function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, statu
     publisher,
     log: () => {},
   };
-  return { ports, moves, published, elapsed: () => clock };
+  return { ports, moves, published, previous, elapsed: () => clock };
 }
 
 async function measure(options: Options = {}, repetitions = 4, signal?: AbortSignal) {
@@ -208,6 +209,25 @@ describe("criterio 6", () => {
     expect(stuck.published()).toBe("b");
     expect(stuck.evidence.restaurado).toBe(false);
     expect(exitCodeOf(stuck.evidence)).toBe(1);
+  });
+
+  it("sin revisión anterior avisa que queda una de medición", async () => {
+    const { evidence } = await measure({}, 2);
+    expect(evidence).toMatchObject({ movimientoExtra: false, revisionAnteriorDeMedicion: true });
+  });
+
+  it("con revisión anterior, la publica antes de restaurar y «revertir» vuelve a ella", async () => {
+    const { evidence, moves, published, previous } = await measure({ earlier: "p" }, 2);
+    expect(moves.slice(-2)).toEqual(["publicar:p", "publicar:original"]);
+    expect([published(), previous()]).toEqual(["original", "p"]);
+    expect(evidence).toMatchObject({ veredicto: "SI", movimientoExtra: true, revisionAnteriorDeMedicion: false });
+  });
+
+  it("si el movimiento extra no se puede hacer, restaura igual", async () => {
+    let refused = 0;
+    const { evidence, published } = await measure({ earlier: "p", failMove: (movement) => movement >= 4 && ++refused <= 6 }, 2);
+    expect(published()).toBe("original");
+    expect(evidence).toMatchObject({ restaurado: true, movimientoExtra: false, revisionAnteriorDeMedicion: true });
   });
 
   it("interrumpido, restaura", async () => {

@@ -113,6 +113,13 @@ Qué hace el guion:
   node scripts/operador/cli.mts revertir --comercio demo-b --a <hash> --motivo "Restaurar tras la medicion" --por <alias> --aplicar
   ```
 
+#### Después de medir: `revertir`
+
+Las dos revisiones de medición quedan en la base de `demo-b`. Para que `revertir` no publique una de ellas, al terminar el
+guion publica un momento la revisión anterior que había antes de medir y después la original (queda anotado en la evidencia
+como `movimientoExtra`). Si no había una anterior, o ese movimiento falló, no es posible: el guion lo avisa
+(`revisionAnteriorDeMedicion`) y en ese comercio `revertir` se usa siempre con `--a <hash>`.
+
 Mientras tanto puede correrse `node scripts/aislamiento/verificar.mts --exige-firestore`. Los pedidos de prueba viven en la
 memoria de cada instancia mientras no se compartan: con 3 instancias, esos casos pueden fallar.
 
