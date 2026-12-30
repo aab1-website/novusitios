@@ -8,6 +8,16 @@ import { stateFor } from "./pedidos-memoria";
 
 /** Plazo de cada operación con Firestore, incluida la primera carga del cliente. */
 const DEADLINE_MS = 5_000;
+/** Operaciones sin respuesta que admite la instancia: el SDK no permite cancelarlas. */
+const MAX_PENDING = 100;
+
+/** En `globalThis`: las rutas pueden cargar copias distintas de este módulo. */
+const STATE = Symbol.for("novusitios.pedidos.compartidos");
+
+function state(): { pending: number } {
+  const scope = globalThis as { [STATE]?: { pending: number } };
+  return (scope[STATE] ??= { pending: 0 });
+}
 
 const unavailable = () => new OrderError("Los pedidos de prueba no están disponibles en este momento. Intente más tarde.", 503);
 
@@ -25,14 +35,23 @@ async function shared<T>(tenantId: string, operation: (store: OrderStore) => Pro
     const sdk = await outsideRequest(() => import("@novusitios/almacen"));
     return outsideRequest(() => operation(sdk.createFirestoreOrderStore(db, tenantId)));
   };
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      causa = "plazo";
-      reject(new Error(causa));
-    }, DEADLINE_MS);
-  });
+  const current = state();
   try {
-    return await Promise.race([run(), deadline]);
+    if (current.pending >= MAX_PENDING) {
+      causa = "tope";
+      throw new Error(causa);
+    }
+    current.pending += 1;
+    const started = run();
+    const settled = () => void (current.pending -= 1);
+    started.then(settled, settled);
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        causa = "plazo";
+        reject(new Error(causa));
+      }, DEADLINE_MS);
+    });
+    return await Promise.race([started, deadline]);
   } catch (error) {
     // Las respuestas del propio pedido (no existe, clave repetida, tope) no son un fallo.
     if (error instanceof OrderError || error instanceof OrderStateError) throw error;

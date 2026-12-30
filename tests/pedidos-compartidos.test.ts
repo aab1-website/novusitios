@@ -93,7 +93,7 @@ beforeEach(() => {
   shared.calls.length = 0;
   shared.states.clear();
   logged.length = 0;
-  delete (globalThis as { [key: symbol]: unknown })[Symbol.for("novusitios.limite.compartido")];
+  for (const name of ["novusitios.limite.compartido", "novusitios.pedidos.compartidos"]) delete (globalThis as { [key: symbol]: unknown })[Symbol.for(name)];
   for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation((...args) => void logged.push(args.join(" ")));
 });
 
@@ -157,6 +157,22 @@ describe("pedidos de prueba con el almacén compartido", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await pending).status).toBe(503);
     expect(logged).toContain(JSON.stringify({ severity: "ERROR", message: "Pedidos de prueba no disponibles", tenantId: "demo-a", causa: "plazo" }));
+  });
+
+  it("con 100 operaciones sin respuesta, la siguiente da 503 sin llamar a Firestore", async () => {
+    const { orderStoreFor } = await import("@/lib/tenancy/pedidos");
+    const store = orderStoreFor("demo-a");
+    await store.get("ped-000000000000");
+    shared.mode = "colgado";
+    vi.useFakeTimers();
+    const hung = Array.from({ length: 100 }, () => store.get("ped-000000000000").catch((error: unknown) => error));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Promise.all(hung);
+    const before = shared.calls.length;
+    // Vencieron el plazo, pero siguen sin respuesta: se rechaza sin avanzar el reloj.
+    await expect(store.get("ped-000000000000")).rejects.toMatchObject({ status: 503 });
+    expect(shared.calls).toHaveLength(before);
+    expect(logged).toContain(JSON.stringify({ severity: "ERROR", message: "Pedidos de prueba no disponibles", tenantId: "demo-a", causa: "tope" }));
   });
 
   it("los errores del propio pedido llegan como tales", async () => {
