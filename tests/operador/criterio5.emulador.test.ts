@@ -86,9 +86,9 @@ describe("criterio 5 contra el emulador", () => {
       { project: PROJECT, tenantId: TENANT, suffix: "emu", root },
       evidence,
     );
-    expect(evidence.casos).toHaveLength(25);
+    expect(evidence.casos).toHaveLength(27);
     expect(evidence.casos.filter((c) => c.paso === 2 && c.ok)).toEqual([]);
-    expect(evidence.casos.filter((c) => [1, 5, 6].includes(c.paso) && !c.ok)).toEqual([]);
+    expect(evidence.casos.filter((c) => ([1, 5, 6].includes(c.paso) || c.accion.startsWith("control")) && !c.ok)).toEqual([]);
     expect((await db.collection("criterio5").get()).size).toBe(0);
   });
 });

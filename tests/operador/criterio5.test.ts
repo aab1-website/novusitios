@@ -91,7 +91,7 @@ describe("criterio 5", () => {
     const cloud = fakeCloud(undefined, 3);
     const { evidence, failed } = await run(cloud);
     expect(failed).toEqual([]);
-    expect([1, 2, 3, 4, 5, 6].map((paso) => evidence.casos.filter((c) => c.paso === paso).length)).toEqual([1, 13, 5, 1, 2, 3]);
+    expect([1, 2, 3, 4, 5, 6].map((paso) => evidence.casos.filter((c) => c.paso === paso).length)).toEqual([1, 13, 7, 1, 2, 3]);
     expect(evidence.revision).toBe(newRevision(OPTIONS.tenantId, OPTIONS.suffix).id);
     expect(evidence.updateTime).toBe("t1");
     // Limpieza con el dueño: nunca se borra la revisión ni un puntero.
@@ -125,6 +125,31 @@ describe("criterio 5", () => {
       batchCreate: cloud.sdk.batchCreate,
     };
     expect((await run(cloud)).failed).toEqual(["SDK: set", "SDK: leer con los roles exactos"]);
+  });
+
+  it.each(["plataforma-publicacion", "plataforma-estado"])("no cumple si el dueño tampoco puede leer %s", async (database) => {
+    const cloud = fakeCloud();
+    const inner = cloud.ports.send;
+    cloud.ports.send = async (who, request) =>
+      who === "dueno" && request.url.includes(`/databases/${database}/`) && request.url.endsWith("?pageSize=1")
+        ? { http: 403, json: {} }
+        : inner(who, request);
+    expect((await run(cloud)).failed).toEqual([`control: el dueño lee ${database}`]);
+  });
+
+  it.each([
+    ["el updateTime", (stored: { updateTime: string }) => ({ ...stored, updateTime: "t2" })],
+    ["el contenido", (stored: { updateTime: string }) => ({ ...stored, fields: { json: { stringValue: "{}" } } })],
+  ])("no cumple si al releer cambió %s", async (_name, alter) => {
+    const cloud = fakeCloud();
+    const inner = cloud.ports.send;
+    let reads = 0;
+    cloud.ports.send = async (who, request) => {
+      const response = await inner(who, request);
+      const reread = who === "dueno" && request.method === "GET" && /\/revisiones\/[0-9a-f]{64}$/.test(request.url) && ++reads === 2;
+      return reread ? { http: 200, json: alter(response.json as { updateTime: string }) } : response;
+    };
+    expect((await run(cloud)).failed).toEqual(["releer la revisión: hash y updateTime"]);
   });
 
   it("se rinde si la propagación no llega, sin escribir nada", async () => {

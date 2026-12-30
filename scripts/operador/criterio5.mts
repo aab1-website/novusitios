@@ -74,6 +74,8 @@ export const batchWrite = (target: Target, write: Write): Request => ({
   body: { writes: [write] },
 });
 export const getDocument = (target: Target): Request => ({ method: "GET", url: documentUrl(target) });
+/** Responde 200 aunque la colección esté vacía y 404 si la base no existe. */
+export const listDocuments = (target: Target): Request => ({ method: "GET", url: `${target.root}/${databasePath(target)}/documents/${target.collection}?pageSize=1` });
 export const deleteDocument = (target: Target): Request => ({ method: "DELETE", url: documentUrl(target) });
 export const patchDocument = (target: Target, fields: Fields): Request => ({
   method: "PATCH",
@@ -230,6 +232,9 @@ export async function runCriterion5(ports: Ports, { project, tenantId, suffix, r
     const pointer = target(PUBLICATION_DATABASE, POINTERS_COLLECTION, tenantId);
     const noPointer = target(PUBLICATION_DATABASE, POINTERS_COLLECTION, `criterio5-${suffix}`);
     const sample = toFields({ nota: "prueba" });
+    // Control previo: si el dueño tampoco pudiera leer, un 403 de la cuenta de prueba no probaría nada.
+    await rest(3, "control: el dueño lee plataforma-publicacion", "OK", listDocuments(pointer), "dueno");
+    await rest(3, "control: el dueño lee plataforma-estado", "OK", listDocuments(state), "dueno");
     await rest(3, "publicación: leer el puntero", "DENEGADO", getDocument(pointer));
     await rest(3, "publicación: crear una auditoría", "DENEGADO", commit(audit, updateWrite(audit, sample, { exists: false })));
     await rest(3, "publicación: mover un puntero", "DENEGADO", commit(noPointer, updateWrite(noPointer, sample, { exists: true })));
