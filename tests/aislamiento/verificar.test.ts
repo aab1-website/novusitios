@@ -96,6 +96,18 @@ describe("scripts/aislamiento/verificar.mts", () => {
     expect(await internal((url) => (url.startsWith("//") ? redirect : /itio-interno/i.test(url) ? { status: 404 } : testSite(url)))).toContain("| bien |");
   }, 60_000);
 
+  it.each<[string, Record<string, string>, string, string]>([
+    ["con un UUID", { "x-novusitios-instancia": "00000000-0000-4000-8000-000000000000" }, "| bien | un UUID |", "| bien |"],
+    ["ausente", {}, "FALLA | no está presente |", "| bien |"],
+    ["sin forma de UUID", { "x-novusitios-instancia": "copia-1" }, "FALLA | no tiene forma de UUID |", "| bien |"],
+    ["junto a una cabecera interna", { "x-novusitios-instancia": "00000000-0000-4000-8000-000000000000", "x-novusitios-instancia-otra": "x" }, "| bien | un UUID |", "FALLA | aparecen: x-novusitios-instancia-otra |"],
+  ])("cabecera de instancia %s", async (_case, headers, instance, internal) => {
+    const { output } = await against((url) => ({ ...testSite(url), headers }));
+    const line = (check: string) => output.split("\n").find((row) => row.startsWith(`| A | ${check}`));
+    expect(line("cabecera de instancia")).toContain(instance);
+    expect(line("ninguna cabecera interna")).toContain(internal);
+  }, 60_000);
+
   it("el servidor de `--local` no hereda el token, las direcciones, el respaldo ni los saltos", () => {
     const inherited = { PATH: "/bin", NOVUSITIOS_TOKEN: TOKEN, NOVUSITIOS_URL_A: "https://uno.example", NOVUSITIOS_URL_C: "https://tres.example", NOVUSITIOS_DEMO_SITE: "otro", NOVUSITIOS_TRUSTED_PROXY_HOPS: "2" };
     expect(localServerEnv(inherited as unknown as NodeJS.ProcessEnv, 4321)).toEqual({ PATH: "/bin", APP_ENV: "staging", NODE_ENV: "production", HOSTNAME: "0.0.0.0", PORT: "4321" });

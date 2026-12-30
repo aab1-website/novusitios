@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SEARCH_HEADER, encodeSearchHeader, isCanonicalQuery } from "@/lib/http/direccion";
 import { MAX_API_BODY_BYTES } from "@/lib/http/solicitud";
-import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
-import { canonicalPage, currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
+import { admitsInternalPath, resolveTenantByHost } from "@/lib/tenancy/resolucion";
+import { canonicalPage, currentVersion, internalPath } from "@/lib/tenancy/ruta-interna";
 
-// Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<hash>/…`,
+// Resolución del comercio por dominio: reescribe cada petición a la ruta interna `/sitio-interno/<comercio>/<versión>/…`,
 // que nunca se sirve desde fuera.
 
 /**
@@ -17,8 +17,12 @@ import { canonicalPage, currentSiteHash, internalPath } from "@/lib/tenancy/ruta
 const MARK_HEADER = "x-novusitios-interno";
 /** Dominio del visitante en el salto interno, donde Next cambia `Host`. Solo se lee con la marca válida. */
 const HOST_HEADER = "x-novusitios-dominio";
-const processScope = globalThis as { __novusitiosMarca?: string };
+/** Identifica al proceso que respondió, fuera de producción. No es la marca: aquella es secreta. */
+const INSTANCE_HEADER = "x-novusitios-instancia";
+const processScope = globalThis as { __novusitiosMarca?: string; __novusitiosInstancia?: string };
 const MARK = (processScope.__novusitiosMarca ??= crypto.randomUUID());
+
+const INSTANCE = (processScope.__novusitiosInstancia ??= crypto.randomUUID());
 
 const MARK_BYTES = Buffer.from(MARK);
 
@@ -92,6 +96,14 @@ function ownServerUrl(path: string): URL {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const response = await route(request);
+  // Solo en los ambientes conocidos que no son producción: un valor ausente o desconocido no agrega la cabecera.
+  const env = process.env.APP_ENV;
+  if (env === "local" || env === "staging") response.headers.set(INSTANCE_HEADER, INSTANCE);
+  return response;
+}
+
+async function route(request: NextRequest): Promise<NextResponse> {
   const url = new URL(request.url);
   const { pathname } = url;
 
@@ -105,7 +117,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const tenant = await resolveTenantByHost(request.headers.get(inner ? HOST_HEADER : "host"));
   if (tenant === null) return notFound();
   // La segunda pasada solo entra a la ruta interna del comercio de ese `Host`.
-  if (secondPass) return pathname.startsWith(internalPath(tenant.tenantId, await currentSiteHash(tenant), "/")) ? NextResponse.next() : notFound();
+  // La versión puede haber dejado de ser la vigente entre las dos pasadas: vale cualquiera que el almacén conserve.
+  if (secondPass) return (await admitsInternalPath(tenant, pathname)) ? NextResponse.next() : notFound();
 
   const headers = new Headers(request.headers);
   headers.delete(MARK_HEADER);
@@ -134,7 +147,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.rewrite(ownServerUrl(page.path), { request: { headers } });
   }
   // `URL` nuevo: `nextUrl` quitaría la barra final si la dirección pedida no la tenía.
-  const destination = new URL(internalPath(tenant.tenantId, await currentSiteHash(tenant), page.path), request.url);
+  const destination = new URL(internalPath(tenant.tenantId, await currentVersion(tenant), page.path), request.url);
   return NextResponse.rewrite(destination, { request: { headers }, status: page.found ? undefined : 404 });
 }
 

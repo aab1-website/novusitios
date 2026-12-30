@@ -59,7 +59,7 @@ function serializeNumber(value: number, path: string): string {
   return String(value);
 }
 
-function serialize(value: unknown, path: string, depth: number): string {
+function serialize(value: unknown, path: string, depth: number, allowNull: boolean): string {
   switch (typeof value) {
     case "string":
       return serializeString(value, path);
@@ -74,6 +74,7 @@ function serialize(value: unknown, path: string, depth: number): string {
   }
 
   if (value === null) {
+    if (allowNull) return "null";
     throw new CanonicalJsonError("NULL_VALUE", path, "No se admite null; omita la propiedad.");
   }
   if (depth > CANONICAL_MAX_DEPTH) {
@@ -88,7 +89,7 @@ function serialize(value: unknown, path: string, depth: number): string {
       if (item === undefined) {
         throw new CanonicalJsonError("UNDEFINED_IN_ARRAY", itemPath, "Un arreglo no puede tener huecos ni undefined.");
       }
-      parts.push(serialize(item, itemPath, depth + 1));
+      parts.push(serialize(item, itemPath, depth + 1, allowNull));
     }
     return `[${parts.join(",")}]`;
   }
@@ -103,12 +104,15 @@ function serialize(value: unknown, path: string, depth: number): string {
     const member = value[key];
     if (member === undefined) continue;
     const memberPath = `${path}/${escapeSegment(key)}`;
-    parts.push(`${serializeString(key, memberPath)}:${serialize(member, memberPath, depth + 1)}`);
+    parts.push(`${serializeString(key, memberPath)}:${serialize(member, memberPath, depth + 1, allowNull)}`);
   }
   return `{${parts.join(",")}}`;
 }
 
-/** Serializa `value` en JSON canónico (sin espacios, claves ordenadas, solo enteros). */
-export function canonicalJson(value: unknown): string {
-  return serialize(value, "", 1);
+/**
+ * Serializa `value` en JSON canónico (sin espacios, claves ordenadas, solo enteros). `null` se rechaza salvo con
+ * `allowNull`, para datos que lo llevan como valor (el catálogo); el sitio no lo admite.
+ */
+export function canonicalJson(value: unknown, options: { allowNull?: boolean } = {}): string {
+  return serialize(value, "", 1, options.allowNull === true);
 }

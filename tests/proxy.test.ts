@@ -1,14 +1,13 @@
-import { demoSiteA, demoSiteB } from "@novusitios/esquema/fixtures";
-import { hashSite } from "@novusitios/esquema/hash";
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getStore } from "@/lib/tenancy/almacen";
 import { config, proxy } from "@/proxy";
 
 // El `proxy`: resuelve el comercio por `Host`, reescribe a la ruta interna y nunca deja pedirla desde fuera.
 
-const HASH_A = hashSite(demoSiteA);
-const HASH_B = hashSite(demoSiteB);
+const store = await getStore("staging");
+const [VERSION_A, VERSION_B, VERSION_C] = ["demo-a", "demo-b", "demo-c"].map((id) => store.version(id)!) as [string, string, string];
 const MARK_HEADER = "x-novusitios-interno";
 
 function request(path: string, host: string, headers: Record<string, string> = {}): NextRequest {
@@ -42,20 +41,18 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("reescritura a la ruta interna", () => {
   it.each([
-    ["demo-a.example", "demo-a", HASH_A, "/nosotros/"],
-    ["demo-b.example", "demo-b", HASH_B, "/contacto/"],
-    ["demo-c.example", "demo-c", HASH_A, "/nosotros/"],
-  ])("%s va a la ruta de %s", async (host, tenant, hash, path) => {
-    expect(rewrittenPath(await run(path, host))).toBe(`/sitio-interno/${tenant}/${hash}${path}`);
-    expect(rewrittenPath(await run("/", host))).toBe(`/sitio-interno/${tenant}/${hash}/`);
+    ["demo-a.example", "demo-a", VERSION_A, "/nosotros/"],
+    ["demo-b.example", "demo-b", VERSION_B, "/contacto/"],
+    ["demo-c.example", "demo-c", VERSION_C, "/nosotros/"],
+  ])("%s va a la ruta de %s", async (host, tenant, version, path) => {
+    expect(rewrittenPath(await run(path, host))).toBe(`/sitio-interno/${tenant}/${version}${path}`);
+    expect(rewrittenPath(await run("/", host))).toBe(`/sitio-interno/${tenant}/${version}/`);
   });
 
-  it("A y C comparten el hash del sitio y aun así van a rutas distintas", async () => {
-    const a = rewrittenPath(await run("/nosotros/", "demo-a.example"));
-    const c = rewrittenPath(await run("/nosotros/", "demo-c.example"));
-    expect(a).toContain(HASH_A);
-    expect(c).toContain(HASH_A);
-    expect(a).not.toBe(c);
+  it("A y C comparten el sitio y aun así tienen versiones y rutas distintas", async () => {
+    expect(store.site("demo-a")!.hash).toBe(store.site("demo-c")!.hash);
+    expect(VERSION_A).not.toBe(VERSION_C);
+    expect(rewrittenPath(await run("/nosotros/", "demo-a.example"))).not.toBe(rewrittenPath(await run("/nosotros/", "demo-c.example")));
   });
 
   it("la búsqueda salta sin consulta y el texto viaja en una cabecera", async () => {
@@ -66,11 +63,11 @@ describe("reescritura a la ruta interna", () => {
 
   it("usa solo `Host`: la cabecera reenviada no cambia el comercio", async () => {
     const response = await run("/", "demo-a.example", { "x-forwarded-host": "demo-c.example" });
-    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}/`);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${VERSION_A}/`);
   });
 
   it("host desconocido: respaldo fuera de producción y 404 en producción", async () => {
-    expect(rewrittenPath(await run("/", "evil.example"))).toBe(`/sitio-interno/demo-a/${HASH_A}/`);
+    expect(rewrittenPath(await run("/", "evil.example"))).toBe(`/sitio-interno/demo-a/${VERSION_A}/`);
     for (const path of ["/", "/nosotros/", "/api/x/", "/robots.txt", "/sitemap.xml"]) {
       expect((await run(path, "evil.example", {}, "production")).status, path).toBe(404);
     }
@@ -126,7 +123,7 @@ describe("cuerpo de las peticiones a /api/", () => {
 });
 
 describe("la ruta interna no se sirve desde fuera", () => {
-  const internal = `/sitio-interno/demo-a/${HASH_A}`;
+  const internal = `/sitio-interno/demo-a/${VERSION_A}`;
 
   it.each([
     "/sitio-interno",
@@ -134,20 +131,20 @@ describe("la ruta interna no se sirve desde fuera", () => {
     internal,
     `${internal}/`,
     `${internal}/nosotros/`,
-    `/SITIO-INTERNO/demo-a/${HASH_A}/`,
-    `/Sitio-Interno/demo-a/${HASH_A}/`,
-    `/%73itio-interno/demo-a/${HASH_A}/`,
-    `/%53ITIO-INTERNO/demo-a/${HASH_A}/`,
-    `/%2573itio-interno/demo-a/${HASH_A}/`,
-    `/%252573itio-interno/demo-a/${HASH_A}/`,
-    `//sitio-interno/demo-a/${HASH_A}/`,
-    `/./sitio-interno/demo-a/${HASH_A}/`,
-    `/%2Fsitio-interno/demo-a/${HASH_A}/`,
-    `/%2F%2Fsitio-interno%2Fdemo-a%2F${HASH_A}%2F`,
-    `/x%2F..%2Fsitio-interno/demo-a/${HASH_A}/`,
-    `/%2e%2Fsitio-interno/demo-a/${HASH_A}/`,
-    `/%5Csitio-interno/demo-a/${HASH_A}/`,
-    `/sitio-interno%2Fdemo-a%2F${HASH_A}`,
+    `/SITIO-INTERNO/demo-a/${VERSION_A}/`,
+    `/Sitio-Interno/demo-a/${VERSION_A}/`,
+    `/%73itio-interno/demo-a/${VERSION_A}/`,
+    `/%53ITIO-INTERNO/demo-a/${VERSION_A}/`,
+    `/%2573itio-interno/demo-a/${VERSION_A}/`,
+    `/%252573itio-interno/demo-a/${VERSION_A}/`,
+    `//sitio-interno/demo-a/${VERSION_A}/`,
+    `/./sitio-interno/demo-a/${VERSION_A}/`,
+    `/%2Fsitio-interno/demo-a/${VERSION_A}/`,
+    `/%2F%2Fsitio-interno%2Fdemo-a%2F${VERSION_A}%2F`,
+    `/x%2F..%2Fsitio-interno/demo-a/${VERSION_A}/`,
+    `/%2e%2Fsitio-interno/demo-a/${VERSION_A}/`,
+    `/%5Csitio-interno/demo-a/${VERSION_A}/`,
+    `/sitio-interno%2Fdemo-a%2F${VERSION_A}`,
   ])("%s da 404", async (path) => {
     const response = await run(new URL("http://interno.invalid").origin + path);
     expect(response.status).toBe(404);
@@ -169,7 +166,7 @@ describe("la ruta interna no se sirve desde fuera", () => {
 
   it("con la marca del proceso, el `Host` de A no abre la ruta interna de B", async () => {
     const mark = forwardedMark(await run("/"))!;
-    for (const path of [`/sitio-interno/demo-b/${HASH_B}/`, `/sitio-interno/demo-c/${HASH_A}/`, `/sitio-interno/demo-a/${HASH_B}/`]) {
+    for (const path of [`/sitio-interno/demo-b/${VERSION_B}/`, `/sitio-interno/demo-c/${VERSION_C}/`, `/sitio-interno/demo-a/${VERSION_B}/`, `/sitio-interno/demo-a/${"f".repeat(64)}/`]) {
       const response = await run(path, "demo-a.example", { [MARK_HEADER]: mark, "x-novusitios-dominio": "demo-a.example" });
       expect(response.status, path).toBe(404);
       expect(response.headers.get("x-middleware-next"), path).toBeNull();
@@ -193,6 +190,22 @@ describe("la ruta interna no se sirve desde fuera", () => {
   });
 });
 
+describe("cabecera de instancia", () => {
+  const HEADER = "x-novusitios-instancia";
+  const paths = ["/", "/nosotros/", "/api/x/", "/no-existe/", "/sitio-interno/x/", "/%"];
+
+  it.each(["staging", "local"])("en %s toda respuesta lleva el mismo identificador del proceso, distinto de la marca", async (env) => {
+    const seen = new Set<string>();
+    for (const path of paths) seen.add((await run(path, "demo-a.example", {}, env)).headers.get(HEADER)!);
+    expect([...seen]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    expect(seen.has(forwardedMark(await run("/"))!)).toBe(false);
+  });
+
+  it("no existe en producción", async () => {
+    for (const path of paths) expect((await run(path, "demo-a.example", {}, "production")).headers.get(HEADER), path).toBeNull();
+  });
+});
+
 describe("matcher", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: { trailingSlash: true }, url });
 
@@ -206,7 +219,7 @@ describe("matcher", () => {
 });
 
 describe("direcciones inexistentes", () => {
-  const missing = (tenant: string, hash: string) => `/sitio-interno/${tenant}/${hash}/_no-encontrada/`;
+  const missing = (tenant: string, version: string) => `/sitio-interno/${tenant}/${version}/_no-encontrada/`;
 
   it.each([
     "/no-existe/",
@@ -225,13 +238,13 @@ describe("direcciones inexistentes", () => {
 
   it("la dirección fija va a la ruta interna del comercio, con estado 404", async () => {
     const response = await run("/_no-encontrada/");
-    expect(rewrittenPath(response)).toBe(missing("demo-a", HASH_A));
+    expect(rewrittenPath(response)).toBe(missing("demo-a", VERSION_A));
     expect(response.status).toBe(404);
   });
 
   it.each(["/", "/nosotros/", "/tienda/", "/carrito/", "/pago/", "/buscar/", "/product/chal-demo/", "/product-category/chales/"])("%s existe y conserva su ruta", async (path) => {
     const response = await run(path);
-    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${VERSION_A}${path}`);
     expect(response.status).toBe(200);
   });
 
@@ -249,7 +262,7 @@ describe("direcciones inexistentes", () => {
   it("cada comercio responde según sus páginas, sus direcciones y su catálogo", async () => {
     expect(jump(await run("/product/chal-demo/", "demo-b.example"))).toBe("/_no-encontrada/");
     expect(jump(await run("/tienda/", "demo-b.example"))).toBe("/_no-encontrada/");
-    expect(rewrittenPath(await run("/articulo/jarra-demo/", "demo-b.example"))).toBe(`/sitio-interno/demo-b/${HASH_B}/articulo/jarra-demo/`);
+    expect(rewrittenPath(await run("/articulo/jarra-demo/", "demo-b.example"))).toBe(`/sitio-interno/demo-b/${VERSION_B}/articulo/jarra-demo/`);
     expect(jump(await run("/product/jarra-demo/", "demo-a.example"))).toBe("/_no-encontrada/");
   });
 
@@ -274,7 +287,7 @@ describe("pedidos de prueba", () => {
     const destinations = new Set<string | null>();
     for (let i = 0; i < 200; i++) destinations.add(jump(await run(`/pago/pedido/ped-${String(i).padStart(12, "0")}/`)));
     expect([...destinations]).toEqual(["/_pedido/"]);
-    expect(rewrittenPath(await run("/_pedido/"))).toBe(`/sitio-interno/demo-a/${HASH_A}/_pedido/`);
+    expect(rewrittenPath(await run("/_pedido/"))).toBe(`/sitio-interno/demo-a/${VERSION_A}/_pedido/`);
   });
 
   it("da 404 en producción, también en la ruta fija", async () => {
@@ -298,7 +311,7 @@ describe("salto a la dirección canónica", () => {
   it.each(["/", "/nosotros/", "/product/chal-demo/"])("la dirección canónica no salta: %s", async (path) => {
     const response = await run(path);
     expect(jump(response)).toBeNull();
-    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}${path}`);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${VERSION_A}${path}`);
   });
 
   it("`_rsc` sin la cabecera RSC salta; con ella, no", async () => {
@@ -322,13 +335,13 @@ describe("salto a la dirección canónica", () => {
   it("el salto resuelve el comercio por el dominio anotado", async () => {
     const mark = forwardedMark(await run("/"))!;
     const response = await run("/contacto/", "127.0.0.1:3000", { [MARK_HEADER]: mark, [HOST]: "demo-b.example" });
-    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-b/${HASH_B}/contacto/`);
+    expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-b/${VERSION_B}/contacto/`);
   });
 
   it.each(["/nosotros/", "/api/x/", "/robots.txt"])("sin la marca, el dominio y la consulta anotados se ignoran y se borran: %s", async (path) => {
     const response = await run(path, "demo-a.example", { [MARK_HEADER]: "inventada", [HOST]: "demo-b.example", [QUERY]: "inventada" });
     expect(response.status).toBe(200);
-    if (path === "/nosotros/") expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${HASH_A}/nosotros/`);
+    if (path === "/nosotros/") expect(rewrittenPath(response)).toBe(`/sitio-interno/demo-a/${VERSION_A}/nosotros/`);
     const names = response.headers.get("x-middleware-override-headers")!;
     expect(names).not.toContain(HOST);
     expect(names).not.toContain(QUERY);

@@ -1,8 +1,8 @@
-import { HostnameSchema, TENANT_ID_REGEX } from "@novusitios/esquema";
+import { HostnameSchema, INTERNAL_ROUTE_PREFIX, TENANT_ID_REGEX } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
-import { getStore } from "./almacen";
+import { getStore, type TenantStore } from "./almacen";
 import { REFERENCE_TENANT_ID } from "./almacen-memoria";
-import type { TenantContext } from "./contexto";
+import { bindStore, type TenantContext } from "./contexto";
 
 // Sin `server-only`: también lo importa el `proxy`.
 
@@ -13,8 +13,10 @@ function readEnv(): RenderEnv {
   throw new Error("APP_ENV debe ser local, staging o production");
 }
 
-function createContext(tenantId: string, env: RenderEnv): TenantContext {
-  return Object.freeze({ tenantId, env }) as TenantContext;
+function createContext(tenantId: string, env: RenderEnv, store: TenantStore): TenantContext {
+  const ctx = Object.freeze({ tenantId, env }) as TenantContext;
+  bindStore(ctx, store);
+  return ctx;
 }
 
 /** Longitud máxima de una cabecera `Host` admisible: dominio, punto final y puerto. */
@@ -59,12 +61,12 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   if (host !== null) {
     const platformId = platformTenantId(host, env);
     const config = store.byDomain(host) ?? (platformId === null ? null : store.byId(platformId));
-    if (config !== null) return createContext(config.tenantId, env);
+    if (config !== null) return createContext(config.tenantId, env, store);
   }
   if (env === "production") return null;
   const fallback = store.byId(fallbackTenantId(env));
   if (fallback === null) throw new Error("NOVUSITIOS_DEMO_SITE no corresponde a un comercio de prueba");
-  return createContext(fallback.tenantId, env);
+  return createContext(fallback.tenantId, env, store);
 }
 
 /** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */
@@ -89,10 +91,24 @@ export async function configurationFault(): Promise<"entorno" | "almacen" | "res
   return null;
 }
 
-/** Contexto a partir de la ruta interna: el comercio existe y el hash es el de su sitio vigente; si no, `null`. */
-export async function contextFromInternalRoute(tenantId: string, hash: string): Promise<TenantContext | null> {
-  if (!TENANT_ID_REGEX.test(tenantId) || !/^[0-9a-f]{64}$/.test(hash)) return null;
+/** Almacén que conserva esa versión del comercio. Si el actual no la tiene, se vuelve a leer una sola vez. */
+async function pinnedStore(tenantId: string, version: string, env: RenderEnv): Promise<TenantStore | null> {
+  if (!TENANT_ID_REGEX.test(tenantId) || !/^[0-9a-f]{64}$/.test(version)) return null;
+  return (await getStore(env)).at(tenantId, version) ?? (await getStore(env, { fresh: true })).at(tenantId, version);
+}
+
+/** Contexto a partir de la ruta interna: el comercio existe y la versión es una que se conserva; si no, `null`. */
+export async function contextFromInternalRoute(tenantId: string, version: string): Promise<TenantContext | null> {
   const env = readEnv();
-  const store = await getStore(env);
-  return store.site(tenantId)?.hash === hash ? createContext(tenantId, env) : null;
+  const store = await pinnedStore(tenantId, version, env);
+  return store === null ? null : createContext(tenantId, env, store);
+}
+
+/** Indica si la ruta interna es del comercio del contexto y lleva una versión que se conserva. */
+export async function admitsInternalPath(ctx: TenantContext, pathname: string): Promise<boolean> {
+  if (!pathname.startsWith(INTERNAL_ROUTE_PREFIX)) return false;
+  const [tenantId = "", version = "", ...rest] = pathname.slice(INTERNAL_ROUTE_PREFIX.length).split("/");
+  // Sin nada tras la versión no hay ruta: se exige la barra que la sigue.
+  if (rest.length === 0 || tenantId !== ctx.tenantId) return false;
+  return (await pinnedStore(tenantId, version, ctx.env)) !== null;
 }

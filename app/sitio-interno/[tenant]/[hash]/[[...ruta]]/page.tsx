@@ -19,8 +19,8 @@ export function generateStaticParams() {
 }
 
 /**
- * Datos de una página de contenido o de sistema. Recibe solo cadenas: la clave de la caché lleva el comercio, el hash de su
- * sitio y la dirección (o nulo si sus segmentos no son válidos).
+ * Datos de una página de contenido o de sistema. Recibe solo cadenas: la clave de la caché lleva el comercio, su versión
+ * publicada (`hash`) y la dirección (o nulo si sus segmentos no son válidos).
  */
 async function loadPage(tenantId: string, hash: string, path: string | null) {
   "use cache";

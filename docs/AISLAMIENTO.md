@@ -86,6 +86,7 @@ Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y
 real sin almacenar, ruta interna 404, mapa del sitio con el dominio canónico, `robots.txt`, cotización propia y rechazo de
 montos del cliente, contacto (403 sin origen; 201 o 404 según el sitio), pedido de prueba (pendiente, pago simulado y pagado;
 404 al leerlo o pagarlo con la dirección de otro comercio) y ausencia de cabeceras internas.
+Fuera de producción exige además `x-novusitios-instancia` con forma de UUID: es pública a propósito e identifica la copia que respondió.
 
 Límites fuera del modo `--local`:
 

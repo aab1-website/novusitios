@@ -4,12 +4,12 @@ import { formatBobCents } from "@novusitios/render";
 import type * as repository from "@/lib/tenancy/repositorio";
 import type { TenantContext } from "@/lib/tenancy/contexto";
 import type { contextFromInternalRoute, resolveTenantByHost } from "@/lib/tenancy/resolucion";
-import type { currentSiteHash, internalPath } from "@/lib/tenancy/ruta-interna";
+import type { currentVersion, internalPath } from "@/lib/tenancy/ruta-interna";
 
 export type Repo = typeof repository & {
   resolveTenantByHost: typeof resolveTenantByHost;
   contextFromInternalRoute: typeof contextFromInternalRoute;
-  currentSiteHash: typeof currentSiteHash;
+  currentVersion: typeof currentVersion;
   internalPath: typeof internalPath;
 };
 /** «error»: la lectura falló y no entregó datos; «fuga»: entregó un dato distinto del propio. */
@@ -99,13 +99,13 @@ async function readTenant(repo: Repo, ctx: TenantContext): Promise<Record<string
 }
 
 /**
- * La ruta interna de cada comercio es suya: distinta de las demás (aunque el hash del sitio coincida, como en A y C) y,
+ * La ruta interna de cada comercio es suya: distinta de las demás (aunque la versión coincida) y,
  * leída como la lee la aplicación, lleva de vuelta al mismo comercio.
  */
 async function checkInternalRoute(repo: Repo, ctx: TenantContext, seen: Map<string, string>): Promise<Leak[]> {
-  const route = repo.internalPath(ctx.tenantId, await repo.currentSiteHash(ctx), "/nosotros/");
-  const [, , tenantId = "", hash = ""] = route.split("/");
-  const back = await repo.contextFromInternalRoute(tenantId, hash);
+  const route = repo.internalPath(ctx.tenantId, await repo.currentVersion(ctx), "/nosotros/");
+  const [, , tenantId = "", version = ""] = route.split("/");
+  const back = await repo.contextFromInternalRoute(tenantId, version);
   const other = seen.get(route);
   seen.set(route, ctx.tenantId);
   const leaks: Leak[] = [];

@@ -1,7 +1,7 @@
 // Catálogo del comercio: esquemas estrictos y validación por registro (un registro inválido se descarta, no tumba el catálogo).
 
 import { z } from "zod";
-import { plainText, ROUTE_SLUG_REGEX } from "@novusitios/esquema";
+import { canonicalJson, plainText, ROUTE_SLUG_REGEX } from "@novusitios/esquema";
 
 const SlugSchema = z.string().regex(ROUTE_SLUG_REGEX, "Identificador de ruta inválido");
 
@@ -17,7 +17,8 @@ function isSameSiteSrc(src: string): boolean {
 
 export const CommerceImageSchema = z.strictObject({
   src: z.string().max(300).refine(isSameSiteSrc, { message: "La imagen debe ser una ruta interna sin espacios" }),
-  alt: z.string().max(200),
+  // En NFC, como los demás textos: el catálogo validado se resume con el JSON canónico, que rechaza otra forma.
+  alt: z.string().max(200).refine((s) => s === s.normalize("NFC"), { message: "El texto debe estar normalizado (NFC)" }),
   width: z.number().int().min(1).max(10000),
   height: z.number().int().min(1).max(10000),
 });
@@ -59,6 +60,19 @@ function reasonOf(error: z.ZodError): string {
   return `${path}${first.message}`;
 }
 
+/**
+ * Motivo por el que un registro ya validado no tiene JSON canónico (texto sin NFC o con un sustituto UTF-16 suelto), o
+ * `null`. El catálogo validado se resume con ese formato: un solo registro así impediría cargar el comercio.
+ */
+function canonicalProblem(record: unknown): string | null {
+  try {
+    canonicalJson(record, { allowNull: true });
+    return null;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
 function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
@@ -75,8 +89,9 @@ export function validateCatalog(raw: unknown): { catalog: ValidCatalog; discarde
 
   asArray(source.categories).forEach((item, index) => {
     const parsed = CommerceCategorySchema.safeParse(item);
-    if (!parsed.success) {
-      discarded.push({ kind: "category", index, reason: reasonOf(parsed.error) });
+    const problem = parsed.success ? canonicalProblem(parsed.data) : reasonOf(parsed.error);
+    if (!parsed.success || problem !== null) {
+      discarded.push({ kind: "category", index, reason: problem! });
     } else if (categorySlugs.has(parsed.data.slug)) {
       discarded.push({ kind: "category", index, reason: "Identificador repetido" });
     } else {
@@ -89,8 +104,9 @@ export function validateCatalog(raw: unknown): { catalog: ValidCatalog; discarde
   const productSlugs = new Set<string>();
   asArray(source.products).forEach((item, index) => {
     const parsed = CommerceProductSchema.safeParse(item);
-    if (!parsed.success) {
-      discarded.push({ kind: "product", index, reason: reasonOf(parsed.error) });
+    const problem = parsed.success ? canonicalProblem(parsed.data) : reasonOf(parsed.error);
+    if (!parsed.success || problem !== null) {
+      discarded.push({ kind: "product", index, reason: problem! });
     } else if (productSlugs.has(parsed.data.slug)) {
       discarded.push({ kind: "product", index, reason: "Identificador repetido" });
     } else if (parsed.data.categorySlugs.some((slug) => !categorySlugs.has(slug))) {

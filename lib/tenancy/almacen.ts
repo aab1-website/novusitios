@@ -16,6 +16,15 @@ export type TenantStore = {
   commerceData(id: string): CommerceData | null;
   media(id: string): ReadonlyMap<MediaRef, MediaEntry>;
   secret(fullName: string): string | null;
+  /** Versión publicada del comercio (configuración, sitio, catálogo y medios); `null` si no existe. */
+  version(id: string): string | null;
+  /** El almacén donde ese comercio está en esa versión; `null` si no se conserva. */
+  at(id: string, version: string): TenantStore | null;
+};
+
+export type GetStoreOptions = {
+  /** Pide datos recién leídos. En memoria no tiene efecto: nada cambia durante la vida del proceso. */
+  fresh?: boolean;
 };
 
 const stores = new Map<RenderEnv, Promise<TenantStore>>();
@@ -26,7 +35,7 @@ async function createStore(env: RenderEnv): Promise<TenantStore> {
 }
 
 /** Almacén del proceso, creado una sola vez por ambiente; un fallo no se conserva. */
-export function getStore(env: RenderEnv): Promise<TenantStore> {
+export const getStore: (env: RenderEnv, options?: GetStoreOptions) => Promise<TenantStore> = (env) => {
   let store = stores.get(env);
   if (store === undefined) {
     store = createStore(env);
@@ -34,4 +43,4 @@ export function getStore(env: RenderEnv): Promise<TenantStore> {
     store.catch(() => stores.delete(env));
   }
   return store;
-}
+};

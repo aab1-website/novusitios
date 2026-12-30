@@ -77,13 +77,26 @@ describe("mutantes de aislamiento", () => {
     expect(leaks).toContainEqual({ kind: "fuga", area: "secretos: clave", tenant: "demo-a", detail: '"valor-ficticio-c"' });
   }, 60_000);
 
-  it("con la ruta interna sin el comercio, A y C chocan (mismo hash de sitio)", async () => {
-    const leaks = await leaksWith(() =>
+  // A y C ya no coinciden solos (sus catálogos difieren): se les fuerza la misma versión.
+  const withSameVersion = () =>
+    vi.doMock("@/lib/tenancy/almacen", async () => {
+      const original = await vi.importActual<typeof import("@/lib/tenancy/almacen")>("@/lib/tenancy/almacen");
+      const { sameVersionStore } = await import("./dobles-almacen");
+      return { getStore: async (env: "staging") => sameVersionStore(await original.getStore(env)) };
+    });
+
+  it("con la misma versión en A y C y la ruta interna completa, no hay fugas (control)", async () => {
+    expect(await leaksWith(withSameVersion)).toEqual([]);
+  }, 60_000);
+
+  it("con la ruta interna sin el comercio y la misma versión, A y C chocan", async () => {
+    const leaks = await leaksWith(() => {
+      withSameVersion();
       vi.doMock("@/lib/tenancy/ruta-interna", async () => ({
         ...(await vi.importActual<typeof import("@/lib/tenancy/ruta-interna")>("@/lib/tenancy/ruta-interna")),
-        internalPath: (_tenantId: string, hash: string, path: string) => `/sitio-interno/${hash}${path}`,
-      })),
-    );
+        internalPath: (_tenantId: string, version: string, path: string) => `/sitio-interno/${version}${path}`,
+      }));
+    });
     expect(leaks).toContainEqual({ kind: "fuga", area: "ruta interna: colisión", tenant: "demo-c", detail: "misma ruta que demo-a" });
   }, 60_000);
 });

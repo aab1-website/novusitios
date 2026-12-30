@@ -15,7 +15,7 @@ Puntos de entrada (`exports`, apuntan al `.ts`, sin paso de compilación):
 | Entrada | Contenido |
 |---|---|
 | `@novusitios/esquema` | Esquema, validación, JSON canónico, clases, rutas y migraciones. Puro: no importa `node:crypto`. |
-| `@novusitios/esquema/hash` | `sha256Hex`, `hashSite`, `mediaRefFromBytes` (usa `node:crypto`). |
+| `@novusitios/esquema/hash` | `sha256Hex`, `hashJson`, `snapshotVersion`, `hashSite`, `mediaRefFromBytes` (usa `node:crypto`). |
 | `@novusitios/esquema/fixtures` | Dos sitios de prueba ficticios y `fakeMediaRef`. |
 
 ## Reglas canónicas
@@ -24,12 +24,14 @@ Puntos de entrada (`exports`, apuntan al `.ts`, sin paso de compilación):
 
 - Claves ordenadas por unidades de código UTF-16, sin espacios.
 - Solo objetos planos, arreglos, textos, enteros seguros y booleanos.
-- Rechaza `null`, `undefined` en arreglos, números no enteros, enteros fuera del rango seguro, textos que no
+- Rechaza `null` (salvo con `allowNull`), `undefined` en arreglos, números no enteros, enteros fuera del rango seguro, textos que no
   están en NFC, sustitutos UTF-16 sueltos y anidación de más de 64 niveles (esto corta también los ciclos).
 - Una propiedad con valor `undefined` se omite, igual que si faltara.
 - Nunca normaliza en silencio; `parseSite` normaliza a NFC antes de validar.
 - El hash es SHA-256 del JSON canónico en UTF-8, en hexadecimal minúsculo y sin prefijo.
 - El esquema valida en vez de transformar y no admite `null`: «pendiente» se escribe `"pending"`.
+- `canonicalJson(value, { allowNull: true })` serializa `null` como `null` (RFC 8785), también dentro de arreglos. Lo usa
+  `hashJson`, para datos como el catálogo; `hashSite` mantiene el modo estricto.
 
 ## Clases de parámetros
 
