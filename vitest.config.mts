@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/**/*.{ts,tsx}", "paquetes/*/src/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.{ts,tsx}"],
+      exclude: ["**/*.test.{ts,tsx}", "**/*.contrato.ts"],
       thresholds: { lines: 70 },
     },
   },

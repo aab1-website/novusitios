@@ -1,0 +1,81 @@
+// Pedidos de prueba compartidos entre instancias, en `pedidos/{tenantId}/items/{ref}` y `pedidos/{tenantId}/claves/{hash}` de
+// `plataforma-estado`. Sin borrado: `expiraEn` alimenta el vencimiento automático de Firestore, que puede tardar, así que la
+// vigencia se comprueba siempre al leer.
+import { Timestamp, type DocumentSnapshot, type Firestore } from "@google-cloud/firestore";
+import {
+  asCreated,
+  IDEMPOTENCY_TTL_MS,
+  keyReused,
+  MAX_ORDERS,
+  ORDER_REF_REGEX,
+  ORDER_TTL_MS,
+  OrderError,
+  OrderStateError,
+  tooManyOrders,
+  type Order,
+  type OrderStore,
+} from "@novusitios/comercio";
+import { TENANT_ID_REGEX } from "@novusitios/esquema";
+
+export const ORDERS_COLLECTION = "pedidos";
+/** Pocos intentos: una petición que no logra escribir responde con error y el visitante la repite con su misma clave. */
+const TRANSACTION = { maxAttempts: 3 };
+
+/** El comercio forma parte de la ruta y lo fija quien construye el almacén, en el servidor. */
+export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clock = Date.now }: { clock?: () => number } = {}): OrderStore {
+  if (!TENANT_ID_REGEX.test(tenantId)) throw new Error("Identificador de comercio inválido");
+  const root = db.collection(ORDERS_COLLECTION).doc(tenantId);
+  const items = root.collection("items");
+  const keys = root.collection("claves");
+
+  /** El pedido guardado, o `null` si no existe o venció. */
+  const read = (snapshot: DocumentSnapshot, now: number): Order | null => {
+    const data = snapshot.data();
+    if (data === undefined || (data.expiraEn as Timestamp).toMillis() <= now || data.tenantId !== tenantId) return null;
+    const order = { ...data };
+    delete order.expiraEn;
+    return order as Order;
+  };
+
+  return {
+    create: async ({ keyHash, fingerprint, order, nonce, now }) => {
+      if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      // Conteo previo y fuera de la transacción: bajo concurrencia es aproximado, suficiente para pedidos de prueba.
+      const full = (await items.where("expiraEn", ">", Timestamp.fromMillis(now)).count().get()).data().count >= MAX_ORDERS;
+      const keyRef = keys.doc(keyHash);
+      return db.runTransaction(async (transaction) => {
+        const key = (await transaction.get(keyRef)).data() as { fingerprint: string; ref: string; nonce: Buffer; expiraEn: Timestamp } | undefined;
+        if (key !== undefined && key.expiraEn.toMillis() > now) {
+          const previous = read(await transaction.get(items.doc(key.ref)), now);
+          if (previous !== null) {
+            if (key.fingerprint !== fingerprint) throw keyReused();
+            return { order: asCreated(previous), nonce: key.nonce, replayed: true };
+          }
+        }
+        if (full) throw tooManyOrders();
+        transaction.create(items.doc(order.ref), { ...order, expiraEn: Timestamp.fromMillis(Date.parse(order.createdAt) + ORDER_TTL_MS) });
+        // `set` y no `create`: el documento de una clave vencida puede seguir ahí.
+        transaction.set(keyRef, { fingerprint, ref: order.ref, nonce, expiraEn: Timestamp.fromMillis(now + IDEMPOTENCY_TTL_MS) });
+        return { order, nonce, replayed: false };
+      }, TRANSACTION);
+    },
+    get: async (ref) => {
+      // La referencia llega de la dirección: con otra forma no nombra ningún documento.
+      if (!ORDER_REF_REGEX.test(ref)) return null;
+      return read(await items.doc(ref).get(), clock());
+    },
+    save: async (order) => {
+      if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      if (!ORDER_REF_REGEX.test(order.ref)) throw new OrderError("Pedido no encontrado", 404);
+      const ref = items.doc(order.ref);
+      await db.runTransaction(async (transaction) => {
+        const current = read(await transaction.get(ref), clock());
+        if (current === null) throw new OrderError("Pedido no encontrado", 404);
+        // Un pedido pagado o vencido no vuelve atrás.
+        if (current.status !== "pending_payment") throw new OrderStateError();
+        // Solo cambian el estado y el pago.
+        transaction.update(ref, { status: order.status, payment: order.payment });
+      }, TRANSACTION);
+    },
+  };
+}
