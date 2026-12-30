@@ -1,5 +1,5 @@
-// Contra la compilación real y el emulador de Firestore: ninguna lectura que caiga dentro del render rompe la página.
-// Fuera de la suite normal:
+// Contra la compilación real y el emulador de Firestore: ninguna lectura que caiga dentro del render rompe la página, y el
+// guion de aislamiento queda en verde leyendo de Firestore. Fuera de la suite normal:
 //   pnpm run build && npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "pnpm run test:build:firestore"
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -20,6 +20,7 @@ import {
 } from "../../paquetes/almacen/src/index.ts";
 import { demoCommerceA, demoCommerceB, demoCommerceC } from "../../paquetes/comercio/src/fixtures/index.ts";
 import { demoSiteA, demoSiteB } from "../../paquetes/esquema/src/fixtures/index.ts";
+import { main } from "../../scripts/aislamiento/verificar.mts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const standalone = path.join(root, ".next/standalone");
@@ -202,5 +203,16 @@ describe("Firestore en el servidor compilado", () => {
     } finally {
       await slow.close();
     }
+  });
+
+  it("`verificar.mts --exige-firestore` en verde de punta a punta", { timeout: 300_000 }, async () => {
+    // En `local`, cada comercio se atiende por su nombre `.localhost`.
+    const server = await run({});
+    const url = (name) => `http://demo-${name}.localhost:${server.port}`;
+    const lines = [];
+    const env = { NOVUSITIOS_URL_A: url("a"), NOVUSITIOS_URL_B: url("b"), NOVUSITIOS_URL_C: url("c") };
+    const code = await main(["--exige-firestore"], env, (line) => lines.push(line));
+    assert.equal(code, 0, lines.join("\n"));
+    console.log(lines.at(-1));
   });
 });

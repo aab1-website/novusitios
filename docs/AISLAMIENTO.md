@@ -88,8 +88,15 @@ El servicio lee de memoria salvo que `NOVUSITIOS_STORE=firestore`. Con esa varia
 node scripts/aislamiento/verificar.mts --exige-firestore
 ```
 
-- `--local` fija `APP_ENV=staging`, y el emulador solo se admite en `local`: el aislamiento sobre Firestore se prueba en local
-  con `tests/aislamiento/almacen-firestore.emulador.test.ts` (`npm run test:rules` bajo el emulador).
+- `--local` fija `APP_ENV=staging`, y el emulador solo se admite en `local`: `--exige-firestore` no se combina con `--local`.
+  De punta a punta contra el servidor compilado y el emulador sembrado se corre con la prueba siguiente, que además comprueba
+  que ninguna lectura que caiga dentro del render rompa la página (no está en la suite normal ni en el CI):
+
+```bash
+pnpm run build
+npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "pnpm run test:build:firestore"
+```
+
 - Un comercio que no carga conserva su último estado válido o no entra; dos comercios con el mismo dominio quedan fuera los
   dos. Fuera de producción, un host sin comercio sigue cayendo en el de respaldo.
 
