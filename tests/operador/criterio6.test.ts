@@ -1,0 +1,243 @@
+// La medición del criterio 6 con dobles y reloj simulado: ninguna prueba espera de verdad.
+import { describe, expect, it } from "vitest";
+import { UsageError } from "../../scripts/operador/comun.mts";
+import {
+  countRegressions,
+  exitCodeOf,
+  markOf,
+  marksFor,
+  newEvidence,
+  pageReader,
+  parseCriterionArguments,
+  runCriterion6,
+  serviceUrl,
+  type Ports,
+  type Publisher,
+} from "../../scripts/operador/criterio6.mts";
+
+const MARKS: [string, string] = ["medicion-1", "medicion-2"];
+const BRAND = "Demo Cerámica B";
+
+type Options = {
+  /** Instancias que responden en cada instante. */
+  instances?: (now: number) => string[];
+  /** Lo que tarda cada instancia en ver un movimiento, en ms. */
+  lag?: (instance: string) => number;
+  /** Cambia la revisión que muestra una respuesta (para simular que una instancia vuelve atrás). */
+  view?: (instance: string, revision: string, sinceMove: number) => string;
+  status?: (request: number) => number;
+  failMove?: (movement: number) => boolean;
+  onMove?: (movement: number) => void;
+};
+
+function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, onMove }: Options = {}) {
+  let clock = 0;
+  let requests = 0;
+  let movements = 0;
+  const history: { at: number; revision: string }[] = [{ at: -Infinity, revision: "original" }];
+  const moves: string[] = [];
+  const published = () => history.at(-1)!.revision;
+  const description: Record<string, string> = { original: "Sitio de ejemplo", a: MARKS[0], b: MARKS[1] };
+
+  const move = async (kind: string, revision: string) => {
+    movements++;
+    if (failMove?.(movements)) throw new Error("fallo simulado");
+    history.push({ at: clock, revision });
+    moves.push(`${kind}:${revision}`);
+    onMove?.(movements);
+  };
+  const publisher: Publisher = {
+    current: async () => published(),
+    prepare: async () => ({ original: "original", a: "a", b: "b" }),
+    publish: (revision) => move("publicar", revision),
+    revert: () => {
+      const previous = [...history].reverse().find((entry) => entry.revision !== published())!.revision;
+      return move("revertir", previous);
+    },
+  };
+  const ports: Ports = {
+    now: () => clock,
+    async sleep(ms) {
+      clock += ms;
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    random: () => 0,
+    async get() {
+      const present = instances(clock);
+      const instance = present[requests++ % present.length]!;
+      const seen = [...history].reverse().find((entry) => clock - entry.at >= lag(instance))?.revision ?? "original";
+      const shown = view?.(instance, seen, clock - history.at(-1)!.at) ?? seen;
+      return { status: status(requests), instance, body: `<meta content="${description[shown]}"><h1>${BRAND}</h1>` };
+    },
+    publisher,
+    log: () => {},
+  };
+  return { ports, moves, published, elapsed: () => clock };
+}
+
+async function measure(options: Options = {}, repetitions = 4, signal?: AbortSignal) {
+  const cloud = fake(options);
+  const evidence = newEvidence("ejemplo-staging", "2026-01-01T00:00:00.000Z", MARKS);
+  await runCriterion6(cloud.ports, evidence, { repetitions, signal });
+  return { ...cloud, evidence };
+}
+
+describe("criterio 6", () => {
+  it("cumple: alterna publicar y revertir, mide hasta la última instancia y restaura", async () => {
+    const { evidence, moves, published } = await measure({ lag: (instance) => ({ x: 1000, y: 3000, z: 6000 })[instance] ?? 0 });
+    expect(moves).toEqual(["publicar:a", "publicar:b", "revertir:a", "publicar:b", "revertir:a", "publicar:original"]);
+    expect(published()).toBe("original");
+    expect(evidence).toMatchObject({ veredicto: "SI", restaurado: true, motivoDeCorte: null, instanciasAlEmpezar: 3 });
+    expect(evidence.repeticiones.map((r) => [r.accion, r.valida, r.segundos, r.instanciasVistas, r.regresiones])).toEqual([
+      ["publicar", true, 6, 3, 0],
+      ["revertir", true, 6, 3, 0],
+      ["publicar", true, 6, 3, 0],
+      ["revertir", true, 6, 3, 0],
+    ]);
+    expect(evidence.resumen).toMatchObject({ maximoSegundos: 6, medianaSegundos: 6, repeticionesInvalidas: 0, respuestasNo200: 0 });
+    expect(exitCodeOf(evidence)).toBe(0);
+  });
+
+  it("son 20 repeticiones válidas por omisión", async () => {
+    const cloud = fake({ lag: () => 0 });
+    const evidence = newEvidence("ejemplo-staging", "f", MARKS);
+    await runCriterion6(cloud.ports, evidence);
+    expect(evidence.resumen.repeticionesValidas).toBe(20);
+    expect(evidence.veredicto).toBe("SI");
+  });
+
+  it("no cumple si una instancia tarda más de 30 s", async () => {
+    const { evidence } = await measure({ lag: (instance) => (instance === "z" ? 33_000 : 1000) }, 1);
+    expect(evidence.repeticiones[0]!.segundos).toBeGreaterThan(30);
+    expect(evidence).toMatchObject({ veredicto: "NO", restaurado: true });
+    expect(exitCodeOf(evidence)).toBe(1);
+  });
+
+  it("no cumple si una instancia que ya mostró lo nuevo vuelve a lo viejo", async () => {
+    const view = (instance: string, revision: string, sinceMove: number) => (instance === "y" && revision === "b" && sinceMove === 8000 ? "a" : revision);
+    const { evidence } = await measure({ view }, 2);
+    expect(evidence.repeticiones[0]!.regresiones).toBeGreaterThan(0);
+    expect(evidence.repeticiones[1]!.regresiones).toBe(0);
+    expect(evidence.veredicto).toBe("NO");
+  });
+
+  it("no cumple con una sola respuesta distinta de 200", async () => {
+    const { evidence } = await measure({ status: (request) => (request === 500 ? 503 : 200) }, 2);
+    expect(evidence.resumen.respuestasNo200).toBe(1);
+    expect(evidence.veredicto).toBe("NO");
+  });
+
+  it("una repetición sin las 3 instancias es inválida, se repite y se cuenta", async () => {
+    let silent = false;
+    const { evidence } = await measure({
+      onMove: (movement) => (silent = movement === 3),
+      instances: () => (silent ? ["x", "y"] : ["x", "y", "z"]),
+    });
+    expect(evidence.repeticiones.map((r) => r.valida)).toEqual([true, false, true, true, true]);
+    expect(evidence.resumen).toMatchObject({ repeticionesValidas: 4, repeticionesInvalidas: 1 });
+    expect(evidence.veredicto).toBe("SI");
+  });
+
+  it("abandona si las repeticiones siguen siendo inválidas, y restaura", async () => {
+    let silent = false;
+    const { evidence, published } = await measure({
+      onMove: (movement) => (silent = movement > 1),
+      instances: () => (silent ? ["x"] : ["x", "y", "z"]),
+    });
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true, motivoDeCorte: expect.stringContaining("inválidas") });
+    expect(published()).toBe("original");
+  });
+
+  it.each([
+    ["sin 3 instancias", { instances: () => ["x", "y"] }, "hacen falta 3"],
+    ["sin 200", { status: () => 404 }, "comercio de prueba"],
+  ])("%s no escribe nada", async (_name, options, motive) => {
+    const { evidence, moves } = await measure(options);
+    expect(moves).toEqual([]);
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true, revisiones: null });
+    expect(evidence.motivoDeCorte).toContain(motive);
+  });
+
+  it("abandona si la versión de partida no llega, y restaura", async () => {
+    const { evidence, published } = await measure({ lag: () => Infinity });
+    expect(evidence.motivoDeCorte).toContain("no llegó");
+    expect(published()).toBe("original");
+    expect(evidence.restaurado).toBe(true);
+  });
+
+  it("restaura el contenido original ante un fallo al mover el puntero", async () => {
+    const { evidence, published } = await measure({ failMove: (movement) => movement === 4 });
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", restaurado: true, motivoDeCorte: "Error: fallo simulado" });
+    expect(evidence.repeticiones).toHaveLength(2);
+    expect(published()).toBe("original");
+  });
+
+  it("insiste en restaurar y, si no puede, lo declara", async () => {
+    let attempts = 0;
+    const recovered = await measure({ failMove: (movement) => movement >= 3 && ++attempts < 4 }, 4);
+    expect(recovered.published()).toBe("original");
+    expect(recovered.evidence.restaurado).toBe(true);
+
+    const stuck = await measure({ failMove: (movement) => movement >= 3 });
+    expect(stuck.published()).toBe("b");
+    expect(stuck.evidence.restaurado).toBe(false);
+    expect(exitCodeOf(stuck.evidence)).toBe(1);
+  });
+
+  it("interrumpido, restaura", async () => {
+    const interruption = new AbortController();
+    const { evidence, published, moves } = await measure({ onMove: (movement) => movement === 3 && interruption.abort() }, 20, interruption.signal);
+    expect(moves.at(-1)).toBe("publicar:original");
+    expect(published()).toBe("original");
+    expect(evidence).toMatchObject({ veredicto: "INCOMPLETA", motivoDeCorte: "Interrumpido", restaurado: true });
+  });
+});
+
+describe("cálculo de regresiones", () => {
+  const sample = (instance: string, mark: string, sentAt: number, receivedAt = sentAt + 100) => ({ instance, status: 200, body: mark, sentAt, receivedAt });
+
+  it("cuenta lo pedido después de haber recibido lo nuevo, por instancia", () => {
+    const [before, after] = MARKS;
+    expect(countRegressions([sample("x", after, 0), sample("x", before, 200), sample("y", before, 200)], after)).toBe(1);
+  });
+
+  it("no cuenta respuestas que se cruzaron ni las de otra instancia", () => {
+    const [before, after] = MARKS;
+    expect(countRegressions([sample("x", after, 0, 100), sample("x", before, 50, 300), sample("y", before, 500)], after)).toBe(0);
+  });
+});
+
+describe("entradas", () => {
+  it("las marcas son dos y distintas", () => {
+    const [a, b] = marksFor(1_700_000_000_000);
+    expect([markOf(`x ${a} y`), markOf(b), markOf("nada")]).toEqual([a, b, null]);
+    expect(a).not.toBe(b);
+  });
+
+  it("simula por omisión; aplicar exige --salida y quién opera", () => {
+    expect(parseCriterionArguments([])).toEqual({ output: null, apply: false, by: null });
+    expect(parseCriterionArguments(["--aplicar", "--salida", "e.json", "--por", "ana"])).toMatchObject({ apply: true, by: "sitios-operador.ana" });
+    expect(() => parseCriterionArguments(["--aplicar", "--por", "ana"])).toThrow(UsageError);
+    expect(() => parseCriterionArguments(["--aplicar", "--salida", "e.json"])).toThrow(UsageError);
+    expect(() => parseCriterionArguments(["--comercio", "demo-a"])).toThrow(UsageError);
+  });
+
+  it("no repite la dirección al rechazarla", () => {
+    expect(serviceUrl({ NOVUSITIOS_URL_B: "https://ejemplo.example" }).host).toBe("ejemplo.example");
+    expect(serviceUrl({ NOVUSITIOS_URL_B: "http://demo-b.localhost:3000" }).port).toBe("3000");
+    for (const value of [undefined, "", "secreto", "http://secreto.example", "https://secreto.example/ruta", "https://u:p@secreto.example"]) {
+      expect(() => serviceUrl({ NOVUSITIOS_URL_B: value })).toThrow(UsageError);
+      expect(() => serviceUrl({ NOVUSITIOS_URL_B: value })).not.toThrow("secreto");
+    }
+  });
+
+  it("pide la portada con el token y lee la instancia, sin seguir redirecciones", async () => {
+    const calls: [URL, RequestInit][] = [];
+    const get = pageReader(new URL("https://ejemplo.example"), "t0k", (async (url: URL, init: RequestInit) => {
+      calls.push([url, init]);
+      return new Response("cuerpo", { status: 200, headers: { "x-novusitios-instancia": "i-1" } });
+    }) as unknown as typeof fetch);
+    expect(await get()).toEqual({ status: 200, instance: "i-1", body: "cuerpo" });
+    expect(calls[0]![1]).toMatchObject({ redirect: "manual", headers: { authorization: "Bearer t0k" } });
+  });
+});
