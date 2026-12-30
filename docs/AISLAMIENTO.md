@@ -125,17 +125,51 @@ hay que combinarla con el `ERROR` de lectura repetido. La propia consulta de `/h
 
 Cada ruta de `/api/` cuenta primero en la instancia (`lib/http/limite.ts`); lo que ese límite rechaza no llega a Firestore.
 Con `NOVUSITIOS_STORE=firestore` cuenta además entre instancias, en `limites` de `plataforma-estado`
-(`lib/http/limite-compartido.ts`): ventana fija, un documento por ámbito y clave, identificado por su HMAC con la sal de
-`ajustes/sal`. La dirección del visitante no se guarda. El ámbito lleva siempre el comercio, fijado por el servidor. Cada
-solicitud contada cuesta una lectura y una escritura (una rechazada, solo la lectura).
+(`lib/http/limite-compartido.ts`): ventana fija, un documento por ámbito y clave. El ámbito lleva siempre el comercio, fijado
+por el servidor. Cada solicitud contada cuesta una lectura y una escritura (una rechazada, solo la lectura). La ventana local
+nunca vence después que la compartida.
 
-- Si Firestore falla o tarda más de 1 s, vale el límite de la instancia y queda un `WARNING` «Límite compartido no
-  disponible» por ventana e instancia. En ese tiempo los topes se multiplican por el número de instancias.
-- Tope de mensajes por comercio (60 cada 10 minutos): al 80 % queda un `WARNING` y al rechazar, un `ERROR` «Tope de mensajes
-  de contacto alcanzado». El visitante ve el error: el mensaje no se descarta en silencio. Con `memoria` no hay aviso previo y
-  el rechazo se registra como `WARNING`.
-- No hay borrado: los documentos vencen por `expiraEn` (vencimiento automático de Firestore, que puede tardar); la vigencia
-  se comprueba con `venceEn`.
+La dirección del visitante no se guarda: el identificador del documento es su HMAC con la sal de `ajustes/sal`. La sal vive
+en la misma base que los datos, así que es **seudonimización, no anonimato**: quien lea la base puede probar direcciones.
+
+No hay borrado: los documentos vencen por `expiraEn` (vencimiento automático de Firestore, que puede tardar); la vigencia se
+comprueba con `venceEn`.
+
+### Cuándo vale solo el límite de la instancia
+
+En esos casos los topes se multiplican por el número de instancias y queda un `WARNING` «Límite compartido no disponible»
+con su `causa`, uno por causa, ventana de 10 minutos e instancia. El mensaje del error no se registra.
+
+| `causa` | Qué ocurrió |
+|---|---|
+| `plazo` | La cuenta tardó más de 1 s |
+| `permiso` | La cuenta del servicio no tiene permiso sobre la base |
+| `sal` | No se pudo leer o crear la sal |
+| `tope` | 100 operaciones sin respuesta, o 600 cuentas compartidas en el último minuto |
+| `corte` | Cortacircuito abierto tras un fallo: 5 s, que se duplican hasta 60 s, y un solo sondeo |
+| `otro` | Cualquier otro fallo, incluida la contención |
+
+**No solo ocurre por caída o lentitud.** Cada cuenta es una transacción sobre un documento, con dos intentos: una ráfaga
+sobre una misma clave produce contención, y **eso se puede provocar**. Además, un fallo abre el cortacircuito para todas las
+claves de la instancia. Medido contra el emulador (no contra Firestore real): en una ráfaga de 40 solicitudes sobre una clave
+con tope 5, repartidas como 40 instancias distintas, pasaron las 40. Dentro de una sola instancia el límite local sigue
+valiendo.
+
+### Tope de mensajes por comercio
+
+60 cada 10 minutos. Al 80 % queda un `WARNING` y al llegar a 60, un `ERROR` «Tope de mensajes de contacto alcanzado» (uno
+por ventana e instancia que lo observe). El visitante ve el error: el mensaje no se descarta en silencio. Con `memoria` no hay
+aviso previo y el rechazo se registra como `WARNING`.
+
+El tope rige ahora en todas las instancias juntas, así que **agotarlo es más barato que antes**: bastan 12 direcciones con
+5 mensajes cada una para dejar al comercio sin formulario durante el resto de la ventana.
+
+### Antes de producción
+
+- [ ] Máximo de instancias explícito y alerta de presupuesto.
+- [ ] Reto anti-robot o contador fragmentado para el tope por comercio.
+- [ ] Sal en el gestor de secretos, fuera de la base que la usa.
+- [ ] Medir contención y latencia reales, incluido el primer arranque.
 
 ## Qué comprueba y qué no
 
