@@ -155,6 +155,35 @@ describe("publicación", () => {
     expect((await pointer()).numero).toBe(1);
   });
 
+  it("no aplica un plan armado a mano ni uno modificado", async () => {
+    await register();
+    const revision = await put("revisiones", site("Segunda"));
+    const issue = () => planChange(deps, change({ action: "publicar", revision }));
+    const plan = await issue();
+    const forged = { tenantId: "demo-b", to: { ...plan.to, base: "sitio-demo-a" }, numero: 99, by: "" };
+    await rejects(applyChange(deps, { ...plan, ...forged }), "Solo se aplican los planes que emite planChange");
+    await rejects(applyChange(deps, { ...plan }), "Solo se aplican los planes que emite planChange");
+
+    const cases: [(tampered: typeof plan) => void, string][] = [
+      [(p) => void (p.tenantId = "demo-b"), "no es de este comercio"],
+      [(p) => void (p.tenantId = "demo-a/x"), "Identificador de comercio inválido"],
+      [(p) => void (p.to.base = "sitio-demo-b"), "no es de este comercio"],
+      [(p) => void (p.numero = 1), "El número del plan no es válido"],
+      [(p) => void (p.numero = 99), "se modificó después de emitirse"],
+      [(p) => void (p.by = ""), "Falta quién hace el cambio"],
+      [(p) => void (p.reason = "no"), "de 5 a 200 caracteres"],
+      [(p) => void (p.to.revision = "0".repeat(64)), "se modificó después de emitirse"],
+    ];
+    for (const [tamper, message] of cases) {
+      const tampered = await issue();
+      tamper(tampered);
+      await rejects(applyChange(deps, tampered), message);
+    }
+    expect(await audits()).toHaveLength(1);
+    expect((await pointer()).numero).toBe(1);
+    await expect(applyChange(deps, plan)).resolves.toMatchObject({ numero: 2 });
+  });
+
   it("revertir tras cambiar el catálogo conserva el catálogo nuevo", async () => {
     const first = await register();
     const second = await put("revisiones", site("Segunda"));

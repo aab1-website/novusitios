@@ -156,12 +156,35 @@ async function validateSnapshot(deps: Deps, tenantId: string, snapshot: Snapshot
   if (contrast.length > 0) reject(`Contraste insuficiente y no aceptado: ${contrast.map((issue) => issue.pair).join(", ")}`);
 }
 
+/** Planes que emitió `planChange`, con su contenido al emitirlos. */
+const issuedPlans = new WeakMap<Plan, string>();
+
+function isValidReason(reason: string): boolean {
+  return reason.length >= 5 && reason.length <= 200 && reason === reason.trim();
+}
+
+/** Repite, justo antes de escribir, las comprobaciones de las que depende dónde y a nombre de quién se escribe. */
+function assertWritable(plan: Plan): void {
+  const issued = issuedPlans.get(plan);
+  if (issued === undefined) reject("Solo se aplican los planes que emite planChange");
+  const { tenantId, numero, from, to, by, reason, lastUpdateTime } = plan;
+  if (!TENANT_ID_REGEX.test(tenantId)) reject("Identificador de comercio inválido");
+  if (!isContentDatabaseOf(tenantId, to.base)) reject("La base indicada no es de este comercio");
+  const first = from === null;
+  if (!Number.isSafeInteger(numero) || numero < 1 || (numero === 1) !== first || (lastUpdateTime === null) !== first) {
+    reject("El número del plan no es válido");
+  }
+  if (by === "") reject("Falta quién hace el cambio");
+  if (!isValidReason(reason)) reject("El motivo debe tener de 5 a 200 caracteres");
+  if (JSON.stringify(plan) !== issued) reject("El plan se modificó después de emitirse");
+}
+
 /** Calcula el cambio y comprueba sus reglas. Solo lee. */
 export async function planChange(deps: Deps, change: Change): Promise<Plan> {
   const { action, tenantId } = change;
   if (!TENANT_ID_REGEX.test(tenantId)) reject("Identificador de comercio inválido");
   const reason = change.reason.trim();
-  if (reason.length < 5 || reason.length > 200) reject("El motivo debe tener de 5 a 200 caracteres");
+  if (!isValidReason(reason)) reject("El motivo debe tener de 5 a 200 caracteres");
   if (change.by === "") reject("Falta quién hace el cambio");
 
   const stored = await deps.publication.collection(POINTERS_COLLECTION).doc(tenantId).get();
@@ -196,7 +219,7 @@ export async function planChange(deps: Deps, change: Change): Promise<Plan> {
 
   await validateSnapshot(deps, tenantId, to, config);
 
-  return {
+  const plan: Plan = {
     tenantId,
     action,
     numero: (current?.numero ?? 0) + 1,
@@ -209,10 +232,13 @@ export async function planChange(deps: Deps, change: Change): Promise<Plan> {
     reason,
     lastUpdateTime: stored.updateTime ?? null,
   };
+  issuedPlans.set(plan, JSON.stringify(plan));
+  return plan;
 }
 
 /** Escribe auditoría y puntero en un lote atómico: si algo cambió desde el plan, no se escribe ninguno. */
 export async function applyChange(deps: Pick<Deps, "publication">, plan: Plan): Promise<{ numero: number; version: string }> {
+  assertWritable(plan);
   const { publication } = deps;
   const { tenantId, numero, from, to, by } = plan;
   const batch = publication.batch();
