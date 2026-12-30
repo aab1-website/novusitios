@@ -59,20 +59,19 @@ function formFields(text: string): Record<string, string> | undefined {
 
 /**
  * Cupo de mensajes del comercio. Los avisos no llevan datos de quien envía. Al alcanzarlo, todos los visitantes quedan sin
- * formulario: con el límite compartido se avisa antes (WARNING) y el tope es un ERROR.
+ * formulario: con el límite compartido se avisa al 80 % (WARNING) y al llegar al tope (ERROR); en memoria, solo al rechazar.
  */
 async function withinTenantQuota(tenantId: string): Promise<boolean> {
-  const admitted = await permitirCompartido(`contacto-total:${tenantId}`, "total", MAX_TENANT_MESSAGES, WINDOW_MS, (count) => {
-    if (count === TENANT_WARNING_COUNT) {
-      console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto al 80 %", tenantId }));
-    }
+  const admitted = await permitirCompartido(`contacto-total:${tenantId}`, "total", MAX_TENANT_MESSAGES, WINDOW_MS, (count, expiresAt) => {
+    if (count < TENANT_WARNING_COUNT) return;
+    const full = count >= MAX_TENANT_MESSAGES;
+    // Un aviso de cada nivel por ventana (la identifica su vencimiento) e instancia.
+    if (!permitir(full ? "contacto-total-lleno" : "contacto-total-cerca", `${tenantId}|${expiresAt}`, 1, WINDOW_MS)) return;
+    if (full) console.error(JSON.stringify({ severity: "ERROR", message: "Tope de mensajes de contacto alcanzado", tenantId }));
+    else console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto al 80 %", tenantId }));
   });
-  // Un solo aviso del tope por ventana e instancia.
-  if (!admitted && permitir("contacto-total-aviso", tenantId, 1, WINDOW_MS)) {
-    const severity = storeKind() === "firestore" ? "ERROR" : "WARNING";
-    const line = JSON.stringify({ severity, message: "Tope de mensajes de contacto alcanzado", tenantId });
-    if (severity === "ERROR") console.error(line);
-    else console.warn(line);
+  if (!admitted && storeKind() === "memoria" && permitir("contacto-total-aviso", tenantId, 1, WINDOW_MS)) {
+    console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto alcanzado", tenantId }));
   }
   return admitted;
 }

@@ -16,7 +16,7 @@ const shared = vi.hoisted(() => ({
   counts: new Map<string, { count: number; expiresAt: number }>(),
   calls: [] as { scope: string; key: string }[],
   /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
-  mode: "normal" as "normal" | "caida" | "sin-permiso" | "colgado" | "sin-comercio",
+  mode: "normal" as "normal" | "caida" | "sin-confirmacion" | "sin-permiso" | "colgado" | "sin-comercio",
   saltFailures: 0,
   saltHangs: false,
   saltReads: 0,
@@ -50,6 +50,8 @@ vi.mock("@novusitios/almacen", () => ({
     if (window === undefined || now >= window.expiresAt) shared.counts.set(id, (window = { count: 0, expiresAt: now + windowMs }));
     if (window.count >= max) return { admitted: false, count: window.count, expiresAt: window.expiresAt };
     window.count += 1;
+    // Se escribe, pero la confirmación no llega.
+    if (shared.mode === "sin-confirmacion") throw new Error("sin confirmación");
     return { admitted: true, count: window.count, expiresAt: window.expiresAt };
   }),
 }));
@@ -306,17 +308,40 @@ describe("rutas con el límite compartido", () => {
     expect((await send(62, "demo-c.example")).status).toBe(429);
   });
 
-  it("avisa al 80 % del cupo con WARNING y al alcanzarlo con un solo ERROR", async () => {
-    const near = line("WARNING", "Tope de mensajes de contacto al 80 %", "demo-a");
-    const full = line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a");
-    for (let i = 1; i <= 47; i++) await send(i);
-    expect(warnings()).toEqual([]);
-    for (let i = 48; i <= 60; i++) await send(i);
-    expect(warnings()).toEqual([near]);
-    expect(logged).not.toContain(full);
-    for (const i of [61, 62]) expect((await send(i)).status).toBe(429);
-    expect(logged.filter((entry) => entry === full)).toHaveLength(1);
-    expect(warnings()).toEqual([near]);
+  const near = line("WARNING", "Tope de mensajes de contacto al 80 %", "demo-a");
+  const full = line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a");
+  const times = (entry: string) => logged.filter((found) => found === entry).length;
+
+  it("avisa al 80 % con un WARNING y al llegar al mensaje 60 con un ERROR, una vez por ventana", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (const window of [1, 2]) {
+      for (let i = 1; i <= 47; i++) await send(i);
+      expect([times(near), times(full)]).toEqual([window - 1, window - 1]);
+      for (let i = 48; i <= 59; i++) await send(i);
+      expect([times(near), times(full)]).toEqual([window, window - 1]);
+      expect((await send(60)).status).toBe(201);
+      expect([times(near), times(full)]).toEqual([window, window]);
+      for (const i of [61, 62]) expect((await send(i)).status).toBe(429);
+      expect([times(near), times(full)]).toEqual([window, window]);
+      vi.advanceTimersByTime(WINDOW);
+    }
+    expect(warnings().filter((entry) => entry.includes("alcanzado"))).toEqual([]);
+  });
+
+  it("el aviso del 80 % no se pierde si falla la confirmación del mensaje 48", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const fromAnother = (i: number) => (otherInstance(), send(i));
+    for (let i = 1; i <= 47; i++) await fromAnother(i);
+    shared.mode = "sin-confirmacion";
+    await fromAnother(48);
+    expect(times(near)).toBe(0);
+    shared.mode = "normal";
+    vi.advanceTimersByTime(5_000);
+    await fromAnother(49);
+    expect(times(near)).toBe(1);
+    await send(50);
+    await send(51);
+    expect(times(near)).toBe(1);
   });
 
   it("con Firestore caído, el tope local del comercio sigue rechazando", async () => {
