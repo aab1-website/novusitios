@@ -61,6 +61,15 @@ const RETAINED_SNAPSHOTS = 4;
 /** Espera antes de volver a leer un contenido inválido: se duplica en cada fallo, hasta el tope. */
 const INVALID_FIRST_WAIT_MS = 5_000;
 const INVALID_MAX_WAIT_MS = 300_000;
+/**
+ * Vencimiento de una lectura de contenido, propio y mayor que los plazos de un ciclo: una lectura lenta sigue en curso entre
+ * ciclos y termina cargando. Vencida, se espera antes de pedirla otra vez: el doble en cada vencimiento, hasta el tope.
+ */
+const READ_EXPIRY_MS = 30_000;
+const SLOW_FIRST_WAIT_MS = 5_000;
+const SLOW_MAX_WAIT_MS = 300_000;
+/** Lecturas de contenido sin respuesta que admite un comercio (el SDK no permite cancelarlas). */
+const MAX_PENDING_PER_TENANT = 6;
 
 type Cause = "puntero" | "base" | "contenido" | "lectura" | "plazo" | "validacion" | "dominio-repetido" | "anterior";
 type Fault = { tenantId: string; causa: Cause; antiguedadSegundos?: number };
@@ -74,7 +83,7 @@ class LoadFault extends Error {
 /** Un comercio en un estado publicado, ya validado por sí solo. */
 type Loaded = { key: string; validated: ValidatedRecord; single: TenantStore; contentKeys: readonly string[] };
 type Tenants = ReadonlyMap<string, Loaded>;
-type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[]; keys: Set<string>; confirmed: Set<string> };
+type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[]; keys: Set<string>; contentKeys: Set<string>; confirmed: Set<string> };
 /** Lo que se sirve: el almacén conjunto y los comercios que entraron en él. */
 type View = { key: string; store: TenantStore; served: Tenants; startedAt: number };
 
@@ -99,6 +108,12 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   const contents = new Map<string, unknown>();
   /** Contenido que no sirvió, por comercio y hashes: el identificador es el del contenido, así que releerlo no lo arregla. */
   const invalid = new Map<string, { causa: Cause; wait: number; until: number }>();
+  /** Lecturas en curso por la misma clave: los ciclos siguientes esperan la misma en vez de abrir otra. */
+  const reading = new Map<string, { promise: Promise<unknown>; startedAt: number; expire: () => void }>();
+  /** Claves cuya última lectura venció. */
+  const slow = new Map<string, { wait: number; until: number }>();
+  /** Lecturas sin respuesta de cada comercio, también las vencidas. */
+  const pending = new Map<string, number>();
   let loaded: Tenants = new Map();
   let previous: Tenants = new Map();
   /** Comercios servidos en las instantáneas anteriores, de la más nueva a la más vieja. */
@@ -127,33 +142,63 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     return secondsSince(oldest.length === 0 ? view.startedAt : Math.min(...oldest));
   }
 
-  async function content(tenantId: string, base: string, kind: ContentKind, hash: string): Promise<{ key: string; value: unknown }> {
-    const key = `${tenantId}|${base}|${kind}|${hash}`;
-    let value = contents.get(key);
-    if (value === undefined) {
-      try {
-        value = await readContent(contentClient(base), kind, tenantId, hash);
-      } catch (error) {
-        // `ContentError`: falta o no es lo que debe. Otro error es del servicio y se reintenta en el ciclo siguiente.
-        throw new LoadFault(error instanceof ContentError ? "contenido" : "lectura");
-      }
-      contents.set(key, value);
+  /** La lectura en curso de esa clave, o una nueva si ni la espera tras un vencimiento ni el tope lo impiden. */
+  function contentRead(tenantId: string, base: string, kind: ContentKind, hash: string, key: string): Promise<unknown> {
+    const running = reading.get(key);
+    if (running !== undefined) {
+      if (clock() - running.startedAt < READ_EXPIRY_MS) return running.promise;
+      const wait = Math.min((slow.get(key)?.wait ?? SLOW_FIRST_WAIT_MS / 2) * 2, SLOW_MAX_WAIT_MS);
+      slow.set(key, { wait, until: clock() + wait });
+      reading.delete(key);
+      // Libera a quienes la esperaban; la petición al servicio sigue contando hasta que responda.
+      running.expire();
     }
-    return { key, value };
+    const count = pending.get(tenantId) ?? 0;
+    if (clock() < (slow.get(key)?.until ?? -Infinity) || count >= MAX_PENDING_PER_TENANT) return Promise.reject(new LoadFault("plazo"));
+    pending.set(tenantId, count + 1);
+    const entry = { startedAt: clock(), expire: () => {}, promise: Promise.resolve() as Promise<unknown> };
+    entry.promise = new Promise((resolve, reject) => {
+      entry.expire = () => reject(new LoadFault("plazo"));
+      void Promise.resolve()
+        .then(() => readContent(contentClient(base), kind, tenantId, hash))
+        .then(
+          (value) => {
+            // Aunque llegue fuera de plazo, queda para el ciclo siguiente.
+            contents.set(key, value);
+            slow.delete(key);
+            resolve(value);
+          },
+          // `ContentError`: falta o no es lo que debe. Otro error es del servicio y se reintenta en el ciclo siguiente.
+          (error: unknown) => reject(new LoadFault(error instanceof ContentError ? "contenido" : "lectura")),
+        )
+        .finally(() => {
+          pending.set(tenantId, pending.get(tenantId)! - 1);
+          if (reading.get(key) === entry) reading.delete(key);
+        });
+    });
+    entry.promise.catch(() => {});
+    reading.set(key, entry);
+    return entry.promise;
   }
 
-  async function loadSnapshot(tenantId: string, snapshot: SnapshotDoc, keys: Set<string>): Promise<Loaded> {
+  async function content(tenantId: string, base: string, kind: ContentKind, hash: string, wanted: Set<string>): Promise<{ key: string; value: unknown }> {
+    const key = `${tenantId}|${base}|${kind}|${hash}`;
+    wanted.add(key);
+    return { key, value: contents.get(key) ?? (await contentRead(tenantId, base, kind, hash, key)) };
+  }
+
+  async function loadSnapshot(tenantId: string, snapshot: SnapshotDoc, cycle: Read): Promise<Loaded> {
     const { base, config, revision, catalogo, medios } = snapshot;
     if (!isContentDatabaseOf(tenantId, base)) throw new LoadFault("base");
     const secrets = secretsFor(tenantId);
     const key = JSON.stringify([tenantId, base, config, revision, catalogo, medios, secrets]);
-    keys.add(key);
+    cycle.keys.add(key);
     const known = [loaded.get(tenantId), previous.get(tenantId)].find((entry) => entry?.key === key);
     if (known !== undefined) return known;
     const failed = invalid.get(key);
     if (failed !== undefined && clock() < failed.until) throw new LoadFault(failed.causa);
     try {
-      const result = await download(tenantId, snapshot, secrets, key);
+      const result = await download(tenantId, snapshot, secrets, key, cycle.contentKeys);
       invalid.delete(key);
       return result;
     } catch (error) {
@@ -166,12 +211,12 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     }
   }
 
-  async function download(tenantId: string, snapshot: SnapshotDoc, secrets: TenantSecrets, key: string): Promise<Loaded> {
+  async function download(tenantId: string, snapshot: SnapshotDoc, secrets: TenantSecrets, key: string, wanted: Set<string>): Promise<Loaded> {
     const { base, config, revision, catalogo, medios } = snapshot;
     const [site, catalog, media] = await Promise.all([
-      content(tenantId, base, "revisiones", revision),
-      content(tenantId, base, "catalogos", catalogo),
-      content(tenantId, base, "medios", medios),
+      content(tenantId, base, "revisiones", revision, wanted),
+      content(tenantId, base, "catalogos", catalogo, wanted),
+      content(tenantId, base, "medios", medios, wanted),
     ]);
     // Los topes van antes de validar: recorrer cientos de miles de registros detendría el proceso.
     if (Buffer.byteLength(config, "utf8") > MAX_CONTENT_BYTES || tooManyRecords("catalogos", catalog.value) || tooManyRecords("medios", media.value)) {
@@ -199,7 +244,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
   async function read(): Promise<Read> {
     const pointers = await readPointers(publication);
-    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set(), confirmed: new Set() };
+    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set(), contentKeys: new Set(), confirmed: new Set() };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new LoadFault("plazo")), view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
@@ -222,14 +267,14 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         // La excepción del comercio de referencia es solo para el archivo local: desde la base no se admite.
         if (!pointer.success || pointer.data.tenantId !== id || id === REFERENCE_TENANT_ID) return keep("puntero");
         try {
-          next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data, next.keys)));
+          next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data, next)));
           next.confirmed.add(id);
         } catch (error) {
           return keep(error instanceof LoadFault ? error.causa : "validacion");
         }
         if (pointer.data.anterior === null) return;
         try {
-          next.previous.set(id, await inTime(loadSnapshot(id, pointer.data.anterior, next.keys)));
+          next.previous.set(id, await inTime(loadSnapshot(id, pointer.data.anterior, next)));
         } catch {
           next.faults.push({ tenantId, causa: "anterior" });
         }
@@ -274,7 +319,11 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     for (const tenantId of confirmedAt.keys()) if (!loaded.has(tenantId)) confirmedAt.delete(tenantId);
     view = { key, store, served, startedAt };
     const used = new Set([loaded, previous, ...history].flatMap((tenants) => [...tenants.values()].flatMap((entry) => entry.contentKeys)));
-    for (const contentKey of contents.keys()) if (!used.has(contentKey)) contents.delete(contentKey);
+    // Lo ya descargado de un comercio que no llegó a cargar entero se conserva para el ciclo siguiente.
+    const incomplete = next.faults.filter(({ causa }) => causa === "plazo" || causa === "lectura" || causa === "anterior");
+    const keep = [...next.contentKeys].filter((contentKey) => incomplete.some(({ tenantId }) => contentKey.startsWith(`${tenantId}|`)));
+    for (const contentKey of contents.keys()) if (!used.has(contentKey) && !keep.includes(contentKey)) contents.delete(contentKey);
+    for (const slowKey of slow.keys()) if (!next.contentKeys.has(slowKey)) slow.delete(slowKey);
     for (const invalidKey of invalid.keys()) if (!next.keys.has(invalidKey)) invalid.delete(invalidKey);
     if (next.faults.length > 0) logError("Comercios excluidos o con datos anteriores", { faults: next.faults });
     return view;

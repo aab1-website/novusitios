@@ -481,6 +481,79 @@ describe("catálogo guardado con registros que la aplicación descarta", () => {
   });
 });
 
+describe("lecturas colgadas o lentas", () => {
+  /** La base de B responde a los `delay()` ms; con `Infinity`, nunca. */
+  function slowB(cloud: ReturnType<typeof fakeCloud>, delay: () => number) {
+    const reads = { b: 0 };
+    const contentClient = ((databaseId: string) => {
+      const real = cloud.contentClient(databaseId);
+      if (databaseId !== "sitio-demo-b") return real;
+      return {
+        databaseId,
+        collection: (kind: string) => ({
+          doc: (hash: string) => ({
+            get: async () => {
+              reads.b += 1;
+              const millis = delay();
+              if (millis > 0) await new Promise((resolve) => (millis === Infinity ? undefined : setTimeout(resolve, millis)));
+              return real.collection(kind).doc(hash).get();
+            },
+          }),
+        }),
+      };
+    }) as never;
+    return { reads, contentClient };
+  }
+
+  /** Ciclos de 5 s con el reloj y los temporizadores a la par. */
+  async function cycles(cloud: ReturnType<typeof fakeCloud>, source: ReturnType<ReturnType<typeof fakeCloud>["source"]>, count: number) {
+    let store!: TenantStore;
+    for (let i = 0; i < count; i++) {
+      const reading = source.current();
+      await vi.advanceTimersByTimeAsync(5_000);
+      store = await reading;
+      cloud.state.now += 5_000;
+    }
+    return store;
+  }
+
+  it("un comercio colgado no acumula más de 6 lecturas pendientes en 10 minutos, y los demás siguen", async () => {
+    vi.useFakeTimers();
+    const { cloud, records } = await published();
+    const { reads, contentClient } = slowB(cloud, () => Infinity);
+    const source = cloud.source({ contentClient });
+    await cycles(cloud, source, 60);
+    cloud.publish(changed(records[0]!, 8));
+    const store = await cycles(cloud, source, 60);
+    expect(reads.b).toBe(6);
+    expect(price(store)).toBe(8_000);
+    expect(store.byId("demo-b")).toBeNull();
+  });
+
+  it("en frío, un comercio con lecturas de 5,5 s termina cargando sin pedirlas de nuevo", async () => {
+    vi.useFakeTimers();
+    const { cloud } = await published();
+    const { reads, contentClient } = slowB(cloud, () => 5_500);
+    const store = await cycles(cloud, cloud.source({ contentClient }), 3);
+    expect(store.byId("demo-b")).not.toBeNull();
+    expect(reads.b).toBe(3);
+  });
+
+  it("en caliente, su publicación nueva con lecturas de 5,5 s termina llegando", async () => {
+    vi.useFakeTimers();
+    const { cloud, records } = await published();
+    let millis = 0;
+    const { contentClient } = slowB(cloud, () => millis);
+    const source = cloud.source({ contentClient });
+    const before = (await cycles(cloud, source, 1)).version("demo-b");
+    millis = 5_500;
+    cloud.publish(changed(records[1]!, 9));
+    const store = await cycles(cloud, source, 3);
+    expect(store.version("demo-b")).not.toBe(before);
+    expect(price(store, "demo-b")).toBe(9_000);
+  });
+});
+
 describe("elección del almacén", () => {
   it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
     vi.resetModules();
