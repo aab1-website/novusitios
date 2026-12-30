@@ -17,6 +17,7 @@ const shared = vi.hoisted(() => ({
   /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
   mode: "normal" as "normal" | "caida" | "colgado" | "sin-comercio",
   saltFailures: 0,
+  saltReads: 0,
   createClient: vi.fn(() => ({})),
 }));
 
@@ -30,6 +31,7 @@ vi.mock("@novusitios/almacen", () => ({
   STATE_DATABASE: "plataforma-estado",
   createClient: shared.createClient,
   readSharedSalt: async () => {
+    shared.saltReads += 1;
     if (shared.saltFailures-- > 0) throw new Error("sin sal");
     return Buffer.alloc(32);
   },
@@ -61,6 +63,10 @@ beforeEach(() => {
   shared.counts.clear();
   shared.calls.length = 0;
   logged.length = 0;
+  shared.saltFailures = 0;
+  shared.saltReads = 0;
+  shared.createClient.mockClear();
+  newProcess();
   otherInstance();
   for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation((...args) => void logged.push(args.join(" ")));
 });
@@ -71,18 +77,66 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** Sin cliente, sal, pendientes ni cortacircuito de la prueba anterior. */
+const newProcess = () => delete (globalThis as { [key: symbol]: unknown })[Symbol.for("novusitios.limite.compartido")];
+
 const WINDOW = 600_000;
 const warnings = () => logged.filter((line) => line.includes('"WARNING"'));
 const line = (severity: string, message: string, tenantId: string) => JSON.stringify({ severity, message, tenantId });
 
 describe("permitirCompartido", () => {
-  it("un limitador que no se pudo crear no se conserva; mientras, vale el local", async () => {
+  it("con la sal fallando, un solo cliente y una sola lectura en curso; luego se reintenta con el mismo cliente", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     shared.saltFailures = 1;
-    expect(await permitirCompartido("s:demo-a", "192.0.2.1", 5, WINDOW)).toBe(true);
-    expect(shared.calls).toEqual([]);
-    expect(await permitirCompartido("s:demo-a", "192.0.2.1", 5, WINDOW)).toBe(true);
-    expect(shared.calls).toHaveLength(1);
+    const results = await Promise.all(Array.from({ length: 10 }, (_, i) => permitirCompartido("s:demo-a", `${i}`, 5, WINDOW)));
+    expect(results).toEqual(Array(10).fill(true));
+    expect([shared.createClient.mock.calls.length, shared.saltReads, shared.calls.length]).toEqual([1, 1, 0]);
+    vi.advanceTimersByTime(5_000);
+    expect(await permitirCompartido("s:demo-a", "a", 5, WINDOW)).toBe(true);
+    expect([shared.createClient.mock.calls.length, shared.saltReads, shared.calls.length]).toEqual([1, 2, 1]);
     expect(shared.createClient).toHaveBeenLastCalledWith({ databaseId: "plataforma-estado", env: "staging" });
+  });
+
+  it("con Firestore colgado, nunca hay más de 100 operaciones pendientes y con el corte abierto ninguna nueva", async () => {
+    await permitirCompartido("s:demo-a", "previa", 5, WINDOW);
+    shared.calls.length = 0;
+    shared.mode = "colgado";
+    vi.useFakeTimers();
+    const burst = (name: string, size: number) => Promise.all(Array.from({ length: size }, (_, i) => permitirCompartido("s:demo-a", `${name}-${i}`, 5, WINDOW)));
+    const first = burst("a", 500);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shared.calls).toHaveLength(100);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await first).toEqual(Array(500).fill(true));
+    expect(await burst("b", 500)).toEqual(Array(500).fill(true));
+    // Vencida la pausa, las 100 siguen sin respuesta: tampoco sale el sondeo.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await burst("c", 10)).toEqual(Array(10).fill(true));
+    expect(shared.calls).toHaveLength(100);
+  });
+
+  it("tras un fallo solo cuenta local durante la pausa, que se duplica hasta 60 s, y sondea con una sola operación", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let next = 0;
+    const burst = () => Promise.all(Array.from({ length: 5 }, () => permitirCompartido("s:demo-a", `${next++}`, 5, WINDOW)));
+    shared.mode = "caida";
+    await permitirCompartido("s:demo-a", "primera", 5, WINDOW);
+    expect(shared.calls).toHaveLength(1);
+    let expected = 1;
+    for (const pause of [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]) {
+      vi.advanceTimersByTime(pause - 1);
+      await burst();
+      expect(shared.calls).toHaveLength(expected);
+      vi.advanceTimersByTime(1);
+      await burst();
+      expect(shared.calls).toHaveLength(++expected);
+    }
+    shared.mode = "normal";
+    vi.advanceTimersByTime(60_000);
+    await burst();
+    expect(shared.calls).toHaveLength(++expected);
+    await burst();
+    expect(shared.calls).toHaveLength(expected + 5);
   });
 
   it("con el almacén en memoria no cuenta fuera de la instancia", async () => {

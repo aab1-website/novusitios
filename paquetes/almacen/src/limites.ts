@@ -53,6 +53,7 @@ export function createSharedLimiter(db: Firestore, { salt }: { salt: Buffer }): 
       if (window.cuenta >= max) return { admitted: false, count: window.cuenta, expiresAt };
       transaction.update(ref, { cuenta: window.cuenta + 1 });
       return { admitted: true, count: window.cuenta + 1, expiresAt };
-    });
+      // Dos intentos: bajo contención no tiene sentido insistir, quien llama usa su límite local.
+    }, { maxAttempts: 2 });
   };
 }

@@ -60,10 +60,16 @@ describe("límite compartido", () => {
     expect(results.map(({ expiresAt }) => expiresAt)).toEqual(Array(4).fill(NOW + WINDOW));
   });
 
-  it("20 solicitudes simultáneas con tope 5 admiten exactamente 5", async () => {
+  it("20 solicitudes simultáneas con tope 5 nunca admiten más de 5; las abortadas por contención no cuentan", async () => {
     const limits = [await limiter(), await limiter()];
-    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => limits[i % 2]!("contacto:demo-a", "192.0.2.1", 5, WINDOW, NOW)));
-    expect(results.filter(({ admitted }) => admitted)).toHaveLength(5);
+    const call = (i: number) => limits[i % 2]!("contacto:demo-a", "192.0.2.1", 5, WINDOW, NOW);
+    const settled = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => call(i)));
+    let admitted = settled.filter((result) => result.status === "fulfilled" && result.value.admitted).length;
+    // Con dos intentos, parte de la ráfaga se aborta (código gRPC 10): quien llama usa entonces su límite local.
+    for (const result of settled) if (result.status === "rejected") expect(result.reason).toMatchObject({ code: 10 });
+    expect(admitted).toBeLessThanOrEqual(5);
+    for (let i = 0; i < 6; i++) if ((await call(i)).admitted) admitted += 1;
+    expect(admitted).toBe(5);
     expect((await documents()).map(({ data }) => data.cuenta)).toEqual([5]);
   });
 
