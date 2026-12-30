@@ -66,7 +66,8 @@ const INSTANCE_HEADER = "x-novusitios-instancia";
 const MARK = /medicion-(\d+)/;
 
 export type Page = { status: number; instance: string | null; body: string };
-type Sample = Page & { sentAt: number; receivedAt: number };
+/** De cada respuesta solo se guarda lo que se juzga, nunca el cuerpo: son miles. */
+export type Sample = { status: number; instance: string | null; mark: string | null; brand: boolean; sentAt: number; receivedAt: number };
 
 export type Publisher = {
   /** Revisión publicada ahora. */
@@ -180,12 +181,12 @@ export const markOf = (body: string): string | null => MARK.exec(body)?.[0] ?? n
  */
 export function countRegressions(samples: readonly Sample[], target: string): number {
   const firstNew = new Map<string, number>();
-  for (const { instance, status, body, receivedAt } of samples) {
-    if (instance === null || status !== 200 || markOf(body) !== target) continue;
+  for (const { instance, status, mark, receivedAt } of samples) {
+    if (instance === null || status !== 200 || mark !== target) continue;
     firstNew.set(instance, Math.min(receivedAt, firstNew.get(instance) ?? receivedAt));
   }
   return samples.filter(
-    ({ instance, status, body, sentAt }) => instance !== null && status === 200 && markOf(body) !== target && sentAt > (firstNew.get(instance) ?? Infinity),
+    ({ instance, status, mark, sentAt }) => instance !== null && status === 200 && mark !== target && sentAt > (firstNew.get(instance) ?? Infinity),
   ).length;
 }
 
@@ -199,7 +200,7 @@ function median(values: readonly number[]): number | null {
 const seconds = (ms: number): number => Math.round(Math.max(0, ms) / 100) / 10;
 
 /** Tráfico a la portada: una ráfaga cada 0,5 s mientras alguien esté esperando. */
-function traffic(ports: Ports) {
+export function traffic(ports: Pick<Ports, "get" | "now" | "sleep">) {
   const samples: Sample[] = [];
   const inFlight = new Set<Promise<void>>();
   const send = () => {
@@ -208,8 +209,8 @@ function traffic(ports: Ports) {
       .get()
       // Sin detalle: el mensaje de un fallo de red puede llevar la dirección.
       .catch((): Page => ({ status: 0, instance: null, body: "" }))
-      .then((page) => {
-        samples.push({ ...page, sentAt, receivedAt: ports.now() });
+      .then(({ status, instance, body }) => {
+        samples.push({ status, instance, mark: markOf(body), brand: body.includes(demoSiteB.brand.name), sentAt, receivedAt: ports.now() });
         inFlight.delete(request);
       });
     inFlight.add(request);
@@ -242,7 +243,7 @@ async function precheck(ports: Ports, load: Traffic, evidence: Evidence, signal?
     checkInterrupted(signal);
     await load.tick();
     evidence.instanciasAlEmpezar = instancesOf(load.samples).size;
-    if (load.samples.some(({ status, body }) => status !== 200 || !body.includes(demoSiteB.brand.name))) {
+    if (load.samples.some(({ status, brand }) => status !== 200 || !brand)) {
       throw new Stop("La portada no responde como el comercio de prueba: no se escribió nada");
     }
   } while (evidence.instanciasAlEmpezar < REQUIRED_INSTANCES && ports.now() - start < PRECHECK_LIMIT_MS);
@@ -280,7 +281,7 @@ async function setUp(ports: Ports, load: Traffic, revision: string, mark: string
   for (;;) {
     checkInterrupted(signal);
     const window = load.samples.filter(({ sentAt, status }) => sentAt >= startedAt && status === 200);
-    const showing = instancesOf(window.filter(({ body }) => markOf(body) === mark));
+    const showing = instancesOf(window.filter((sample) => sample.mark === mark));
     const elapsed = ports.now() - writtenAt;
     if (elapsed >= pause && showing.size >= REQUIRED_INSTANCES) return;
     if (elapsed >= SETUP_LIMIT_MS) throw new Stop("La versión de partida no llegó a las 3 instancias (¿el servicio lee de Firestore?)");
@@ -302,8 +303,8 @@ async function repetition(
     const window = load.samples.filter(({ sentAt }) => sentAt >= startedAt);
     const answered = instancesOf(window.filter(({ sentAt }) => sentAt >= writtenAt));
     const firstNew = new Map<string, number>();
-    for (const { instance, status, body, receivedAt } of window) {
-      if (instance === null || status !== 200 || markOf(body) !== mark) continue;
+    for (const { instance, status, mark: seen, receivedAt } of window) {
+      if (instance === null || status !== 200 || seen !== mark) continue;
       firstNew.set(instance, Math.min(receivedAt, firstNew.get(instance) ?? receivedAt));
     }
     return { window, answered, firstNew };

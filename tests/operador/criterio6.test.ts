@@ -13,6 +13,7 @@ import {
   rescueCommand,
   runCriterion6,
   serviceUrl,
+  traffic,
   type Ports,
   type Publisher,
 } from "../../scripts/operador/criterio6.mts";
@@ -258,8 +259,25 @@ describe("criterio 6", () => {
   });
 });
 
+describe("memoria", () => {
+  it("de cada respuesta guarda solo la marca, no el cuerpo", async () => {
+    const load = traffic({ ...fake().ports, get: async () => ({ status: 200, instance: "x", body: `${MARKS[0]} ${BRAND}` }) });
+    await load.tick();
+    await load.drain();
+    expect(load.samples).toHaveLength(12);
+    expect(load.samples[0]).toEqual({ status: 200, instance: "x", mark: MARKS[0], brand: true, sentAt: 0, receivedAt: expect.any(Number) });
+  });
+});
+
 describe("cálculo de regresiones", () => {
-  const sample = (instance: string, mark: string, sentAt: number, receivedAt = sentAt + 100) => ({ instance, status: 200, body: mark, sentAt, receivedAt });
+  const sample = (instance: string, mark: string, sentAt: number, receivedAt = sentAt + 100) => ({
+    instance,
+    status: 200,
+    mark,
+    brand: true,
+    sentAt,
+    receivedAt,
+  });
 
   it("cuenta lo pedido después de haber recibido lo nuevo, por instancia", () => {
     const [before, after] = MARKS;
