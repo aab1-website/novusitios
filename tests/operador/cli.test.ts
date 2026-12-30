@@ -27,6 +27,15 @@ describe("argumentos de las órdenes", () => {
     expect(() => parseCommand(argv)).toThrow(UsageError);
   });
 
+  it("rechaza un motivo con forma de correo, sin repetirlo", () => {
+    const argv = (motivo: string) => ["revertir", "--comercio", "demo-a", "--por", "ana", "--motivo", motivo];
+    for (const motivo of ["pedido de persona@example.com", "a.b+c@sub.example.bo"]) {
+      expect(() => parseCommand(argv(motivo))).toThrow("parece contener un correo");
+      expect(() => parseCommand(argv(motivo))).not.toThrow("example");
+    }
+    expect(parseCommand(argv("Precio @ 2 x 1.5")).values.motivo).toBe("Precio @ 2 x 1.5");
+  });
+
   it("sembrar-demo valida lo suyo", () => {
     expect(parseSeedArguments(["--por", "ana"])).toEqual({ by: "sitios-operador.ana", apply: false });
     expect(() => parseSeedArguments(["--otra"])).toThrow(UsageError);

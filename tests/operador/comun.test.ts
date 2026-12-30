@@ -41,6 +41,9 @@ describe("datos comunes de la herramienta de operador", () => {
 
   it("quita correos y tokens y asigna el código de salida", () => {
     expect(redact("cuenta persona@example.com ya29.abc-def Bearer xyz.123")).toBe("cuenta <correo> <token> Bearer <token>");
+    const hash = `ab${"1234567890".repeat(2)}cd`;
+    expect(redact(`projects/123456789012/x 123456789012-compute ${hash}`)).toBe(`projects/<numero>/x <numero>-compute ${hash}`);
+    expect(describeError(new Error("API off in project 123456789012")).message).toBe("Error: API off in project <numero>");
     expect(describeError(new UsageError("x")).code).toBe(2);
     expect(describeError(Object.assign(new Error("persona@example.com"), { code: 7 }))).toEqual({ code: 1, message: "Permiso denegado por IAM" });
     expect(describeError(Object.assign(new Error("x"), { code: 9 })).message).toContain("se adelantó");

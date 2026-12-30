@@ -59,6 +59,8 @@ type Order = keyof typeof ORDERS;
 type Values = Record<string, string | undefined>;
 export type Command = { order: Order; tenantId: string; values: Values; apply: boolean; by: string | null };
 
+const EMAIL_SHAPE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
 export const USAGE = `Uso: node scripts/operador/cli.mts <${Object.keys(ORDERS).join("|")}> --comercio <id> [opciones] [--aplicar]`;
 
 export function parseCommand(argv: readonly string[], environment: Environment = {}): Command {
@@ -77,6 +79,9 @@ export function parseCommand(argv: readonly string[], environment: Environment =
   const { aplicar, ...strings } = values as Values & { aplicar?: boolean };
   const tenantId = strings.comercio;
   if (tenantId === undefined || !TENANT_ID_REGEX.test(tenantId)) throw new UsageError("Indique un comercio válido con --comercio <id>");
+  if (strings.motivo !== undefined && EMAIL_SHAPE.test(strings.motivo)) {
+    throw new UsageError("El motivo parece contener un correo: se guarda en la auditoría y no lleva datos personales");
+  }
   return {
     order: order as Order,
     tenantId,

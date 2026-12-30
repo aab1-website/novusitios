@@ -129,12 +129,13 @@ export function connect(environment: Environment = process.env): Connection {
   return { project, deps: { publication: content(PUBLICATION_DATABASE), content } };
 }
 
-/** Quita correos y tokens de un texto antes de imprimirlo o guardarlo. */
+/** Quita correos, tokens y números de proyecto de un texto antes de imprimirlo o guardarlo. Los hashes se conservan. */
 export function redact(text: string): string {
   return text
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<correo>")
     .replace(/ya29\.[A-Za-z0-9._-]+/g, "<token>")
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer <token>");
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer <token>")
+    .replace(/\b\d{8,}\b/g, "<numero>");
 }
 
 /** Mensaje y código de salida de un error. */
