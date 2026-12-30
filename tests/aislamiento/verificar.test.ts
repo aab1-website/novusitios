@@ -61,6 +61,25 @@ async function run(argv: string[], env: Record<string, string>) {
 const urls = (base: string) => ({ NOVUSITIOS_URL_A: base, NOVUSITIOS_URL_B: base, NOVUSITIOS_URL_C: base, NOVUSITIOS_TOKEN: TOKEN });
 
 describe("scripts/aislamiento/verificar.mts", () => {
+  it.each([
+    ["memoria", "FALLA"],
+    ["firestore", "bien"],
+  ])("con `--exige-firestore` y una salud que informa %s, la comprobación queda en %s", async (almacen, result) => {
+    const own = http.createServer((request, response) => {
+      const brand = request.headers.host ?? "";
+      const body = request.url === "/robots.txt" ? BLOCKING : request.url === "/health/" ? `{"status":"ok","almacen":"${almacen}"}` : `${PAGE} ${brand}`;
+      request.resume().on("end", () => response.end(body));
+    });
+    const ownPort = await listen(own);
+    try {
+      const { code, output } = await run(["--exige-firestore"], urls(`http://127.0.0.1:${ownPort}`));
+      expect(code).toBe(1);
+      expect(output).toContain(`| A | almacén Firestore | ${result} |`);
+    } finally {
+      await new Promise((resolve) => own.close(resolve));
+    }
+  }, 60_000);
+
   it("sin las tres direcciones sale con 2 y nombra la variable que falta", async () => {
     expect(await run([], {})).toEqual({ code: 2, output: "Falta la variable NOVUSITIOS_URL_A" });
     expect((await run([], { NOVUSITIOS_URL_A: "https://uno.example" })).output).toBe("Falta la variable NOVUSITIOS_URL_B");

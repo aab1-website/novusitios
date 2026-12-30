@@ -3,6 +3,7 @@
 //   node scripts/aislamiento/verificar.mts --local     levanta el servidor compilado (`pnpm run build` antes)
 //   node scripts/aislamiento/verificar.mts             usa NOVUSITIOS_URL_A, _B y _C y, si el servicio es privado,
 //                                                      NOVUSITIOS_TOKEN (token de identidad)
+//   ... --exige-firestore                              falla si algún comercio no informa que lee de Firestore
 //
 // Antes de sembrar marcas o enviar datos, cada dirección debe responder como un servidor de prueba (salud, `robots.txt` con
 // bloqueo total y marca ficticia en la portada): el guion no escribe en un sitio real.
@@ -236,7 +237,7 @@ async function checkLeaks(send: Client, report: Report): Promise<void> {
   }
 }
 
-async function checkPages(send: Client, report: Report): Promise<void> {
+async function checkPages(send: Client, report: Report, requireFirestore: boolean): Promise<void> {
   const commits = new Map<Name, string>();
   for (const name of NAMES) {
     await report(name, "salud", async () => {
@@ -248,6 +249,12 @@ async function checkPages(send: Client, report: Report): Promise<void> {
       commits.set(name, commit!);
       return "200";
     });
+    if (requireFirestore) {
+      await report(name, "almacén Firestore", async () => {
+        const response = await send(name, "/health/");
+        expect(response.status === 200 && /"almacen":"firestore"/.test(response.body), "la salud no informa `firestore`");
+      });
+    }
   }
   await report("A B C", "misma versión desplegada", async () => {
     expect(commits.size === 3 && new Set(commits.values()).size === 1, "las tres direcciones no responden con el mismo commit");
@@ -537,7 +544,8 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv, writ
   let server: Server | undefined;
   try {
     const local = argv.includes("--local");
-    if (argv.some((arg) => arg !== "--local")) throw new Usage("El único argumento admitido es --local");
+    const requireFirestore = argv.includes("--exige-firestore");
+    if (argv.some((arg) => arg !== "--local" && arg !== "--exige-firestore")) throw new Usage("Los únicos argumentos admitidos son --local y --exige-firestore");
     let targets: Record<Name, Target>;
     if (local) {
       server = await startLocal(env);
@@ -547,7 +555,7 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv, writ
     const send = createClient(targets, local ? undefined : env.NOVUSITIOS_TOKEN, internal);
     await requireTestServers(send);
     await checkLeaks(send, report);
-    await checkPages(send, report);
+    await checkPages(send, report, requireFirestore);
     await checkApis(send, targets, report);
     await checkOrders(send, targets, report);
     if (server !== undefined) await checkLog(server.log, report);

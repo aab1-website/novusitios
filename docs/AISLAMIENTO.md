@@ -79,6 +79,20 @@ Token para un servicio privado, con una cuenta que pueda invocarlo (sin verifica
 export NOVUSITIOS_TOKEN="$(gcloud auth print-identity-token)"
 ```
 
+## Almacén Firestore
+
+El servicio lee de memoria salvo que `NOVUSITIOS_STORE=firestore`. Con esa variable, el guion se corre además con
+`--exige-firestore`: cada comercio debe informar `"almacen":"firestore"` en `/health/` (campo que no existe en producción).
+
+```bash
+node scripts/aislamiento/verificar.mts --exige-firestore
+```
+
+- `--local` fija `APP_ENV=staging`, y el emulador solo se admite en `local`: el aislamiento sobre Firestore se prueba en local
+  con `tests/aislamiento/almacen-firestore.emulador.test.ts` (`npm run test:rules` bajo el emulador).
+- Un comercio que no carga conserva su último estado válido o no entra; dos comercios con el mismo dominio quedan fuera los
+  dos. Fuera de producción, un host sin comercio sigue cayendo en el de respaldo.
+
 ## Qué comprueba y qué no
 
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,
