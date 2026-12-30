@@ -56,6 +56,11 @@ const WARM_DEADLINE_MS = 2_000;
 /** Plazo de cada comercio, desde que se tienen los punteros: menor que el global, para que uno colgado no detenga a los demás. */
 const TENANT_COLD_DEADLINE_MS = COLD_DEADLINE_MS / 2;
 const TENANT_WARM_DEADLINE_MS = WARM_DEADLINE_MS / 2;
+/**
+ * Además, ningún comercio se espera más allá de esta parte del plazo global, contada desde el inicio del ciclo: si los
+ * punteros tardaron, un comercio colgado no agota el plazo de todos.
+ */
+const TENANT_CYCLE_SHARE = 0.9;
 const LOG_INTERVAL_MS = 60_000;
 const RETAINED_SNAPSHOTS = 4;
 /** Espera antes de volver a leer un contenido inválido: se duplica en cada fallo, hasta el tope. */
@@ -241,17 +246,24 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     }
   }
 
-  /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
-  async function read(): Promise<Read> {
-    const pointers = await readPointers(publication);
-    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set(), contentKeys: new Set(), confirmed: new Set() };
+  /** Promesa que rechaza por plazo pasado `millis`, y cómo cancelarla. */
+  function deadline(millis: number): { expired: Promise<never>; cancel: () => void } {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new LoadFault("plazo")), view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
+      timer = setTimeout(() => reject(new LoadFault("plazo")), millis);
     });
     expired.catch(() => {});
+    return { expired, cancel: () => clearTimeout(timer) };
+  }
+
+  /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
+  async function read(globalMillis: number): Promise<Read> {
+    const cycle = deadline(globalMillis * TENANT_CYCLE_SHARE);
+    const pointers = await readPointers(publication);
+    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set(), contentKeys: new Set(), confirmed: new Set() };
+    const tenant = deadline(view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
     // Lo que no llega a tiempo sigue en curso; su contenido queda para un intento posterior.
-    const inTime = (load: Promise<Loaded>) => Promise.race([load, expired]);
+    const inTime = (load: Promise<Loaded>) => Promise.race([load, tenant.expired, cycle.expired]);
     await Promise.all(
       pointers.map(async ({ id, data }) => {
         const tenantId = TENANT_ID_REGEX.test(id) ? id : "(inválido)";
@@ -280,7 +292,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         }
       }),
     );
-    clearTimeout(timer);
+    tenant.cancel();
+    cycle.cancel();
     // Con comercios publicados y ninguno válido no hay nada que servir: es un fallo, no un almacén vacío.
     if (view === undefined && pointers.length > 0 && next.loaded.size === 0) {
       logError("Ningún comercio se pudo cargar", { faults: next.faults });
@@ -333,7 +346,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     const startedAt = (lastStart = clock());
     try {
       // Lo que llegue fuera de plazo se descarta; el contenido ya descargado queda para el siguiente intento.
-      const next = await within(read(), view === undefined ? COLD_DEADLINE_MS : WARM_DEADLINE_MS);
+      const millis = view === undefined ? COLD_DEADLINE_MS : WARM_DEADLINE_MS;
+      const next = await within(read(millis), millis);
       const fresh = commit(next, startedAt);
       failedAt = -Infinity;
       return fresh.store;

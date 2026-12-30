@@ -554,6 +554,31 @@ describe("lecturas colgadas o lentas", () => {
   });
 });
 
+describe("plazo del ciclo", () => {
+  it("con los punteros lentos, un comercio colgado no agota el plazo global: los demás reciben lo nuevo", async () => {
+    vi.useFakeTimers();
+    const { cloud, records } = await published();
+    let hung = false;
+    const contentClient = ((databaseId: string) =>
+      hung && databaseId === "sitio-demo-b"
+        ? { databaseId, collection: () => ({ doc: () => ({ get: () => new Promise(() => {}) }) }) }
+        : cloud.contentClient(databaseId)) as never;
+    const source = cloud.source({ contentClient });
+    await source.current();
+    hung = true;
+    cloud.publish(changed(records[0]!, 4));
+    cloud.publish(changed(records[1]!, 4));
+    cloud.state.now = 5_000;
+    cloud.state.gate = new Promise((resolve) => setTimeout(resolve, 1_500));
+    let store: TenantStore | undefined;
+    void source.current().then((value) => (store = value));
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(price(store!)).toBe(4_000);
+    expect(store!.byId("demo-b")).not.toBeNull();
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "plazo", antiguedadSegundos: 5 }]);
+  });
+});
+
 describe("elección del almacén", () => {
   it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
     vi.resetModules();
