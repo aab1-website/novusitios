@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as quote } from "@/app/api/carrito/cotizar/route";
+import { POST as contact } from "@/app/api/contacto/route";
+import { POST as createOrder } from "@/app/api/pedidos/route";
+import { GET as readOrder } from "@/app/api/pedidos/[ref]/route";
+import { POST as payOrder } from "@/app/api/pedidos/[ref]/simular-pago/route";
+import { captureCleanContext } from "@/lib/contexto-limpio";
+import { permitirCompartido } from "@/lib/http/limite-compartido";
+
+// El límite compartido visto desde la aplicación: el paquete se sustituye por un contador en memoria común a las
+// «instancias». El contador real se prueba contra el emulador en `paquetes/almacen/src/limites.emulador.test.ts`.
+
+const shared = vi.hoisted(() => ({
+  kind: "firestore" as "memoria" | "firestore",
+  counts: new Map<string, number>(),
+  calls: [] as { scope: string; key: string }[],
+  /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
+  mode: "normal" as "normal" | "caida" | "colgado" | "sin-comercio",
+  saltFailures: 0,
+  createClient: vi.fn(() => ({})),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/tenancy/resolucion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tenancy/resolucion")>()),
+  // Los comercios siguen en memoria: solo el límite se comporta como con Firestore.
+  storeKind: () => shared.kind,
+}));
+vi.mock("@novusitios/almacen", () => ({
+  STATE_DATABASE: "plataforma-estado",
+  createClient: shared.createClient,
+  readSharedSalt: async () => {
+    if (shared.saltFailures-- > 0) throw new Error("sin sal");
+    return Buffer.alloc(32);
+  },
+  createSharedLimiter: () => async (scope: string, key: string, max: number, _windowMs: number, _now: number, onCount?: (count: number) => void) => {
+    shared.calls.push({ scope, key });
+    if (shared.mode === "caida") throw new Error(`fallo con ${key}`);
+    if (shared.mode === "colgado") return new Promise<boolean>(() => {});
+    // Mutante: el ámbito pierde el comercio.
+    const id = JSON.stringify([shared.mode === "sin-comercio" ? scope.replace(/:demo-[a-z]+$/, "") : scope, key]);
+    const count = (shared.counts.get(id) ?? 0) + 1;
+    if (count > max) return false;
+    shared.counts.set(id, count);
+    onCount?.(count);
+    return true;
+  },
+}));
+
+captureCleanContext();
+
+const logged: string[] = [];
+
+/** Otra instancia: sus ventanas locales empiezan vacías. */
+const otherInstance = () => (globalThis as { __novusitiosAmbitos?: Map<string, unknown> }).__novusitiosAmbitos?.clear();
+
+beforeEach(() => {
+  vi.stubEnv("APP_ENV", "staging");
+  shared.kind = "firestore";
+  shared.mode = "normal";
+  shared.counts.clear();
+  shared.calls.length = 0;
+  logged.length = 0;
+  otherInstance();
+  for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation((...args) => void logged.push(args.join(" ")));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+const WINDOW = 600_000;
+const warnings = () => logged.filter((line) => line.includes('"WARNING"'));
+const line = (severity: string, message: string, tenantId: string) => JSON.stringify({ severity, message, tenantId });
+
+describe("permitirCompartido", () => {
+  it("un limitador que no se pudo crear no se conserva; mientras, vale el local", async () => {
+    shared.saltFailures = 1;
+    expect(await permitirCompartido("s:demo-a", "192.0.2.1", 5, WINDOW)).toBe(true);
+    expect(shared.calls).toEqual([]);
+    expect(await permitirCompartido("s:demo-a", "192.0.2.1", 5, WINDOW)).toBe(true);
+    expect(shared.calls).toHaveLength(1);
+    expect(shared.createClient).toHaveBeenLastCalledWith({ databaseId: "plataforma-estado", env: "staging" });
+  });
+
+  it("con el almacén en memoria no cuenta fuera de la instancia", async () => {
+    shared.kind = "memoria";
+    expect(await permitirCompartido("s:demo-a", "a", 1, WINDOW)).toBe(true);
+    expect(await permitirCompartido("s:demo-a", "a", 1, WINDOW)).toBe(false);
+    expect(shared.calls).toEqual([]);
+  });
+
+  it("suma entre instancias y lo que rechaza el límite local no gasta escrituras", async () => {
+    const call = () => permitirCompartido("s:demo-a", "a", 2, WINDOW);
+    expect([await call(), await call(), await call()]).toEqual([true, true, false]);
+    expect(shared.calls).toHaveLength(2);
+    otherInstance();
+    expect(await call()).toBe(false);
+    expect(shared.calls).toHaveLength(3);
+  });
+
+  it("si Firestore falla vale el límite local, con un WARNING por ventana y sin la clave", async () => {
+    shared.mode = "caida";
+    const call = () => permitirCompartido("s:demo-a", "192.0.2.99", 3, WINDOW);
+    expect([await call(), await call(), await call(), await call()]).toEqual([true, true, true, false]);
+    expect(warnings()).toEqual([JSON.stringify({ severity: "WARNING", message: "Límite compartido no disponible: vale el límite de la instancia" })]);
+    expect(logged.join()).not.toContain("192.0.2.99");
+  });
+
+  it("si Firestore tarda más de 1 s vale el límite local", async () => {
+    shared.mode = "colgado";
+    vi.useFakeTimers();
+    let result: boolean | undefined;
+    const call = permitirCompartido("s:demo-a", "a", 3, WINDOW).then((value) => (result = value));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await call).toBe(true);
+    expect(warnings()).toHaveLength(1);
+  });
+});
+
+type Init = { host?: string; ip?: string; method?: string; headers?: Record<string, string> };
+
+function request(path: string, body: unknown, { host = "demo-a.example", ip = "198.51.100.1", method = "POST", headers = {} }: Init = {}) {
+  return new Request(`http://interno.invalid${path}`, {
+    method,
+    headers: { host, origin: `https://${host}`, "content-type": "application/json", "x-forwarded-for": ip, ...headers },
+    ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+const message = { blockId: "contact-block", name: "Persona Inventada", email: "persona@correo.example", message: "Mensaje ficticio de prueba." };
+const send = (i: number, host = "demo-a.example") => contact(request("/api/contacto/", message, { host, ip: `203.0.113.${i}` }));
+
+/** Gasta el cupo de A desde «instancias» distintas, para que el límite local nunca intervenga. */
+async function fillTenant() {
+  for (let i = 1; i <= 60; i++) {
+    otherInstance();
+    expect((await send(i)).status).toBe(201);
+  }
+}
+
+describe("rutas con el límite compartido", () => {
+  it("todo ámbito compartido lleva el comercio del Host", async () => {
+    const context = { params: Promise.resolve({ ref: "x" }) };
+    for (const host of ["demo-a.example", "demo-c.example"]) {
+      shared.calls.length = 0;
+      await send(1, host);
+      await quote(request("/api/carrito/cotizar/", { items: [] }, { host }));
+      await createOrder(request("/api/pedidos/", {}, { host }));
+      await readOrder(request("/api/pedidos/x/", {}, { host, method: "GET" }), context);
+      await payOrder(request("/api/pedidos/x/simular-pago/", {}, { host }), context);
+      const tenant = host.split(".")[0];
+      expect(shared.calls.map(({ scope }) => scope)).toEqual(["contacto", "contacto-total", "cotizar", "pedidos", "pedidos", "pedidos"].map((name) => `${name}:${tenant}`));
+    }
+  });
+
+  it("el cupo de A se suma entre instancias y no afecta a C", async () => {
+    await fillTenant();
+    otherInstance();
+    expect((await send(61)).status).toBe(429);
+    expect((await send(62, "demo-c.example")).status).toBe(201);
+  });
+
+  it("mutante: sin el comercio en el ámbito, el cupo de A deja sin formulario a C", async () => {
+    shared.mode = "sin-comercio";
+    await fillTenant();
+    expect((await send(62, "demo-c.example")).status).toBe(429);
+  });
+
+  it("avisa al 80 % del cupo con WARNING y al alcanzarlo con un solo ERROR", async () => {
+    const near = line("WARNING", "Tope de mensajes de contacto al 80 %", "demo-a");
+    const full = line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a");
+    for (let i = 1; i <= 47; i++) await send(i);
+    expect(warnings()).toEqual([]);
+    for (let i = 48; i <= 60; i++) await send(i);
+    expect(warnings()).toEqual([near]);
+    expect(logged).not.toContain(full);
+    for (const i of [61, 62]) expect((await send(i)).status).toBe(429);
+    expect(logged.filter((entry) => entry === full)).toHaveLength(1);
+    expect(warnings()).toEqual([near]);
+  });
+
+  it("con Firestore caído, el tope local del comercio sigue rechazando", async () => {
+    shared.mode = "caida";
+    for (let i = 1; i <= 60; i++) expect((await send(i)).status).toBe(201);
+    expect((await send(61)).status).toBe(429);
+    expect(logged).toContain(line("ERROR", "Tope de mensajes de contacto alcanzado", "demo-a"));
+  });
+});

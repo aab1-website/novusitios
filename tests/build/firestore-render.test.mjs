@@ -18,6 +18,7 @@ import {
   createContent,
   planChange,
   PUBLICATION_DATABASE,
+  STATE_DATABASE,
 } from "../../paquetes/almacen/src/index.ts";
 import { demoCommerceA, demoCommerceB, demoCommerceC } from "../../paquetes/comercio/src/fixtures/index.ts";
 import { demoSiteA, demoSiteB } from "../../paquetes/esquema/src/fixtures/index.ts";
@@ -41,7 +42,7 @@ async function seed() {
     if (!clients.has(databaseId)) clients.set(databaseId, createClient({ databaseId, env: "local", projectId: PROJECT }));
     return clients.get(databaseId);
   };
-  for (const database of [PUBLICATION_DATABASE, ...TENANTS.map(([id]) => contentDatabaseId(id))]) {
+  for (const database of [PUBLICATION_DATABASE, STATE_DATABASE, ...TENANTS.map(([id]) => contentDatabaseId(id))]) {
     const response = await fetch(`http://${EMULATOR}/emulator/v1/projects/${PROJECT}/databases/${database}/documents`, { method: "DELETE" });
     assert.ok(response.ok, `No se pudo vaciar ${database}`);
   }
@@ -223,5 +224,9 @@ describe("Firestore en el servidor compilado", () => {
     const code = await main(["--exige-firestore"], env, (line) => lines.push(line));
     assert.equal(code, 0, lines.join("\n"));
     console.log(lines.at(-1));
+    // El límite compartido escribió desde el servidor compilado.
+    const state = createClient({ databaseId: STATE_DATABASE, env: "local", projectId: PROJECT });
+    assert.ok((await state.collection("limites").get()).size > 0, server.log().slice(-3000));
+    await state.terminate();
   });
 });

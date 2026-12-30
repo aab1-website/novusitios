@@ -12,7 +12,7 @@ export async function GET(request: Request, context: RouteContext<"/api/pedidos/
   if (!simulatedPaymentsAllowed(process.env.APP_ENV)) return fail("No encontrado", 404);
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return fail("No encontrado", 404);
-  const limited = limitarPedido("pedido-estado", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
+  const limited = await limitarPedido("pedido-estado", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
   if (limited !== null) return limited;
   const { ref } = await context.params;
   const token = request.headers.get("x-pedido-token") ?? "";

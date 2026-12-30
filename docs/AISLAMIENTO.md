@@ -121,6 +121,22 @@ hay que combinarla con el `ERROR` de lectura repetido. La propia consulta de `/h
 |---|---|---|
 | `MAX_SERVED_AGE_SECONDS` | `null` (sin máximo; nada lo aplica) | **Decisión pendiente del propietario** |
 
+## Límite de solicitudes
+
+Cada ruta de `/api/` cuenta primero en la instancia (`lib/http/limite.ts`); lo que ese límite rechaza no llega a Firestore.
+Con `NOVUSITIOS_STORE=firestore` cuenta además entre instancias, en `limites` de `plataforma-estado`
+(`lib/http/limite-compartido.ts`): ventana fija, un documento por ámbito y clave, identificado por su HMAC con la sal de
+`ajustes/sal`. La dirección del visitante no se guarda. El ámbito lleva siempre el comercio, fijado por el servidor. Cada
+solicitud contada cuesta una lectura y una escritura (una rechazada, solo la lectura).
+
+- Si Firestore falla o tarda más de 1 s, vale el límite de la instancia y queda un `WARNING` «Límite compartido no
+  disponible» por ventana e instancia. En ese tiempo los topes se multiplican por el número de instancias.
+- Tope de mensajes por comercio (60 cada 10 minutos): al 80 % queda un `WARNING` y al rechazar, un `ERROR` «Tope de mensajes
+  de contacto alcanzado». El visitante ve el error: el mensaje no se descarta en silencio. Con `memoria` no hay aviso previo y
+  el rechazo se registra como `WARNING`.
+- No hay borrado: los documentos vencen por `expiraEn` (vencimiento automático de Firestore, que puede tardar); la vigencia
+  se comprueba con `venceEn`.
+
 ## Qué comprueba y qué no
 
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,
@@ -135,9 +151,10 @@ Límites fuera del modo `--local`:
 - La entrega del contacto a cada comercio no se ve desde fuera: revisar en los registros del servicio las líneas
   «Contacto recibido» y su `tenantId`.
 - La prueba de fuga solo es concluyente si la siembra crea la entrada de caché; cuando ya existía, la tabla lo dice.
-- El contacto admite 5 envíos cada 10 minutos por dirección, comercio e instancia: cada corrida gasta uno. Repetirla muchas
-  veces seguidas da 429.
+- El contacto admite 5 envíos cada 10 minutos por dirección y comercio (entre instancias con Firestore; con `memoria`, por
+  instancia): cada corrida gasta uno. Repetirla muchas veces seguidas da 429.
 - `robots.txt` bloquea todo fuera de producción, así que es igual para los tres.
 - Los pedidos de prueba viven en la memoria de cada instancia: con más de una, el pedido puede no encontrarse (falla) y el
   404 de otro comercio no probaría nada por sí solo. La prueba concluyente es la de `--local` y las de `tests/`.
-- Cada corrida crea un pedido por comercio; se admiten 6 cada 10 minutos por dirección, comercio e instancia.
+- Cada corrida crea un pedido por comercio; se admiten 6 cada 10 minutos por dirección y comercio (igual que el contacto,
+  entre instancias solo con Firestore).

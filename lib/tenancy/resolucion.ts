@@ -70,6 +70,9 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   return createContext(fallback.tenantId, env, store);
 }
 
+/** Origen de los datos; lo usa el límite de solicitudes para saber si se comparte entre instancias. */
+export { storeKind };
+
 export type StoreStatus = { almacen: StoreKind; almacenEdadSegundos?: number };
 
 /** Origen de los datos y su antigüedad, para la sonda de salud fuera de producción; `null` en producción o sin ambiente. */

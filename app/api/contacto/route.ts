@@ -1,8 +1,9 @@
 import { ContactInputSchema } from "@novusitios/comercio";
 import { ipCliente, permitir } from "@/lib/http/limite";
+import { permitirCompartido } from "@/lib/http/limite-compartido";
 import { BodyError, isJsonRequest, leerJson, leerTexto, MAX_API_BODY_BYTES, sameOriginStrict } from "@/lib/http/solicitud";
 import { getCommerce, getRenderFeatures, getSite } from "@/lib/tenancy/repositorio";
-import { resolveTenantByHost } from "@/lib/tenancy/resolucion";
+import { resolveTenantByHost, storeKind } from "@/lib/tenancy/resolucion";
 import type { TenantContext } from "@/lib/tenancy/contexto";
 
 // Envío del formulario de contacto. El comercio sale solo de `Host`; el destino y el asunto, de sus datos. Ni los
@@ -15,6 +16,8 @@ const MAX_REQUESTS = 5;
 /** Tope de mensajes entregados por comercio: una red amplia de direcciones no evade con él el límite por dirección. */
 const MAX_TENANT_MESSAGES = 60;
 const WINDOW_MS = 10 * 60 * 1000;
+/** Con el límite compartido, cuenta en la que se avisa de que el tope del comercio está cerca. */
+const TENANT_WARNING_COUNT = Math.ceil(MAX_TENANT_MESSAGES * 0.8);
 
 const FORM_TYPE = "application/x-www-form-urlencoded";
 const NO_STORE = { "cache-control": "no-store" };
@@ -54,12 +57,32 @@ function formFields(text: string): Record<string, string> | undefined {
   return Object.keys(fields).length === entries.length ? fields : undefined;
 }
 
+/**
+ * Cupo de mensajes del comercio. Los avisos no llevan datos de quien envía. Al alcanzarlo, todos los visitantes quedan sin
+ * formulario: con el límite compartido se avisa antes (WARNING) y el tope es un ERROR.
+ */
+async function withinTenantQuota(tenantId: string): Promise<boolean> {
+  const admitted = await permitirCompartido(`contacto-total:${tenantId}`, "total", MAX_TENANT_MESSAGES, WINDOW_MS, (count) => {
+    if (count === TENANT_WARNING_COUNT) {
+      console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto al 80 %", tenantId }));
+    }
+  });
+  // Un solo aviso del tope por ventana e instancia.
+  if (!admitted && permitir("contacto-total-aviso", tenantId, 1, WINDOW_MS)) {
+    const severity = storeKind() === "firestore" ? "ERROR" : "WARNING";
+    const line = JSON.stringify({ severity, message: "Tope de mensajes de contacto alcanzado", tenantId });
+    if (severity === "ERROR") console.error(line);
+    else console.warn(line);
+  }
+  return admitted;
+}
+
 /** Lo que se alcanzó a saber de la solicitud, para volver a la página correcta. */
 type Progress = { blockId?: string };
 
 async function receive(request: Request, tenant: TenantContext, progress: Progress): Promise<Response> {
   // `ipCliente` lanza si la configuración de saltos es inválida: quien llama responde 500.
-  if (!permitir(`contacto:${tenant.tenantId}`, ipCliente(request), MAX_REQUESTS, WINDOW_MS)) return reply(429);
+  if (!(await permitirCompartido(`contacto:${tenant.tenantId}`, ipCliente(request), MAX_REQUESTS, WINDOW_MS))) return reply(429);
 
   const isJson = isJsonRequest(request);
   if (!isJson && !isFormRequest(request)) return reply(415);
@@ -81,13 +104,7 @@ async function receive(request: Request, tenant: TenantContext, progress: Progre
   if (page === undefined || block?.type !== "contact" || block.form === undefined) return reply(404);
   if (!(await getRenderFeatures(tenant)).contactForm) return reply(409);
   // Se cuenta solo lo que se va a entregar: una solicitud rechazada no gasta el cupo del comercio.
-  if (!permitir("contacto-total", tenant.tenantId, MAX_TENANT_MESSAGES, WINDOW_MS)) {
-    // Un solo aviso por ventana, sin datos de quien envía: el tope deja a todos los visitantes sin formulario.
-    if (permitir("contacto-total-aviso", tenant.tenantId, 1, WINDOW_MS)) {
-      console.warn(JSON.stringify({ severity: "WARNING", message: "Tope de mensajes de contacto alcanzado", tenantId: tenant.tenantId }));
-    }
-    return reply(429);
-  }
+  if (!(await withinTenantQuota(tenant.tenantId))) return reply(429);
 
   try {
     await (await getCommerce(tenant)).createLead({ subject: block.form.subject, name, email, ...(phone ? { phone } : {}), message });

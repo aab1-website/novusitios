@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
   const tenant = await resolveTenantByHost(request.headers.get("host"));
   if (tenant === null) return fail("No encontrado", 404);
   if (!sameOriginStrict(request)) return fail("Origen no permitido", 403);
-  const limited = limitarPedido("pedido-crear", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
+  const limited = await limitarPedido("pedido-crear", tenant.tenantId, request, MAX_REQUESTS, WINDOW_MS);
   if (limited !== null) return limited;
   if (!isJsonRequest(request)) return fail("El contenido debe ser application/json", 415);
   const key = IdempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
