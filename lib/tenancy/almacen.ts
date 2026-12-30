@@ -1,6 +1,7 @@
 import type { MediaRef, Site, TenantConfig } from "@novusitios/esquema";
 import type { ValidCatalog } from "@novusitios/comercio";
 import type { RenderEnv } from "@novusitios/render";
+import { outsideRequest } from "../contexto-limpio";
 import type { FirestoreSource } from "./almacen-firestore";
 import { createMemoryStore } from "./almacen-memoria";
 import { testRecords } from "./datos-prueba";
@@ -64,8 +65,8 @@ function firestoreSource(env: RenderEnv): Promise<FirestoreSource> {
   const sources = (scope[SOURCES] ??= new Map());
   let source = sources.get(env);
   if (source === undefined) {
-    // El SDK solo se carga si el almacén es Firestore.
-    source = import("./almacen-firestore").then((module) => module.createEnvironmentSource(env));
+    // El SDK solo se carga si el almacén es Firestore, y fuera del contexto de la petición que lo pide primero.
+    source = outsideRequest(() => import("./almacen-firestore").then((module) => module.createEnvironmentSource(env)));
     sources.set(env, source);
     source.catch(() => sources.delete(env));
   }

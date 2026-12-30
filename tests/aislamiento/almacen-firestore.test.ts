@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TenantStore } from "@/lib/tenancy/almacen";
 import type { TenantRecord } from "@/lib/tenancy/almacen-memoria";
+import { captureCleanContext } from "@/lib/contexto-limpio";
 import { contractRecords } from "./contrato-almacen";
 import { fakeCloud } from "./dobles-firestore";
 
@@ -90,6 +92,23 @@ describe("vigencia y lecturas simultáneas", () => {
     // Sitio y catálogo nuevos; los medios no cambiaron, pero se piden bajo la misma base y ya estaban.
     expect(cloud.state.contentReads - contentReads).toBe(2);
     expect(price(before)).not.toBe(7_000);
+  });
+});
+
+describe("lectura fuera de la petición", () => {
+  it("ni la primera ni la `fresh` heredan el contexto asíncrono de quien las pide", async () => {
+    captureCleanContext();
+    const { cloud } = await published();
+    const request = new AsyncLocalStorage<string>();
+    const seen: (string | undefined)[] = [];
+    const publication = cloud.publication.collection("comercios");
+    const source = cloud.source({
+      publication: { collection: () => ({ get: () => (seen.push(request.getStore()), publication.get()) }) } as never,
+    });
+    await request.run("página", () => source.current());
+    cloud.state.now = 1_000;
+    await request.run("página", () => source.current({ fresh: true }));
+    expect(seen).toEqual([undefined, undefined]);
   });
 });
 

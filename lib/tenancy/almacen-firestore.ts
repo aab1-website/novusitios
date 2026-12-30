@@ -14,6 +14,7 @@ import {
 } from "@novusitios/almacen";
 import { TENANT_ID_REGEX, type MediaRef } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
+import { outsideRequest } from "../contexto-limpio";
 import type { GetStoreOptions, MediaEntry, TenantStore } from "./almacen";
 import { createMemoryStore, REFERENCE_TENANT_ID, type TenantRecord } from "./almacen-memoria";
 import { testSecretsFor } from "./datos-prueba";
@@ -238,7 +239,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
       }
       // Pedir datos frescos no puede forzar más de una lectura por segundo.
       if (view !== undefined && fresh && now - lastStart < FRESH_INTERVAL_MS) return view.store;
-      inFlight = refresh().finally(() => {
+      // La lectura nunca corre dentro del render de quien la pide: la petición solo la espera.
+      inFlight = outsideRequest(refresh).finally(() => {
         inFlight = undefined;
       });
       return inFlight;
