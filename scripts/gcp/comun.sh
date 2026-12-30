@@ -8,8 +8,10 @@
 #   - Se niegan a aplicar si el proyecto no termina en «-staging».
 #   - No imprimen correos de personas ni el número del proyecto.
 #
-# Orden: 1-bases, 3-respaldos (el primer respaldo tarda hasta 24 h), 2-roles, 4-vencimiento.
-# Aparte: 5-prueba-consola (temporal) y 6-cuenta-computo (quita un permiso heredado). Al final, verificar.
+# Orden de aplicación: 1 (plataforma-publicacion primero) → 3 → 6 → 2 → 4 → 5, y al final verificar.sh.
+#   - 3 va pronto porque el primer respaldo tarda hasta 24 h.
+#   - 6 se aplica ANTES de sembrar revisiones: hasta entonces la cuenta de cómputo podría modificarlas o borrarlas.
+#   - 5 es temporal y exige los roles de 2.
 set -euo pipefail
 
 # gcloud no debe preguntar nada, ni ofrecer habilitar una API durante una lectura.
@@ -85,14 +87,18 @@ ejecutar() {
   CAMBIOS=$((CAMBIOS + 1))
 }
 
+# Segundos entre intentos al otorgar un permiso (las pruebas la ponen en 0).
+ESPERA="${NOVUSITIOS_ESPERA_IAM:-10}"
+[[ "$ESPERA" =~ ^[0-9]{1,3}$ ]] || uso_incorrecto "NOVUSITIOS_ESPERA_IAM debe ser un número de segundos."
+
 # Una cuenta recién creada tarda unos segundos en ser visible para IAM.
 ejecutar_con_espera() {
   local intento
   for intento in 1 2 3 4 5; do
     if ejecutar "$@"; then return 0; fi
     [[ "$intento" -lt 5 ]] || break
-    echo "# Falló el intento $intento de 5; se repite en 10 s"
-    sleep 10
+    echo "# Falló el intento $intento de 5; se repite en $ESPERA s"
+    sleep "$ESPERA"
   done
   detener "La orden falló 5 veces."
 }
@@ -171,6 +177,24 @@ titulo_de_rol() {
 }
 
 ruta_rol() { echo "projects/$PROYECTO/roles/$1"; }
+
+ROLES_JSON="[]"
+cargar_roles() { ROLES_JSON="$(leer gcloud iam roles list --project="$PROYECTO" --show-deleted --format=json)"; }
+
+# Al aplicar, los roles de esas líneas (cuenta|rol|título|condición) deben existir ANTES de crear la cuenta: si no,
+# la cuenta quedaría creada y sin permisos. En simulación basta con avisar.
+exigir_roles() {
+  local linea rol
+  local -a lineas
+  mapfile -t lineas
+  for linea in "${lineas[@]}"; do
+    IFS='|' read -r _ rol _ <<<"$linea"
+    # shellcheck disable=SC2016  # $r es una variable de jq
+    if cumple "$ROLES_JSON" 'any(.[]; .name == $r and .deleted != true)' --arg r "$(ruta_rol "$rol")"; then continue; fi
+    [[ "$APLICAR" -eq 0 ]] || detener "Falta el rol $rol: aplique antes 2-roles.sh --solo=servicio."
+    echo "# El rol $rol aún no existe: lo crea 2-roles.sh"
+  done
+}
 
 # --- Condiciones de IAM: el permiso llega a la base, no a la colección --------
 

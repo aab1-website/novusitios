@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Crea las bases de Firestore con protección contra borrado.
 # Uso: 1-bases.sh [--solo=publicacion|sitios|estado] [--aplicar]
+# El prefijo «sitio-» queda RESERVADO para bases de contenido de un comercio: los permisos se otorgan por ese prefijo,
+# así que cualquier otra base con ese nombre quedaría legible para el servicio y escribible para el operador.
 # Reversa: gcloud firestore databases update --database=<base> --no-delete-protection --project=<proyecto>
 #          gcloud firestore databases delete --database=<base> --project=<proyecto>
 # shellcheck source=scripts/gcp/comun.sh

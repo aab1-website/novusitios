@@ -19,6 +19,8 @@ if [[ "$BORRAR" -eq 0 ]]; then exigir_persona; fi
 cargar_identidades
 
 if [[ "$BORRAR" -eq 0 ]]; then
+  cargar_roles
+  exigir_roles < <(permisos_de_prueba)
   asegurar_cuenta "$CUENTA_PRUEBA" "NovuSitios: prueba temporal de permisos"
   asegurar_permisos < <(permisos_de_prueba)
   asegurar_suplantacion "$CUENTA_PRUEBA"

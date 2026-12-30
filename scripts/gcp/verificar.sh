@@ -59,7 +59,16 @@ for base in "${BASES[@]}"; do
   fi
 done
 mapfile -t extras < <(jq -r '.[].name | split("/") | last' <<<"$BASES_JSON" | grep -vxF -f <(printf '%s\n' "${BASES[@]}") || true)
-for base in "${extras[@]}"; do aviso "base no prevista: $base"; done
+# El prefijo «sitio-» otorga permisos: toda base que lo lleve debe ser de un comercio conocido o su copia restaurada.
+for base in "${extras[@]}"; do
+  if [[ "$base" != sitio-* ]]; then
+    aviso "base no prevista: $base"
+  elif [[ "$base" =~ ^(sitio-.+)--r[1-9][0-9]{0,2}$ ]] && printf '%s\n' "${BASES_SITIO[@]}" | grep -qxF -- "${BASH_REMATCH[1]}"; then
+    aviso "base restaurada: $base"
+  else
+    falla "base $base: usa el prefijo reservado «sitio-» y no es de un comercio conocido"
+  fi
+done
 
 echo "# Roles propios"
 ROLES_JSON="$(leer gcloud iam roles list --project="$PROYECTO" --format=json)"
@@ -110,12 +119,13 @@ for cuenta in "$CUENTA_SERVICIO" "$CUENTA_OPERADOR" "$CUENTA_PRUEBA"; do
   claves="$(leer gcloud iam service-accounts keys list --iam-account="$cuenta" --managed-by=user --project="$PROYECTO" --format=json)"
   comprobar "sin claves descargables en $cuenta" "$claves" 'length == 0'
 done
-if existe_cuenta "$CUENTA_OPERADOR"; then
-  politica="$(leer gcloud iam service-accounts get-iam-policy "$CUENTA_OPERADOR" --project="$PROYECTO" --format=json)"
+for cuenta in "$CUENTA_OPERADOR" "$CUENTA_PRUEBA"; do
+  if ! existe_cuenta "$cuenta"; then continue; fi
+  politica="$(leer gcloud iam service-accounts get-iam-policy "$cuenta" --project="$PROYECTO" --format=json)"
   # shellcheck disable=SC2016  # variable de jq
-  comprobar "una sola persona puede actuar como sitios-operador" "$politica" \
+  comprobar "una sola persona puede actuar como ${cuenta%%@*}" "$politica" \
     '[.bindings[]? | .role as $r | .members[] | [$r, .]] | length == 1 and .[0][0] == "roles/iam.serviceAccountTokenCreator" and (.[0][1] | startswith("user:"))'
-fi
+done
 
 echo "# Respaldos"
 copias="$(leer gcloud firestore backups list --project="$PROYECTO" --format=json)"

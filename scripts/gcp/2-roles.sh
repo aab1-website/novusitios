@@ -4,7 +4,15 @@
 #   servicio: los cuatro roles y los permisos de sitios-run.
 #   operador: la cuenta sitios-operador, sus permisos y la suplantación por la persona (exige los roles).
 # La persona también se admite en NOVUSITIOS_PERSONA.
-# Reversa: quitar los permisos (remove-iam-policy-binding, con la misma condición), borrar la cuenta y los roles.
+#
+# Reversa, en este orden (<correo>, <rol>, <condición> y <título> son los que imprime la simulación):
+#   gcloud projects remove-iam-policy-binding <proyecto> --member=serviceAccount:<correo> \
+#     --role=projects/<proyecto>/roles/<rol> --condition='expression=<condición>,title=<título>'   (uno por permiso)
+#   gcloud iam service-accounts delete sitios-operador@<proyecto>.iam.gserviceaccount.com --project=<proyecto>
+#     (la suplantación por la persona desaparece con la cuenta)
+#   gcloud iam roles delete <rol> --project=<proyecto>                                            (uno por rol)
+# AVISO: un rol borrado se puede recuperar durante 7 días (gcloud iam roles undelete <rol> --project=<proyecto>) y su
+# nombre sigue reservado unos 37 días: en ese plazo no se puede crear otro igual. Si va a repetir, no borre los roles.
 # shellcheck source=scripts/gcp/comun.sh
 source "$(dirname "${BASH_SOURCE[0]}")/comun.sh"
 leer_argumentos "$@"
@@ -21,7 +29,7 @@ if [[ "$PARTE" != "servicio" ]]; then exigir_persona; fi
 
 cargar_identidades
 existe_cuenta "$CUENTA_SERVICIO" || detener "No existe la cuenta $CUENTA_SERVICIO, con la que corre el servicio."
-ROLES_JSON="$(leer gcloud iam roles list --project="$PROYECTO" --show-deleted --format=json)"
+cargar_roles
 
 asegurar_rol() {
   local rol="$1" permisos detalle
@@ -50,6 +58,7 @@ if [[ "$PARTE" != "operador" ]]; then
   asegurar_permisos < <(permisos_de_servicio)
 fi
 if [[ "$PARTE" != "servicio" ]]; then
+  if [[ "$PARTE" == "operador" ]]; then exigir_roles < <(permisos_de_operador); fi
   asegurar_cuenta "$CUENTA_OPERADOR" "NovuSitios: operador de publicacion"
   asegurar_permisos < <(permisos_de_operador)
   asegurar_suplantacion "$CUENTA_OPERADOR"

@@ -6,7 +6,8 @@
 source "$(dirname "${BASH_SOURCE[0]}")/comun.sh"
 [[ "$#" -eq 0 ]] || uso_incorrecto "quien-puede.sh no admite argumentos (solo lee)."
 
-ALTERAR='^datastore\.(entities\.(update|delete)|databases\.(import|delete|update|bulkDelete|clone)|backups\.(restoreDatabase|delete)|backupSchedules\.(update|delete))$'
+# Incluye índices (un TTL borra documentos) y reglas de Firestore (abrirlas daría acceso a clientes web).
+ALTERAR='^(datastore\.(entities\.(update|delete)|databases\.(import|delete|update|bulkDelete|clone)|backups\.(restoreDatabase|delete)|backupSchedules\.(update|delete)|indexes\.update)|firebaserules\.releases\.(create|update))$'
 ACTUAR='^iam\.(serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|implicitDelegation|signBlob|signJwt)|serviceAccountKeys\.create)$'
 OTORGAR='^(resourcemanager\.projects\.setIamPolicy|iam\.serviceAccounts\.setIamPolicy|iam\.roles\.update)$'
 
@@ -45,7 +46,7 @@ if cumple "$niveles" 'length > 1'; then
   echo "AVISO: el proyecto hereda permisos de una carpeta u organización que este guion no revisa."
 fi
 
-echo "# Quién puede modificar, borrar, importar, restaurar o clonar datos"
+echo "# Quién puede modificar, borrar, importar, restaurar o clonar datos, o cambiar sus índices y reglas"
 mostrar "$POLITICA_JSON" "$ALTERAR"
 echo
 echo "# Quién puede actuar como CUALQUIER cuenta del proyecto"
