@@ -8,6 +8,9 @@ import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashJson } from "@novusitios/esquema/hash";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createClient, PUBLICATION_DATABASE, type Deps } from "../../paquetes/almacen/src/index.ts";
+import { createMemoryStore } from "@/lib/tenancy/almacen-memoria";
+import { testRecords } from "@/lib/tenancy/datos-prueba";
+import { versionOf } from "../../paquetes/almacen/src/version.ts";
 import { parseCommand, runCommand } from "../../scripts/operador/cli.mts";
 import { describeError } from "../../scripts/operador/comun.mts";
 import { DEMO_TENANTS } from "../../scripts/operador/datos-demo.mts";
@@ -98,6 +101,38 @@ describe("sembrar-demo", () => {
       const lines: string[] = [];
       expect(await runCommand(deps, parseCommand(["verificar", "--comercio", config.tenantId]), (l) => lines.push(l))).toBe(0);
     }
+  });
+});
+
+describe("sembrar-demo sobre comercios ya dados de alta", () => {
+  const again = async () => {
+    const lines: string[] = [];
+    const code = await seed(deps, DEMO_TENANTS, { by: "sitios-operador.ana", apply: true }, (line) => lines.push(line));
+    return { code, text: lines.join("\n") };
+  };
+
+  it("lo sembrado tiene la versión del almacén en memoria y repetir no avisa", async () => {
+    await seeded();
+    const store = createMemoryStore(await testRecords("staging"), "staging");
+    for (const { config } of DEMO_TENANTS) {
+      const data = (await db(PUBLICATION_DATABASE).collection("comercios").doc(config.tenantId).get()).data()!;
+      expect(versionOf(data as Parameters<typeof versionOf>[0])).toBe(store.version(config.tenantId));
+    }
+    expect((await again()).code).toBe(0);
+  });
+
+  it("avisa y sale con 1 si lo publicado difiere o falta contenido", async () => {
+    await seeded();
+    await apply("importar", "--tipo", "sitio", "--archivo", file("sitio.json", newSite));
+    expect((await apply("publicar", "--revision", newHash, "--motivo", "Prueba local")).code).toBe(0);
+    await db("sitio-demo-b").collection("catalogos").doc(hashJson(DEMO_TENANTS[1]!.catalog)).delete();
+    const before = await everything();
+    const result = await again();
+    expect(result.code).toBe(1);
+    expect(result.text).toContain("AVISO demo-a: la versión publicada no es la de los datos de prueba");
+    expect(result.text).toContain("AVISO demo-b: No existe catalogos/");
+    expect(result.text).toContain("demo-c: ya está dado de alta");
+    expect(await everything()).toBe(before);
   });
 });
 
