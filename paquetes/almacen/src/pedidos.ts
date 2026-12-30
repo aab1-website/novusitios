@@ -1,7 +1,7 @@
 // Pedidos de prueba compartidos entre instancias, en `pedidos/{tenantId}/items/{ref}` y `pedidos/{tenantId}/claves/{hash}` de
 // `plataforma-estado`. Sin borrado: `expiraEn` alimenta el vencimiento automático de Firestore, que puede tardar, así que la
 // vigencia se comprueba siempre al leer.
-import { Timestamp, type DocumentSnapshot, type Firestore } from "@google-cloud/firestore";
+import { Timestamp, type DocumentReference, type DocumentSnapshot, type Firestore } from "@google-cloud/firestore";
 import {
   asCreated,
   IDEMPOTENCY_TTL_MS,
@@ -9,6 +9,7 @@ import {
   MAX_ORDERS,
   ORDER_REF_REGEX,
   ORDER_TTL_MS,
+  type CreatedOrder,
   OrderError,
   OrderStateError,
   tooManyOrders,
@@ -37,6 +38,20 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
     return order as Order;
   };
 
+  const keyOf = (snapshot: DocumentSnapshot, now: number) => {
+    const key = snapshot.data() as { fingerprint: string; ref: string; nonce: Buffer; expiraEn: Timestamp } | undefined;
+    return key !== undefined && key.expiraEn.toMillis() > now ? key : null;
+  };
+  /** El pedido de la clave vigente; `get` es la lectura de la transacción o la directa. */
+  const replayed = async (get: (ref: DocumentReference) => Promise<DocumentSnapshot>, keyHash: string, fingerprint: string, now: number): Promise<CreatedOrder | null> => {
+    const key = keyOf(await get(keys.doc(keyHash)), now);
+    if (key === null) return null;
+    const previous = read(await get(items.doc(key.ref)), now);
+    if (previous === null) return null;
+    if (key.fingerprint !== fingerprint) throw keyReused();
+    return { order: asCreated(previous), nonce: key.nonce, replayed: true };
+  };
+
   return {
     create: async ({ keyHash, fingerprint, order, nonce, now }) => {
       if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
@@ -44,14 +59,8 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
       const full = (await items.where("expiraEn", ">", Timestamp.fromMillis(now)).count().get()).data().count >= MAX_ORDERS;
       const keyRef = keys.doc(keyHash);
       return db.runTransaction(async (transaction) => {
-        const key = (await transaction.get(keyRef)).data() as { fingerprint: string; ref: string; nonce: Buffer; expiraEn: Timestamp } | undefined;
-        if (key !== undefined && key.expiraEn.toMillis() > now) {
-          const previous = read(await transaction.get(items.doc(key.ref)), now);
-          if (previous !== null) {
-            if (key.fingerprint !== fingerprint) throw keyReused();
-            return { order: asCreated(previous), nonce: key.nonce, replayed: true };
-          }
-        }
+        const prior = await replayed((ref) => transaction.get(ref), keyHash, fingerprint, now);
+        if (prior !== null) return prior;
         if (full) throw tooManyOrders();
         transaction.create(items.doc(order.ref), { ...order, expiraEn: Timestamp.fromMillis(Date.parse(order.createdAt) + ORDER_TTL_MS) });
         // `set` y no `create`: el documento de una clave vencida puede seguir ahí.
@@ -59,6 +68,7 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
         return { order, nonce, replayed: false };
       }, TRANSACTION);
     },
+    replay: (keyHash, fingerprint, now) => replayed((ref) => ref.get(), keyHash, fingerprint, now),
     get: async (ref) => {
       // La referencia llega de la dirección: con otra forma no nombra ningún documento.
       if (!ORDER_REF_REGEX.test(ref)) return null;

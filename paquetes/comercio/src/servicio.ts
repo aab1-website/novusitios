@@ -4,6 +4,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { canonicalJson } from "@novusitios/esquema";
 import { sha256Hex } from "@novusitios/esquema/hash";
+import type { CreatedOrder } from "./almacen-pedidos.ts";
+import type { Quote } from "./cotizacion.ts";
 import { ExpiredPaymentError, type QrPaymentProvider } from "./pagos-simulado.ts";
 import { OrderError, OrderStateError, toPublicOrder, type Order, type PlaceOrderRequest, type PublicOrder } from "./pedido.ts";
 import type { CommerceProvider } from "./puerto.ts";
@@ -47,18 +49,32 @@ async function newRef(d: CheckoutDeps): Promise<string> {
   throw new Error("No se pudo generar una referencia de pedido libre");
 }
 
+/** Por qué una cotización no se puede pedir; `null` si se puede. */
+function quoteRejection(quote: Quote): OrderError | null {
+  if (quote.issues.length > 0) return new OrderError("Hay productos del carrito que requieren atención", 409, quote.issues);
+  if (quote.lines.length === 0) return new OrderError("El carrito está vacío", 422);
+  if (!Number.isSafeInteger(quote.totalCents) || quote.totalCents <= 0) return new OrderError("El total del pedido no es cobrable", 422);
+  return null;
+}
+
 /**
- * Crea un pedido. Se calcula siempre y el almacén decide, en un solo paso, si es nuevo o si la clave ya tiene el suyo: con la
- * misma clave gana uno y los demás reciben ese resultado. Si algo falla antes, la clave queda libre.
+ * Crea un pedido. El almacén decide, en un solo paso, si es nuevo o si la clave ya tiene el suyo: con la misma clave gana uno
+ * y los demás reciben ese resultado. Si la cotización ya no se puede pedir (un producto agotado o retirado), antes de
+ * rechazar se consulta la clave: un reintento recibe el pedido que ya se creó.
  */
 export async function placeOrder(d: CheckoutDeps, input: PlaceOrderRequest, idempotencyKey: string): Promise<{ placed: PlacedOrder; replayed: boolean }> {
   const now = d.clock();
+  const keyHash = sha256Hex(idempotencyKey);
   const fingerprint = sha256Hex(canonicalJson({ items: input.items, customer: input.customer }));
+  const answer = (created: CreatedOrder) => ({ placed: { order: toPublicOrder(created.order), token: tokenFor(idempotencyKey, created.nonce) }, replayed: created.replayed });
   // Los precios salen siempre del catálogo del comercio, en este momento.
   const quote = await d.commerce.quote(input.items);
-  if (quote.issues.length > 0) throw new OrderError("Hay productos del carrito que requieren atención", 409, quote.issues);
-  if (quote.lines.length === 0) throw new OrderError("El carrito está vacío", 422);
-  if (!Number.isSafeInteger(quote.totalCents) || quote.totalCents <= 0) throw new OrderError("El total del pedido no es cobrable", 422);
+  const rejection = quoteRejection(quote);
+  if (rejection !== null) {
+    const prior = await d.commerce.replayOrder(keyHash, fingerprint, now);
+    if (prior !== null) return answer(prior);
+    throw rejection;
+  }
   const ref = await newRef(d);
   const nonce = d.random(32);
   const qr = d.payments.createQr({ orderRef: ref, amountCents: quote.totalCents, expiresInMinutes: QR_MINUTES });
@@ -68,9 +84,9 @@ export async function placeOrder(d: CheckoutDeps, input: PlaceOrderRequest, idem
     customer: input.customer,
     accessTokenHash: sha256Hex(tokenFor(idempotencyKey, nonce)),
     payment: { transactionId: qr.transactionId, amountCents: quote.totalCents, expiresAt: qr.expiresAt, paidAt: null, simulated: true },
-    idempotency: { keyHash: sha256Hex(idempotencyKey), fingerprint, nonce, now },
+    idempotency: { keyHash, fingerprint, nonce, now },
   });
-  return { placed: { order: toPublicOrder(created.order), token: tokenFor(idempotencyKey, created.nonce) }, replayed: created.replayed };
+  return answer(created);
 }
 
 function tokenMatches(expectedHash: string, token: string): boolean {

@@ -59,7 +59,8 @@ vi.mock("@novusitios/almacen", () => {
           if (shared.mode === "colgado") return new Promise<never>(() => {});
           return run(input);
         };
-      return { create: operation("create", store.create), get: operation("get", store.get), save: operation("save", store.save) };
+      const replay = (keyHash: string, fingerprint: string, now: number) => operation("replay", () => store.replay(keyHash, fingerprint, now))(undefined);
+      return { replay, create: operation("create", store.create), get: operation("get", store.get), save: operation("save", store.save) };
     },
   };
 });
@@ -107,7 +108,9 @@ describe("pedidos de prueba con el almacén compartido", () => {
     const { order, token } = await placed(await create());
     expect((await read(order.ref, token)).status).toBe(200);
     expect((await pay(order.ref, token)).status).toBe(200);
-    expect(new Set(shared.calls.map((call) => call.name))).toEqual(new Set(["createClient", "createFirestoreOrderStore", "create", "get", "save"]));
+    // La consulta de la clave solo ocurre si la cotización ya no se puede pedir.
+    expect((await createRoute(post("http://interno.invalid/api/pedidos/", { items: [{ slug: "manta-demo", quantity: 1 }], customer }, { "idempotency-key": crypto.randomUUID() }))).status).toBe(409);
+    expect(new Set(shared.calls.map((call) => call.name))).toEqual(new Set(["createClient", "createFirestoreOrderStore", "create", "replay", "get", "save"]));
     expect(shared.calls.filter((call) => !call.outside)).toEqual([]);
     expect(shared.calls.filter((call) => call.name === "createClient")).toHaveLength(1);
     expect(new Set(shared.calls.flatMap((call) => (call.tenantId === undefined ? [] : [call.tenantId])))).toEqual(new Set(["demo-a"]));

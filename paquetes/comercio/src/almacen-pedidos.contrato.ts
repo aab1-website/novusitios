@@ -54,6 +54,18 @@ export function orderStoreContract(open: (tenantId: string, clock: () => number)
       expect(await store.get(orderRef(3))).toBeNull();
     });
 
+    it("`replay` devuelve el pedido de una clave vigente sin crear nada", async () => {
+      const first = newOrder("demo-a", 1);
+      expect(await open("demo-a", at(NOW)).replay(first.keyHash, "cuerpo", NOW)).toBeNull();
+      await open("demo-a", at(NOW)).create(first);
+      const other = open("demo-a", at(NOW));
+      expect(await other.replay(first.keyHash, "cuerpo", NOW)).toEqual({ order: first.order, nonce: first.nonce, replayed: true });
+      await expect(other.replay(first.keyHash, "otro", NOW)).rejects.toMatchObject({ status: 409 });
+      expect(await open("demo-b", at(NOW)).replay(first.keyHash, "cuerpo", NOW)).toBeNull();
+      const later = NOW + IDEMPOTENCY_TTL_MS;
+      expect(await open("demo-a", at(later)).replay(first.keyHash, "cuerpo", later)).toBeNull();
+    });
+
     it("la clave vence a los 10 minutos, aunque el pedido siga", async () => {
       const first = newOrder("demo-a", 1);
       await open("demo-a", at(NOW)).create(first);

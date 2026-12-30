@@ -19,6 +19,8 @@ export type CommerceProvider = {
     payment: Order["payment"];
     idempotency: Omit<NewOrder, "order">;
   }): Promise<CreatedOrder>;
+  /** Ver `OrderStore.replay`. */
+  replayOrder: OrderStore["replay"];
   getOrder: OrderStore["get"];
   /** Ver `OrderStore.save`: comprobación y escritura, en un solo paso. */
   saveOrder: OrderStore["save"];

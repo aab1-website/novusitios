@@ -64,6 +64,7 @@ export function createSimulatedCommerce(options: {
       };
       return orders.create({ ...idempotency, order });
     },
+    replayOrder: (keyHash: string, fingerprint: string, now: number) => orders.replay(keyHash, fingerprint, now),
     getOrder: (ref: string) => orders.get(ref),
     saveOrder: (order: Order) => orders.save(order),
   };

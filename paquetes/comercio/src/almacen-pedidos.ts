@@ -17,6 +17,8 @@ export type CreatedOrder = { order: Order; nonce: Buffer; replayed: boolean };
 export type OrderStore = {
   /** Atómico. Con una clave vigente devuelve su pedido; si el cuerpo es otro, `OrderError` 409; sin lugar, 429. */
   create(input: NewOrder): Promise<CreatedOrder>;
+  /** El pedido de una clave vigente, sin crear nada; `null` si no la hay. Con otro cuerpo, `OrderError` 409. */
+  replay(keyHash: string, fingerprint: string, now: number): Promise<CreatedOrder | null>;
   /** `null` si no existe, venció o es de otro comercio. */
   get(ref: string): Promise<Order | null>;
   /** Solo un pedido pendiente admite cambios (`OrderStateError`); si ya no existe, `OrderError` 404. */
@@ -47,24 +49,31 @@ export function createMemoryOrderStore(tenantId: string, state: TenantOrderState
     for (const [key, entry] of idempotency) if (now - entry.createdAt >= IDEMPOTENCY_TTL_MS) idempotency.delete(key);
     for (const [ref, order] of orders) if (now - Date.parse(order.createdAt) >= ORDER_TTL_MS) orders.delete(ref);
   };
+  const replayed = (keyHash: string, fingerprint: string): CreatedOrder | null => {
+    const prior = idempotency.get(keyHash);
+    const previous = prior === undefined ? undefined : orders.get(prior.ref);
+    if (prior === undefined || previous === undefined) return null;
+    if (prior.fingerprint !== fingerprint) throw keyReused();
+    return { order: asCreated(structuredClone(previous)), nonce: prior.nonce, replayed: true };
+  };
   // Se guardan y se entregan copias: nadie cambia un pedido guardado sin pasar por `save`.
   return {
     // Sin esperas en el cuerpo: dos peticiones con la misma clave no pueden cruzarse.
     create: async ({ keyHash, fingerprint, order, nonce, now }) => {
       if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
       purge(now);
-      const prior = idempotency.get(keyHash);
-      const previous = prior === undefined ? undefined : orders.get(prior.ref);
-      if (prior !== undefined && previous !== undefined) {
-        if (prior.fingerprint !== fingerprint) throw keyReused();
-        return { order: asCreated(structuredClone(previous)), nonce: prior.nonce, replayed: true };
-      }
+      const prior = replayed(keyHash, fingerprint);
+      if (prior !== null) return prior;
       // Se rechaza en vez de desalojar: nadie puede hacer desaparecer el pedido de otro creando muchos.
       if (orders.size >= MAX_ORDERS) throw tooManyOrders();
       if (orders.has(order.ref)) throw new Error("La referencia del pedido ya existe");
       orders.set(order.ref, structuredClone(order));
       idempotency.set(keyHash, { fingerprint, createdAt: now, ref: order.ref, nonce });
       return { order: structuredClone(order), nonce, replayed: false };
+    },
+    replay: async (keyHash, fingerprint, now) => {
+      purge(now);
+      return replayed(keyHash, fingerprint);
     },
     get: async (ref) => {
       purge(clock());

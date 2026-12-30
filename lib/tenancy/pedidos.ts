@@ -49,6 +49,7 @@ export function orderStoreFor(tenantId: string): OrderStore {
   if (storeKind() === "memoria") return createMemoryOrderStore(tenantId, stateFor(tenantId));
   return {
     create: (input) => shared(tenantId, (store) => store.create(input)),
+    replay: (keyHash, fingerprint, now) => shared(tenantId, (store) => store.replay(keyHash, fingerprint, now)),
     get: (ref) => shared(tenantId, (store) => store.get(ref)),
     save: (order) => shared(tenantId, (store) => store.save(order)),
   };

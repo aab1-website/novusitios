@@ -240,6 +240,16 @@ describe("servicio de pedidos", () => {
     expect((await placeOrder(deps, request(), "otra")).replayed).toBe(false);
   });
 
+  it("repetir cuando el producto ya se agotó devuelve el pedido creado; con otro cuerpo, 409", async () => {
+    const { deps, state } = setup();
+    const first = await placeOrder(deps, request(), "k1");
+    const soldOut = { ...deps, commerce: { ...deps.commerce, quote: async () => ({ lines: [], totalCents: 0, issues: [{ slug: "chal-demo", message: "Agotado" }] }) } };
+    expect(await placeOrder(soldOut, request(), "k1")).toEqual({ placed: first.placed, replayed: true });
+    expect(await error(placeOrder(soldOut, request("chal-demo", 3), "k1"))).toMatchObject({ message: "La clave de idempotencia ya se usó con otro pedido", status: 409 });
+    expect(await error(placeOrder(soldOut, request(), "k2"))).toMatchObject({ message: "Hay productos del carrito que requieren atención", status: 409 });
+    expect(state.orders.size).toBe(1);
+  });
+
   it("repetir tras pagar devuelve la respuesta original", async () => {
     const { deps } = setup();
     const first = await placeOrder(deps, request(), "k1");
