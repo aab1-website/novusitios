@@ -74,6 +74,16 @@ describe("validateCatalog", () => {
     expect(validateCatalog(raw).catalog.products).toHaveLength(1);
   });
 
+  it("descarta la imagen con un `alt` sin NFC y conserva la que está en NFC", () => {
+    const raw = clone(demoCommerceA);
+    raw.products[0]!.images = [{ src: "/imagenes/muestra.jpg", alt: "cerámica".normalize("NFC"), width: 800, height: 1000 }];
+    expect(validateCatalog(raw).discarded).toEqual([]);
+    raw.products[0]!.images[0]!.alt = "cerámica".normalize("NFD");
+    const { catalog, discarded } = validateCatalog(raw);
+    expect(catalog.products.map((p) => p.slug)).toEqual(["manta-demo"]);
+    expect(discarded[0]!.reason).toContain("NFC");
+  });
+
   it("tolera entradas que no son un catálogo", () => {
     for (const raw of [null, undefined, 3, "x", [], { categories: "x", products: 4 }]) {
       expect(validateCatalog(raw).catalog).toEqual({ categories: [], products: [] });

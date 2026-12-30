@@ -17,7 +17,8 @@ function isSameSiteSrc(src: string): boolean {
 
 export const CommerceImageSchema = z.strictObject({
   src: z.string().max(300).refine(isSameSiteSrc, { message: "La imagen debe ser una ruta interna sin espacios" }),
-  alt: z.string().max(200),
+  // En NFC, como los demás textos: el catálogo validado se resume con el JSON canónico, que rechaza otra forma.
+  alt: z.string().max(200).refine((s) => s === s.normalize("NFC"), { message: "El texto debe estar normalizado (NFC)" }),
   width: z.number().int().min(1).max(10000),
   height: z.number().int().min(1).max(10000),
 });
