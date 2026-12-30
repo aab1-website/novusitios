@@ -52,23 +52,24 @@ describe("límite compartido", () => {
 
   it("dos limitadores sobre la misma base suman juntos y avisan la cuenta", async () => {
     const [a, b] = [await limiter(), await limiter()];
-    const counts: number[] = [];
     const results = [];
-    for (const limit of [a, b, a, b]) results.push(await limit("contacto:demo-a", "192.0.2.1", 3, WINDOW, NOW, (count) => counts.push(count)));
-    expect(results).toEqual([true, true, true, false]);
-    expect(counts).toEqual([1, 2, 3]);
+    for (const [i, limit] of [a, b, a, b].entries()) results.push(await limit("contacto:demo-a", "192.0.2.1", 3, WINDOW, NOW + i));
+    expect(results.map(({ admitted }) => admitted)).toEqual([true, true, true, false]);
+    expect(results.map(({ count }) => count)).toEqual([1, 2, 3, 3]);
+    // El rechazo informa el vencimiento de la ventana que abrió la primera.
+    expect(results.map(({ expiresAt }) => expiresAt)).toEqual(Array(4).fill(NOW + WINDOW));
   });
 
   it("20 solicitudes simultáneas con tope 5 admiten exactamente 5", async () => {
     const limits = [await limiter(), await limiter()];
     const results = await Promise.all(Array.from({ length: 20 }, (_, i) => limits[i % 2]!("contacto:demo-a", "192.0.2.1", 5, WINDOW, NOW)));
-    expect(results.filter(Boolean)).toHaveLength(5);
+    expect(results.filter(({ admitted }) => admitted)).toHaveLength(5);
     expect((await documents()).map(({ data }) => data.cuenta)).toEqual([5]);
   });
 
   it("la ventana vence por `venceEn`, aunque el documento siga existiendo", async () => {
     const limit = await limiter();
-    const call = (now: number) => limit("cotizar:demo-a", "192.0.2.1", 1, WINDOW, now);
+    const call = async (now: number) => (await limit("cotizar:demo-a", "192.0.2.1", 1, WINDOW, now)).admitted;
     expect(await call(NOW)).toBe(true);
     expect(await call(NOW + WINDOW - 1)).toBe(false);
     expect(await call(NOW + WINDOW)).toBe(true);
@@ -93,8 +94,7 @@ describe("límite compartido", () => {
 
   it("el cupo de un comercio no afecta al de otro", async () => {
     const limit = await limiter();
-    expect(await limit("contacto-total:demo-a", "total", 1, WINDOW, NOW)).toBe(true);
-    expect(await limit("contacto-total:demo-a", "total", 1, WINDOW, NOW)).toBe(false);
-    expect(await limit("contacto-total:demo-b", "total", 1, WINDOW, NOW)).toBe(true);
+    const call = async (scope: string) => (await limit(scope, "total", 1, WINDOW, NOW)).admitted;
+    expect([await call("contacto-total:demo-a"), await call("contacto-total:demo-a"), await call("contacto-total:demo-b")]).toEqual([true, false, true]);
   });
 });

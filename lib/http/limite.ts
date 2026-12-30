@@ -34,6 +34,17 @@ export function permitir(ambito: string, key: string, max: number, windowMs: num
   return current.count <= max;
 }
 
+/** Ventana local vigente de una clave: cuántas solicitudes lleva y cuándo vence. */
+export function localWindow(ambito: string, key: string): Readonly<{ count: number; expiresAt: number }> | undefined {
+  return scopes.get(ambito)?.get(key);
+}
+
+/** Adelanta el vencimiento de la ventana local al de la compartida: nunca vence después de ella. */
+export function capWindow(ambito: string, key: string, expiresAt: number): void {
+  const window = scopes.get(ambito)?.get(key);
+  if (window !== undefined) window.expiresAt = Math.min(window.expiresAt, expiresAt);
+}
+
 function prune(windows: Map<string, Window>, now: number): void {
   for (const [key, window] of windows) if (now >= window.expiresAt) windows.delete(key);
   for (const key of windows.keys()) {

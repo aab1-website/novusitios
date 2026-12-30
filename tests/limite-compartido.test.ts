@@ -12,7 +12,7 @@ import { permitirCompartido } from "@/lib/http/limite-compartido";
 
 const shared = vi.hoisted(() => ({
   kind: "firestore" as "memoria" | "firestore",
-  counts: new Map<string, number>(),
+  counts: new Map<string, { count: number; expiresAt: number }>(),
   calls: [] as { scope: string; key: string }[],
   /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
   mode: "normal" as "normal" | "caida" | "colgado" | "sin-comercio",
@@ -33,17 +33,17 @@ vi.mock("@novusitios/almacen", () => ({
     if (shared.saltFailures-- > 0) throw new Error("sin sal");
     return Buffer.alloc(32);
   },
-  createSharedLimiter: () => async (scope: string, key: string, max: number, _windowMs: number, _now: number, onCount?: (count: number) => void) => {
+  createSharedLimiter: () => async (scope: string, key: string, max: number, windowMs: number, now: number) => {
     shared.calls.push({ scope, key });
     if (shared.mode === "caida") throw new Error(`fallo con ${key}`);
-    if (shared.mode === "colgado") return new Promise<boolean>(() => {});
+    if (shared.mode === "colgado") return new Promise<never>(() => {});
     // Mutante: el ámbito pierde el comercio.
     const id = JSON.stringify([shared.mode === "sin-comercio" ? scope.replace(/:demo-[a-z]+$/, "") : scope, key]);
-    const count = (shared.counts.get(id) ?? 0) + 1;
-    if (count > max) return false;
-    shared.counts.set(id, count);
-    onCount?.(count);
-    return true;
+    let window = shared.counts.get(id);
+    if (window === undefined || now >= window.expiresAt) shared.counts.set(id, (window = { count: 0, expiresAt: now + windowMs }));
+    if (window.count >= max) return { admitted: false, count: window.count, expiresAt: window.expiresAt };
+    window.count += 1;
+    return { admitted: true, count: window.count, expiresAt: window.expiresAt };
   },
 }));
 
@@ -99,6 +99,17 @@ describe("permitirCompartido", () => {
     otherInstance();
     expect(await call()).toBe(false);
     expect(shared.calls).toHaveLength(3);
+  });
+
+  it("la ventana local no sobrevive a la compartida: B vuelve a admitir cuando vence la que abrió A", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const call = () => permitirCompartido("s:demo-a", "a", 3, WINDOW);
+    for (let i = 0; i < 3; i++) expect(await call()).toBe(true);
+    otherInstance();
+    vi.advanceTimersByTime(9 * 60_000);
+    for (let i = 0; i < 4; i++) expect(await call()).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    expect(await call()).toBe(true);
   });
 
   it("si Firestore falla vale el límite local, con un WARNING por ventana y sin la clave", async () => {
