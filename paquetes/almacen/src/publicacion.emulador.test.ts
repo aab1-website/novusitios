@@ -1,5 +1,6 @@
 // Pruebas contra el emulador de Firestore (`npm run test:rules`). Los permisos IAM no se prueban aquí: el emulador no los replica.
 import type { Firestore } from "@google-cloud/firestore";
+import { demoCommerceA } from "@novusitios/comercio/fixtures";
 import type { TenantConfig } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { sha256Hex } from "@novusitios/esquema/hash";
@@ -42,13 +43,6 @@ const config = (tenantId = TENANT): TenantConfig => ({
 
 const site = (description: string) => ({ ...demoSiteA, seo: { ...demoSiteA.seo, defaultDescription: description } });
 
-/**
- * Sin categorías a propósito: el catálogo exige `null` en campos de una categoría y el JSON canónico rechaza `null`
- * (contradicción del plan, pendiente de decisión).
- */
-const product = { slug: "chal-demo", name: "Chal de ejemplo", sku: "DEMO-001", priceCents: 10000, inStock: true, categorySlugs: [], images: [] };
-const catalog = { categories: [], products: [product, { ...product, slug: "manta-demo", sku: "DEMO-002" }] };
-
 async function put(kind: "revisiones" | "catalogos" | "medios", value: unknown, tenantId = TENANT, base = contentDatabaseId(tenantId)) {
   return (await createContent(db(base), kind, { tenantId, value, createdBy: BY, note: "prueba" })).hash;
 }
@@ -56,7 +50,7 @@ async function put(kind: "revisiones" | "catalogos" | "medios", value: unknown, 
 async function seed(tenantId = TENANT) {
   return {
     revision: await put("revisiones", demoSiteA, tenantId),
-    catalogo: await put("catalogos", catalog, tenantId),
+    catalogo: await put("catalogos", demoCommerceA, tenantId),
     medios: await put("medios", {}, tenantId),
   };
 }
@@ -157,7 +151,7 @@ describe("publicación", () => {
     const first = await register();
     const second = await put("revisiones", site("Segunda"));
     await publish({ action: "publicar", revision: second });
-    const catalogo = await put("catalogos", { ...catalog, products: [product] });
+    const catalogo = await put("catalogos", { ...demoCommerceA, products: demoCommerceA.products.slice(0, 1) });
     await publish({ action: "publicar", catalogo });
     expect((await pointer()).revisionAnterior).toBe(first.revision);
     await publish({ action: "revertir" });
@@ -175,7 +169,7 @@ describe("publicación", () => {
     await publish({ action: "configurar", config: { ...config(), commerce: { provider: "simulated", leads: false } } });
     expect(JSON.parse((await pointer()).config).commerce.leads).toBe(false);
     await put("revisiones", demoSiteA, TENANT, "sitio-demo-a--r1");
-    await put("catalogos", catalog, TENANT, "sitio-demo-a--r1");
+    await put("catalogos", demoCommerceA, TENANT, "sitio-demo-a--r1");
     await put("medios", {}, TENANT, "sitio-demo-a--r1");
     await publish({ action: "cambiar-base", base: "sitio-demo-a--r1" });
     expect(await pointer()).toMatchObject({ numero: 3, base: "sitio-demo-a--r1", ...content, anterior: { base: "sitio-demo-a" } });
