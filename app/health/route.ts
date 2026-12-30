@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { versionDesplegada } from "@/lib/estado";
 import { trustedHops } from "@/lib/http/limite";
-import { configurationFault, visibleStoreKind } from "@/lib/tenancy/resolucion";
+import { configurationFault, visibleStoreStatus } from "@/lib/tenancy/resolucion";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -29,10 +29,10 @@ export async function GET() {
     console.error(JSON.stringify({ severity: "ERROR", message: "Configuración no válida: la salud falla", causa }));
     return Response.json({ status: "error" }, { status: 503, headers: NO_STORE });
   }
-  // Solo fuera de producción: el guion de aislamiento comprueba con esto de dónde lee cada comercio.
-  const almacen = visibleStoreKind();
+  // Solo fuera de producción: de dónde lee cada comercio (lo comprueba el guion de aislamiento) y con qué antigüedad.
+  const almacen = await visibleStoreStatus();
   return Response.json(
-    { status: "ok", revision: process.env.K_REVISION ?? "local", commit: versionDesplegada(), ...(almacen === null ? {} : { almacen }) },
+    { status: "ok", revision: process.env.K_REVISION ?? "local", commit: versionDesplegada(), ...almacen },
     { headers: NO_STORE },
   );
 }

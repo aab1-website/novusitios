@@ -28,6 +28,16 @@ describe("/health/", () => {
     expect(await (await health({ APP_ENV: env })).json()).toMatchObject({ almacen: "memoria" });
   });
 
+  it("con Firestore informa además la antigüedad de lo servido", async () => {
+    vi.doMock("@/lib/tenancy/almacen", async (importOriginal) => {
+      const original = await importOriginal<typeof import("@/lib/tenancy/almacen")>();
+      return { ...original, getStore: () => original.getStore("staging"), storeKind: () => "firestore", storeAgeSeconds: async () => 42 };
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await (await health({ APP_ENV: "staging" })).json()).toMatchObject({ almacen: "firestore", almacenEdadSegundos: 42 });
+    vi.doUnmock("@/lib/tenancy/almacen");
+  });
+
   it("en producción no informa el origen, aunque se pida Firestore", async () => {
     expect(await (await health({ APP_ENV: "production", NOVUSITIOS_STORE: "firestore" })).json()).not.toHaveProperty("almacen");
   });

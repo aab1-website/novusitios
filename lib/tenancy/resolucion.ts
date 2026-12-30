@@ -1,6 +1,6 @@
 import { HostnameSchema, INTERNAL_ROUTE_PREFIX, TENANT_ID_REGEX } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
-import { getStore, storeKind, type StoreKind, type TenantStore } from "./almacen";
+import { getStore, storeAgeSeconds, storeKind, type StoreKind, type TenantStore } from "./almacen";
 import { REFERENCE_TENANT_ID } from "./almacen-memoria";
 import { bindStore, type TenantContext } from "./contexto";
 
@@ -69,10 +69,14 @@ export async function resolveTenantByHost(rawHost: string | null | undefined, en
   return createContext(fallback.tenantId, env, store);
 }
 
-/** Origen de los datos, para la sonda de salud fuera de producción; `null` en producción o sin un ambiente válido. */
-export function visibleStoreKind(): StoreKind | null {
+export type StoreStatus = { almacen: StoreKind; almacenEdadSegundos?: number };
+
+/** Origen de los datos y su antigüedad, para la sonda de salud fuera de producción; `null` en producción o sin ambiente. */
+export async function visibleStoreStatus(): Promise<StoreStatus | null> {
   const env = process.env.APP_ENV;
-  return env === "local" || env === "staging" ? storeKind() : null;
+  if (env !== "local" && env !== "staging") return null;
+  const age = await storeAgeSeconds(env);
+  return { almacen: storeKind(), ...(age === null ? {} : { almacenEdadSegundos: age }) };
 }
 
 /** Parte de la configuración propia que no carga, para la sonda de salud: un código fijo, sin valores. */

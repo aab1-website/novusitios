@@ -93,6 +93,15 @@ node scripts/aislamiento/verificar.mts --exige-firestore
 - Un comercio que no carga conserva su último estado válido o no entra; dos comercios con el mismo dominio quedan fuera los
   dos. Fuera de producción, un host sin comercio sigue cayendo en el de respaldo.
 
+### Antigüedad de lo servido
+
+Si Firestore falla, cada instancia sigue sirviendo lo último que leyó. El registro `ERROR` lleva `antiguedadSegundos` y, fuera
+de producción, `/health/` informa `almacenEdadSegundos`: los segundos desde que se confirmó el dato más viejo que se sirve.
+
+| Constante (`lib/tenancy/almacen-firestore.ts`) | Valor | Estado |
+|---|---|---|
+| `MAX_SERVED_AGE_SECONDS` | `null` (sin máximo; nada lo aplica) | **Decisión pendiente del propietario** |
+
 ## Qué comprueba y qué no
 
 Por comercio: fuga de la dirección (consulta, precarga, `_rsc`, texto buscado y ruta inexistente: 0 apariciones en HTML,

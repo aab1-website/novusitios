@@ -73,6 +73,12 @@ function firestoreSource(env: RenderEnv): Promise<FirestoreSource> {
   return source;
 }
 
+/** Antigüedad en segundos de lo que se sirve; `null` si el almacén no es Firestore o aún no tiene datos. */
+export async function storeAgeSeconds(env: RenderEnv): Promise<number | null> {
+  if (storeKind() === "memoria" || env === "production") return null;
+  return (await firestoreSource(env)).ageSeconds();
+}
+
 /** Almacén del proceso. En memoria se crea una vez por ambiente (un fallo no se conserva); en Firestore se refresca solo. */
 export const getStore: (env: RenderEnv, options?: GetStoreOptions) => Promise<TenantStore> = (env, options) => {
   let kind: StoreKind;

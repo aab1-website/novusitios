@@ -237,7 +237,7 @@ describe("fallos", () => {
     cloud.pointers.get("demo-b")!.revision = "f".repeat(64);
     cloud.state.now = 5_000;
     expect((await source.current()).version("demo-b")).toBe(before);
-    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "contenido" }]);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "contenido", antiguedadSegundos: 5 }]);
   });
 
   it("una `anterior` ilegible no impide servir la vigente", async () => {
@@ -317,7 +317,7 @@ describe("un comercio colgado", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(price(store!)).toBe(4_000);
     expect(store!.version("demo-b")).toBe(oldB);
-    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "plazo" }]);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "plazo", antiguedadSegundos: 5 }]);
   });
 });
 
@@ -409,6 +409,35 @@ describe("contenido inválido", () => {
     const { reads, contentClient } = countingB(cloud, () => true);
     const source = cloud.source({ contentClient });
     expect(await readTimes(cloud, source, reads, 20)).toEqual([0, 5, 10, 15, 20]);
+  });
+});
+
+describe("antigüedad de lo servido", () => {
+  it("crece mientras Firestore falla, queda en el registro y vuelve a cero al recuperarse", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    expect(source.ageSeconds()).toBeNull();
+    await source.current();
+    cloud.state.failure = new Error("caída");
+    cloud.state.now = 90_000;
+    await source.current();
+    expect(source.ageSeconds()).toBe(90);
+    expect(JSON.parse(errors[0]!)).toMatchObject({ causa: "lectura", antiguedadSegundos: 90 });
+    cloud.state.failure = null;
+    cloud.state.now = 95_000;
+    await source.current();
+    expect(source.ageSeconds()).toBe(0);
+  });
+
+  it("cuenta el comercio más viejo cuando solo uno no se actualiza", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    await source.current();
+    cloud.pointers.get("demo-b")!.revision = "f".repeat(64);
+    cloud.state.now = 70_000;
+    await source.current();
+    expect(source.ageSeconds()).toBe(70);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "contenido", antiguedadSegundos: 70 }]);
   });
 });
 

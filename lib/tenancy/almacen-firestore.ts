@@ -34,7 +34,17 @@ export type FirestoreSourceOptions = {
   clock: () => number;
 };
 
-export type FirestoreSource = { current(options?: GetStoreOptions): Promise<TenantStore> };
+export type FirestoreSource = {
+  current(options?: GetStoreOptions): Promise<TenantStore>;
+  /** Segundos desde que se confirmó el dato más viejo que se está sirviendo; `null` si aún no hay datos. */
+  ageSeconds(): number | null;
+};
+
+/**
+ * Antigüedad máxima admitida de lo que se sirve cuando Firestore falla. Decisión pendiente del propietario: hoy no hay
+ * máximo (`null`) y nada lo aplica; la antigüedad solo se registra y se informa (docs/AISLAMIENTO.md).
+ */
+export const MAX_SERVED_AGE_SECONDS: number | null = null;
 
 /** Vigencia de lo leído, desde el inicio de su lectura. */
 const TTL_MS = 5_000;
@@ -53,7 +63,7 @@ const INVALID_FIRST_WAIT_MS = 5_000;
 const INVALID_MAX_WAIT_MS = 300_000;
 
 type Cause = "puntero" | "base" | "contenido" | "lectura" | "plazo" | "validacion" | "dominio-repetido" | "anterior";
-type Fault = { tenantId: string; causa: Cause };
+type Fault = { tenantId: string; causa: Cause; antiguedadSegundos?: number };
 
 class LoadFault extends Error {
   constructor(readonly causa: Cause) {
@@ -64,7 +74,7 @@ class LoadFault extends Error {
 /** Un comercio en un estado publicado, ya validado por sí solo. */
 type Loaded = { key: string; validated: ValidatedRecord; single: TenantStore; contentKeys: readonly string[] };
 type Tenants = ReadonlyMap<string, Loaded>;
-type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[]; keys: Set<string> };
+type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[]; keys: Set<string>; confirmed: Set<string> };
 /** Lo que se sirve: el almacén conjunto y los comercios que entraron en él. */
 type View = { key: string; store: TenantStore; served: Tenants; startedAt: number };
 
@@ -94,6 +104,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   /** Comercios servidos en las instantáneas anteriores, de la más nueva a la más vieja. */
   let history: Tenants[] = [];
   let view: View | undefined;
+  /** Inicio de la última lectura en que cada comercio cargó bien. */
+  const confirmedAt = new Map<string, number>();
   let inFlight: Promise<TenantStore> | undefined;
   let lastStart = -Infinity;
   let failedAt = -Infinity;
@@ -105,6 +117,14 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     if (now - lastLog < LOG_INTERVAL_MS) return;
     lastLog = now;
     console.error(JSON.stringify({ severity: "ERROR", message, ...detail }));
+  }
+
+  const secondsSince = (instant: number) => Math.floor((clock() - instant) / 1_000);
+
+  function ageSeconds(): number | null {
+    if (view === undefined) return null;
+    const oldest = [...view.served.keys()].map((tenantId) => confirmedAt.get(tenantId) ?? view!.startedAt);
+    return secondsSince(oldest.length === 0 ? view.startedAt : Math.min(...oldest));
   }
 
   async function content(tenantId: string, base: string, kind: ContentKind, hash: string): Promise<{ key: string; value: unknown }> {
@@ -179,7 +199,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
   async function read(): Promise<Read> {
     const pointers = await readPointers(publication);
-    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set() };
+    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set(), confirmed: new Set() };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new LoadFault("plazo")), view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
@@ -191,7 +211,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
       pointers.map(async ({ id, data }) => {
         const tenantId = TENANT_ID_REGEX.test(id) ? id : "(inválido)";
         const keep = (causa: Cause) => {
-          next.faults.push({ tenantId, causa });
+          const confirmed = confirmedAt.get(id);
+          next.faults.push({ tenantId, causa, ...(confirmed === undefined ? {} : { antiguedadSegundos: secondsSince(confirmed) }) });
           const last = loaded.get(id);
           const before = previous.get(id);
           if (last !== undefined) next.loaded.set(id, last);
@@ -202,6 +223,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         if (!pointer.success || pointer.data.tenantId !== id || id === REFERENCE_TENANT_ID) return keep("puntero");
         try {
           next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data, next.keys)));
+          next.confirmed.add(id);
         } catch (error) {
           return keep(error instanceof LoadFault ? error.causa : "validacion");
         }
@@ -248,6 +270,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     }
     loaded = next.loaded;
     previous = next.previous;
+    for (const tenantId of next.confirmed) confirmedAt.set(tenantId, startedAt);
+    for (const tenantId of confirmedAt.keys()) if (!loaded.has(tenantId)) confirmedAt.delete(tenantId);
     view = { key, store, served, startedAt };
     const used = new Set([loaded, previous, ...history].flatMap((tenants) => [...tenants.values()].flatMap((entry) => entry.contentKeys)));
     for (const contentKey of contents.keys()) if (!used.has(contentKey)) contents.delete(contentKey);
@@ -266,13 +290,15 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
       return fresh.store;
     } catch {
       failedAt = clock();
-      logError("No se pudo leer la publicación", { causa: "lectura", conDatos: view !== undefined });
+      const age = ageSeconds();
+      logError("No se pudo leer la publicación", { causa: "lectura", conDatos: view !== undefined, ...(age === null ? {} : { antiguedadSegundos: age }) });
       if (view !== undefined) return view.store;
       throw new Error("El almacén de Firestore no se pudo leer");
     }
   }
 
   return Object.freeze({
+    ageSeconds,
     async current(options?: GetStoreOptions): Promise<TenantStore> {
       const now = clock();
       const fresh = options?.fresh === true;
