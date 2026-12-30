@@ -5,4 +5,4 @@ export * from "./cliente.ts";
 export * from "./modelo.ts";
 export * from "./contenido.ts";
 export * from "./publicacion.ts";
-export { readPointers } from "./lectura.ts";
+export { AUDIT_COLLECTION, POINTERS_COLLECTION, readPointers } from "./lectura.ts";
