@@ -1,3 +1,4 @@
+import type { CreatedOrder, NewOrder, OrderStore } from "./almacen-pedidos.ts";
 import type { ValidCatalog } from "./catalogo.ts";
 import type { CartItems, Quote } from "./cotizacion.ts";
 import type { Customer, Order } from "./pedido.ts";
@@ -9,11 +10,16 @@ export type CommerceProvider = {
   catalog(): Promise<ValidCatalog>;
   quote(items: CartItems): Promise<Quote>;
   createLead(input: LeadInput): Promise<void>;
-  createOrder(input: { ref: string; quote: Quote; customer: Customer; accessTokenHash: string; payment: Order["payment"] }): Promise<Order>;
-  getOrder(ref: string): Promise<Order | null>;
-  /**
-   * Solo un pedido pendiente admite cambios; si no, lanza `OrderStateError` (comprobación y escritura, en un solo paso). Si el
-   * pedido ya no existe, lanza `OrderError` 404.
-   */
-  saveOrder(order: Order): Promise<void>;
+  /** Guarda el pedido con la semántica de `OrderStore.create`: con una clave vigente devuelve el de la primera vez. */
+  createOrder(input: {
+    ref: string;
+    quote: Quote;
+    customer: Customer;
+    accessTokenHash: string;
+    payment: Order["payment"];
+    idempotency: Omit<NewOrder, "order">;
+  }): Promise<CreatedOrder>;
+  getOrder: OrderStore["get"];
+  /** Ver `OrderStore.save`: comprobación y escritura, en un solo paso. */
+  saveOrder: OrderStore["save"];
 };

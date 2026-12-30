@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { createMemoryOrderStore, MAX_ORDERS, type TenantOrderState } from "./almacen-pedidos.ts";
 import { demoCommerceA } from "./fixtures/index.ts";
 import { createSimulatedPayments } from "./pagos-simulado.ts";
 import { PlaceOrderRequestSchema } from "./pedido.ts";
-import { MAX_IDEMPOTENCY_KEYS, MAX_ORDERS, placeOrder, readOrder, simulatePayment, type CheckoutDeps, type TenantOrderState } from "./servicio.ts";
+import { placeOrder, readOrder, simulatePayment, type CheckoutDeps } from "./servicio.ts";
 import { createSimulatedCommerce } from "./simulado.ts";
 
 const customer = { name: "Persona Ficticia", email: "persona@demo.example", phone: "70000000" };
@@ -13,8 +14,8 @@ function setup() {
   let now = Date.parse("2026-01-01T00:00:00Z");
   const clock = () => now;
   const state: TenantOrderState = { orders: new Map(), idempotency: new Map() };
-  const commerce = createSimulatedCommerce({ data: demoCommerceA, apiKey: "valor-ficticio-a", expectedApiKey: "valor-ficticio-a", env: "staging", tenantId: "demo-a", orders: state, clock });
-  const deps: CheckoutDeps = { commerce, payments: createSimulatedPayments({ env: "staging", clock }), state, tenantId: "demo-a", clock, random: randomBytes };
+  const commerce = createSimulatedCommerce({ data: demoCommerceA, apiKey: "valor-ficticio-a", expectedApiKey: "valor-ficticio-a", env: "staging", tenantId: "demo-a", orders: createMemoryOrderStore("demo-a", state, clock), clock });
+  const deps: CheckoutDeps = { commerce, payments: createSimulatedPayments({ env: "staging", clock }), tenantId: "demo-a", clock, random: randomBytes };
   return { deps, state, advance: (ms: number) => (now += ms) };
 }
 
@@ -47,7 +48,7 @@ describe("servicio de pedidos", () => {
 
   it("un total en cero no es cobrable", async () => {
     const { deps } = setup();
-    const free = createSimulatedCommerce({ data: { ...demoCommerceA, products: [{ ...demoCommerceA.products[0]!, priceCents: 0 }] }, apiKey: "x", expectedApiKey: "x", env: "staging", tenantId: "demo-a", orders: deps.state });
+    const free = createSimulatedCommerce({ data: { ...demoCommerceA, products: [{ ...demoCommerceA.products[0]!, priceCents: 0 }] }, apiKey: "x", expectedApiKey: "x", env: "staging", tenantId: "demo-a", orders: createMemoryOrderStore("demo-a") });
     expect(await error(placeOrder({ ...deps, commerce: free }, request(), "k1"))).toMatchObject({ message: "El total del pedido no es cobrable", status: 422 });
   });
 
@@ -206,8 +207,8 @@ describe("servicio de pedidos", () => {
     const { deps, state } = setup();
     const key = crypto.randomUUID();
     const first = await placeOrder(deps, request(), key);
-    const entries = [...state.idempotency];
-    const stored = JSON.stringify([entries, await Promise.all(entries.map(([, entry]) => entry.result)), [...state.orders]]);
+    const stored = JSON.stringify([[...state.idempotency], [...state.orders]]);
+    expect(state.idempotency.size).toBe(1);
     expect(stored).not.toContain(first.placed.token);
     expect(stored).not.toContain(key);
     expect((await placeOrder(deps, request(), key)).placed.token).toBe(first.placed.token);
@@ -226,20 +227,29 @@ describe("servicio de pedidos", () => {
     expect(new Set([first.token, otherTenant.token, second.token]).size).toBe(3);
   });
 
-  it("el tope de 200 pedidos desplaza al más antiguo", async () => {
-    const { deps, state } = setup();
+  it("al llegar a 200 pedidos vigentes rechaza con 429 y no desaloja a ninguno", async () => {
+    const { deps, state, advance } = setup();
     const first = (await placeOrder(deps, request(), "k0")).placed;
-    for (let i = 1; i <= MAX_ORDERS; i++) await placeOrder(deps, request(), `k${i}`);
+    for (let i = 1; i < MAX_ORDERS; i++) await placeOrder(deps, request(), `k${i}`);
+    expect(await error(placeOrder(deps, request(), "otra"))).toMatchObject({ message: "Hay demasiados pedidos de prueba. Intente más tarde.", status: 429 });
     expect(state.orders.size).toBe(MAX_ORDERS);
-    expect(state.orders.has(first.order.ref)).toBe(false);
+    expect(state.orders.has(first.order.ref)).toBe(true);
+    // Con el cupo lleno, repetir una clave vigente sigue devolviendo su pedido.
+    expect((await placeOrder(deps, request(), "k0")).placed).toEqual(first);
+    advance(24 * 60 * 60_000);
+    expect((await placeOrder(deps, request(), "otra")).replayed).toBe(false);
   });
 
-  it("al escribir purga claves de 10 minutos, pedidos de 24 horas y respeta el tope de claves", async () => {
+  it("repetir tras pagar devuelve la respuesta original", async () => {
+    const { deps } = setup();
+    const first = await placeOrder(deps, request(), "k1");
+    await simulatePayment(deps, first.placed.order.ref, first.placed.token);
+    expect((await placeOrder(deps, request(), "k1")).placed).toEqual(first.placed);
+  });
+
+  it("al escribir purga claves de 10 minutos y pedidos de 24 horas", async () => {
     const { deps, state, advance } = setup();
-    for (let i = 0; i < MAX_IDEMPOTENCY_KEYS; i++) state.idempotency.set(`relleno-${i}`, { fingerprint: "", createdAt: deps.clock(), result: new Promise(() => {}) });
     const first = (await placeOrder(deps, request(), "k1")).placed;
-    expect(state.idempotency.size).toBe(MAX_IDEMPOTENCY_KEYS);
-    expect(state.idempotency.has("relleno-0")).toBe(false);
     advance(10 * 60_000);
     expect((await placeOrder(deps, request(), "k1")).replayed).toBe(false);
     expect(state.idempotency.size).toBe(1);

@@ -8,7 +8,7 @@ import type { Site, TenantConfig } from "@novusitios/esquema";
 import { formatBobCents, type CatalogProduct, type CatalogReader, type MediaResolver, type RenderContext } from "@novusitios/render";
 import type { TenantStore } from "./almacen";
 import { storeOf, type TenantContext } from "./contexto";
-import { stateFor } from "./pedidos-memoria";
+import { orderStoreFor } from "./pedidos";
 import { SECRET_NAMES, secretName, type SecretName } from "./secretos";
 
 // La única puerta a los datos: toda función recibe el contexto del comercio, nunca un identificador suelto.
@@ -54,7 +54,7 @@ export async function getCommerce(ctx: TenantContext): Promise<SimulatedCommerce
     const { catalog, expectedApiKey } = required(store.commerceData(ctx.tenantId), "datos de venta");
     const apiKey = await getSecret(ctx, "commerce-api-key");
     // Otra petición pudo crearla mientras se leía el secreto: se conserva la primera.
-    commerce = byTenant.get(ctx.tenantId) ?? createSimulatedCommerce({ data: catalog, apiKey, expectedApiKey, env: ctx.env, tenantId: ctx.tenantId, orders: stateFor(ctx.tenantId) });
+    commerce = byTenant.get(ctx.tenantId) ?? createSimulatedCommerce({ data: catalog, apiKey, expectedApiKey, env: ctx.env, tenantId: ctx.tenantId, orders: orderStoreFor(ctx.tenantId) });
     byTenant.set(ctx.tenantId, commerce);
   }
   return commerce;
@@ -122,7 +122,6 @@ export function getCheckout(ctx: TenantContext): CheckoutService {
   const deps = async (): Promise<CheckoutDeps> => ({
     commerce: await getCommerce(ctx),
     payments: createSimulatedPayments({ env: ctx.env }),
-    state: stateFor(ctx.tenantId),
     tenantId: ctx.tenantId,
     clock: Date.now,
     random: randomBytes,
