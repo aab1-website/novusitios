@@ -74,6 +74,23 @@ describe("regla de importaciones", () => {
   }, 120_000);
 });
 
+describe("el almacén ligado al contexto no sale de lib/tenancy", () => {
+  const contexto = "@/lib/tenancy/contexto";
+  const resolucion = "@/lib/tenancy/resolucion";
+
+  it.each(["bindStore", "storeOf"])("%s no se importa fuera de lib/tenancy", async (name) => {
+    for (const file of ["app/x.ts", "app/sitio-interno/x.ts", "lib/x.ts", "proxy.ts"]) expect(await violations(file, use(name, contexto)), file).toBe(1);
+    expect(await violations("lib/tenancy/x.ts", use(name, contexto))).toBe(0);
+    expect(await violations("app/x.ts", `export const x = () => import("${contexto}");\n`)).toBe(1);
+  }, 120_000);
+
+  it("admitsInternalPath solo se importa desde proxy.ts y lib/tenancy", async () => {
+    const code = use("admitsInternalPath", resolucion);
+    for (const file of ["app/x.ts", "app/sitio-interno/x.ts", "lib/x.ts"]) expect(await violations(file, code), file).toBe(1);
+    for (const file of ["proxy.ts", "lib/tenancy/x.ts"]) expect(await violations(file, code), file).toBe(0);
+  }, 120_000);
+});
+
 describe("regla de importaciones dinámicas", () => {
   const load = (from: string): string => `export const x = () => import(${from});\n`;
 

@@ -22,6 +22,17 @@ const INTERNAL_ROUTE_PATTERN = {
   importNames: ["contextFromInternalRoute"],
   message: "contextFromInternalRoute solo se usa en app/sitio-interno.",
 };
+// El almacén ligado a cada contexto es interno de `lib/tenancy`; `admitsInternalPath` lo usa además el `proxy`.
+const STORE_BINDING_PATTERN = {
+  regex: "(^|/)tenancy/contexto(\\.ts)?$",
+  importNames: ["bindStore", "storeOf"],
+  message: "bindStore y storeOf solo se usan en lib/tenancy.",
+};
+const ADMITS_PATH_PATTERN = {
+  regex: "(^|/)tenancy/resolucion(\\.ts)?$",
+  importNames: ["admitsInternalPath"],
+  message: "admitsInternalPath solo se usa en proxy.ts.",
+};
 // El código de producción no depende del de pruebas ni de las herramientas.
 const TEST_CODE_PATTERN = {
   regex: "^(@|[.]{1,2})/(.*/)?(tests|scripts)(/|$)",
@@ -53,15 +64,19 @@ const eslintConfig = defineConfig([
   {
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
     ignores: DATA_ACCESS_EXCEPTIONS,
-    rules: restrictImports([...DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, TEST_CODE_PATTERN]),
+    rules: restrictImports([...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
   },
   {
     files: ["proxy.ts"],
-    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, TEST_CODE_PATTERN]),
+    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
   },
   {
     files: ["app/sitio-interno/**/*.{ts,tsx}"],
-    rules: restrictImports([...DATA_ACCESS_PATTERNS, TEST_CODE_PATTERN]),
+    rules: {
+      ...restrictImports([...DATA_ACCESS_PATTERNS, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
+      // Solo estático: `import()` de la resolución está admitido aquí y su selector no distingue nombres.
+      "no-restricted-imports": ["error", { patterns: [...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN] }],
+    },
   },
   {
     // Exento de las reglas de acceso a datos, no de esta.
