@@ -51,6 +51,25 @@ describe("versión publicada", () => {
     warn.mockRestore();
   });
 
+  it("los registros sin JSON canónico se descartan: los demás cargan y la versión se calcula", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const record = await base();
+    type Product = { slug: string; name: string; images: { src: string; alt: string; width: number; height: number }[] };
+    const { products } = record.commerce.catalog as unknown as { products: Product[] };
+    const image = { src: "/imagenes/muestra.jpg", alt: "muestra", width: 10, height: 10 };
+    const bad = (slug: string, changes: Partial<Product>): Product => ({ ...structuredClone(products[0]!), slug, ...changes });
+    products.push(
+      bad("src-sin-nfc", { images: [{ ...image, src: "/imagenes/cerámica.jpg".normalize("NFD") }] }),
+      bad("alt-suelto", { images: [{ ...image, alt: "muestra \uD800" }] }),
+      bad("nombre-suelto", { name: "Chal \uDC00 de ejemplo" }),
+    );
+    const store = createMemoryStore([record]);
+    expect(store.commerceData("demo-a")!.catalog.products.map((p) => p.slug)).toEqual(["chal-demo", "manta-demo"]);
+    expect(store.version("demo-a")).toBe(versionOf(await base()));
+    expect(warn.mock.calls[0]![0]).toContain('"count":3');
+    warn.mockRestore();
+  });
+
   it("cada una de las cuatro partes cuenta", () => {
     const parts = { config: "1", site: "2", catalog: "3", media: "4" };
     for (const key of Object.keys(parts)) expect(snapshotVersion({ ...parts, [key]: "x" }), key).not.toBe(snapshotVersion(parts));
