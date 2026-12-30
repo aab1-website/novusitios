@@ -177,6 +177,20 @@ describe("órdenes", () => {
     expect((await apply("publicar", "--revision", newHash)).code).toBe(2);
   });
 
+  it("verificar detecta «revisionAnterior» y «anterior» cambiados a mano", async () => {
+    await seeded();
+    await apply("importar", "--tipo", "sitio", "--archivo", file("sitio.json", newSite));
+    expect((await apply("publicar", "--revision", newHash, "--motivo", "Prueba local")).code).toBe(0);
+    expect((await run("verificar")).code).toBe(0);
+    const pointer = db(PUBLICATION_DATABASE).collection("comercios").doc(TENANT);
+    const { revisionAnterior, anterior } = await current();
+    expect(revisionAnterior).toBe(oldHash);
+    await pointer.update({ revisionAnterior: "0".repeat(64) });
+    expect(await run("verificar")).toMatchObject({ code: 1, text: expect.stringContaining("La revisión anterior del puntero") });
+    await pointer.update({ revisionAnterior, anterior: { ...anterior, revision: newHash } });
+    expect(await run("verificar")).toMatchObject({ code: 1, text: expect.stringContaining("El estado anterior del puntero") });
+  });
+
   it("verificar detecta un puntero movido a mano y una auditoría ausente", async () => {
     await seeded();
     expect((await run("verificar")).code).toBe(0);

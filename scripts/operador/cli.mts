@@ -229,7 +229,17 @@ async function audit(deps: Deps, { tenantId }: Command, out: Out): Promise<numbe
 
 const snapshotOf = ({ base, config, revision, catalogo, medios }: SnapshotDoc): SnapshotDoc => ({ base, config, revision, catalogo, medios });
 
-/** Números consecutivos, `de`/`a` encadenados y puntero igual a la última auditoría. Devuelve lo que no cuadra. */
+/** La última revisión distinta de la vigente, deducida de la cadena de auditorías; `null` si siempre fue la misma. */
+function previousRevision(entries: readonly AuditDoc[]): string | null {
+  let previous: string | null = null;
+  for (const { de, a } of entries) if (de !== null && de.revision !== a.revision) previous = de.revision;
+  return previous;
+}
+
+/**
+ * Números consecutivos, `de`/`a` encadenados y puntero (estado, `anterior` y `revisionAnterior` incluidos) coherente con
+ * las auditorías. Devuelve lo que no cuadra.
+ */
 export function findProblems(tenantId: string, pointerData: unknown, audits: { id: string; data: unknown }[]): string[] {
   const problems: string[] = [];
   const entries: AuditDoc[] = [];
@@ -259,6 +269,7 @@ export function findProblems(tenantId: string, pointerData: unknown, audits: { i
   if (data.numero !== last.numero) problems.push(`El puntero está en el movimiento ${data.numero} y la última auditoría es la ${last.numero}`);
   if (!isDeepStrictEqual(snapshotOf(data), last.a)) problems.push("El estado del puntero no es el de la última auditoría");
   if (!isDeepStrictEqual(data.anterior, last.de)) problems.push("El estado anterior del puntero no es el de la última auditoría");
+  if (data.revisionAnterior !== previousRevision(entries)) problems.push("La revisión anterior del puntero no es la que dicen las auditorías");
   if (data.por !== last.por) problems.push("El autor del puntero no es el de la última auditoría");
   return problems;
 }
