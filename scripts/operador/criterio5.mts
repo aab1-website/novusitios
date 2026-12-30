@@ -4,13 +4,15 @@
 //
 //   node scripts/operador/criterio5.mts --salida <ruta.json> [--comercio <id>] [--aplicar]
 //
-// Sin --aplicar solo enumera los pasos: no hace ninguna llamada. La evidencia no contiene correos ni tokens.
+// Sin --aplicar solo enumera los pasos: no hace ninguna llamada. La evidencia no contiene correos ni tokens; --salida no
+// sobrescribe un archivo y, dentro del repositorio, solo admite una ruta que git ignore.
 // La revisión del paso 1 queda creada (es la evidencia); los demás documentos de prueba se borran al terminar.
 //
 // Códigos de salida: 0 todo cumple, 1 algo no cumple o no terminó, 2 uso incorrecto.
 
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -19,7 +21,7 @@ import { contentDatabaseId, createClient, PUBLICATION_DATABASE, STATE_DATABASE, 
 import { canonicalJson, TENANT_ID_REGEX } from "../../paquetes/esquema/src/index.ts";
 import { demoSiteA } from "../../paquetes/esquema/src/fixtures/index.ts";
 import { sha256Hex } from "../../paquetes/esquema/src/hash.ts";
-import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, preflight, readStaging, UsageError } from "./comun.mts";
+import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, preflight, readStaging, ROOT, UsageError } from "./comun.mts";
 
 export const TEST_ACCOUNT = "prueba-consola";
 const REVISIONS = "revisiones";
@@ -320,6 +322,42 @@ export function parseCriterionArguments(argv: readonly string[]): Arguments {
   return { tenantId, output, apply };
 }
 
+const git = (folder: string, ...args: string[]) => spawnSync("git", ["-C", folder, ...args], { encoding: "utf8" });
+
+/** Carpeta `.git` compartida del repositorio de `folder` (la misma en todos sus worktrees), o `null`. */
+function repositoryOf(folder: string): string | null {
+  const result = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  return result.status === 0 ? realpathSync(result.stdout.trim()) : null;
+}
+
+/** Ruta real donde guardar la evidencia. Se comprueba antes de tocar la nube. */
+export function checkOutput(output: string): string {
+  const file = path.resolve(output);
+  if (existsSync(file)) throw new UsageError("El archivo de --salida ya existe y no se sobrescribe");
+  // Se resuelven los enlaces de la carpeta existente más cercana.
+  let folder = path.dirname(file);
+  const missing = [path.basename(file)];
+  while (!existsSync(folder)) {
+    missing.unshift(path.basename(folder));
+    folder = path.dirname(folder);
+  }
+  folder = realpathSync(folder);
+  const real = path.join(folder, ...missing);
+  const repository = repositoryOf(ROOT);
+  if (repository === null) throw new UsageError("No se pudo comprobar --salida con git");
+  const inside = real.startsWith(`${repository}${path.sep}`);
+  if (inside || (repositoryOf(folder) === repository && git(folder, "check-ignore", "--quiet", real).status !== 0)) {
+    throw new UsageError("--salida está dentro del repositorio en una ruta que git no ignora");
+  }
+  return real;
+}
+
+/** Nunca sobrescribe. */
+export function writeEvidence(file: string, evidence: Evidence): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`, { flag: "wx" });
+}
+
 /** Envía una petición con el token de quien la hace; nunca lo registra. */
 export function restSender(tokens: Record<Who, () => Promise<string>>, quotaProject: string, fetchImplementation: typeof fetch = fetch): Ports["send"] {
   return async (who, { method, url, body }) => {
@@ -358,8 +396,7 @@ async function main(): Promise<number> {
   }
   if (process.env.FIRESTORE_EMULATOR_HOST) throw new UsageError("El criterio 5 mide permisos de IAM: el emulador no los replica");
 
-  const file = path.resolve(output!);
-  mkdirSync(path.dirname(file), { recursive: true });
+  const file = checkOutput(output!);
   const tokens = criterionTokens(gcloudToken);
   const tester = impersonateAccount(TEST_ACCOUNT, project, tokens.source);
   const db = createClient({ databaseId: contentDatabaseId(tenantId), env: "staging", projectId: project, auth: tester.auth });
@@ -385,10 +422,17 @@ async function main(): Promise<number> {
     await runCriterion5(ports, { project, tenantId, suffix: `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}` }, evidence);
     evidence.veredicto = evidence.casos.every((entry) => entry.ok) ? "SI" : "NO";
   } finally {
-    writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`);
     for (const c of evidence.casos) console.log(`${c.ok ? "ok   " : "FALLA"} ${c.paso}. ${c.accion}: ${c.obtenido} (esperado ${c.esperado})`);
     for (const leftover of evidence.sinLimpiar) console.log(`SIN LIMPIAR ${leftover}`);
     console.log(`Veredicto del criterio 5: ${evidence.veredicto}`);
+    try {
+      writeEvidence(file, evidence);
+    } catch {
+      // Para que la evidencia no se pierda.
+      console.error("No se pudo escribir --salida; la evidencia va a continuación.");
+      console.log(JSON.stringify(evidence, null, 2));
+      evidence.veredicto = "INCOMPLETA";
+    }
   }
   return exitCodeOf(evidence);
 }

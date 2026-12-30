@@ -1,8 +1,12 @@
 // El flujo del criterio 5 con respuestas simuladas: una nube que respeta los permisos y otra con un permiso de más.
 // Los permisos reales solo se miden en staging.
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { UsageError } from "../../scripts/operador/comun.mts";
 import {
+  checkOutput,
   criterionTokens,
   exitCodeOf,
   interpret,
@@ -10,6 +14,7 @@ import {
   parseCriterionArguments,
   restSender,
   runCriterion5,
+  writeEvidence,
   type Evidence,
   type Ports,
   type Request,
@@ -220,5 +225,35 @@ describe("criterio 5", () => {
       ["Bearer t-prueba", null],
       ["Bearer t-dueno", "ejemplo-staging"],
     ]);
+  });
+});
+
+describe("--salida", () => {
+  const root = path.resolve(import.meta.dirname, "../..");
+  const folder = mkdtempSync(path.join(tmpdir(), "criterio5-"));
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+  it("admite una ruta fuera del repositorio o ignorada por git", () => {
+    expect(checkOutput(path.join(folder, "nueva", "e.json"))).toMatch(/nueva\/e\.json$/);
+    expect(checkOutput(path.join(root, "coverage", "evidencia-inexistente.json"))).toMatch(/evidencia-inexistente\.json$/);
+  });
+
+  it("rechaza lo que git no ignora, también a través de un enlace", () => {
+    symlinkSync(root, path.join(folder, "enlace"));
+    for (const output of [
+      path.join(root, "evidencia.json"),
+      path.join(root, "docs", "nueva", "evidencia.json"),
+      path.join(folder, "enlace", "evidencia.json"),
+    ]) {
+      expect(() => checkOutput(output)).toThrow("git no ignora");
+    }
+  });
+
+  it("no sobrescribe", () => {
+    const file = path.join(folder, "existente.json");
+    writeFileSync(file, "antes");
+    expect(() => checkOutput(file)).toThrow("ya existe");
+    expect(() => writeEvidence(file, empty())).toThrow("EEXIST");
+    expect(readFileSync(file, "utf8")).toBe("antes");
   });
 });
