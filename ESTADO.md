@@ -110,6 +110,36 @@ Decisiones del dueño (2026-12-20):
 
 Cierre del bloque 4 (2026-12-23). Los once PR están en `main` y publicados en staging. Lo que el bloque dejó para después está en «Condiciones previas a producción». El relevo para el bloque 5 es `Prompts/relevo-fase0-bloque5.md`.
 
+## Fase 0, bloque 5: revisiones y publicación (en curso; falta el criterio 7)
+
+Qué quedó: el contenido de cada comercio vive en su propia base de Firestore como revisiones de solo creación; publicar y revertir es mover un puntero, con su registro de auditoría en el mismo lote; la aplicación lee de Firestore detrás del mismo acceso a datos, con una versión fija por petición; los límites de solicitudes y los pedidos de prueba son comunes a las instancias. Guía de operación: `docs/PUBLICACION.md`. Todo en staging; producción no existe.
+
+- [x] PR A: versión publicada e instantánea por petición (PR 42).
+- [x] PR C: guiones idempotentes de nube, con simulación por omisión (PR 43).
+- [x] PR B: paquete de almacén: revisiones, puntero y auditoría (PR 44).
+- [x] PR D: herramienta de operador y guion del criterio 5 (PR 46).
+- [x] PR E: la aplicación lee de Firestore (PR 47); activado en staging con `NOVUSITIOS_STORE=firestore`.
+- [x] PR F: límites y tope de contacto compartidos (PR 48).
+- [x] PR G: pedidos de prueba compartidos (PR 49).
+- [ ] PR J: guiones de los criterios 6 y 7, guía de operación y cierre.
+- Medios y logotipo (PR H) y reglas de aprobación (PR I) pasan al bloque 6, por decisión del dueño del 2026-12-29.
+
+Recursos de staging, aplicados uno por uno con autorización del dueño y comprobados con una segunda corrida sin cambios: una base por comercio de prueba, una de publicación y una de estado, con protección contra borrado; respaldo diario con 30 días de retención; vencimiento automático en límites y pedidos; roles propios de mínimo privilegio y una cuenta de operador que se usa por suplantación, sin claves. A la cuenta de cómputo se le retiró el rol amplio que tenía.
+
+Criterios de salida:
+
+| Criterio | Resultado | Medido |
+|---|---|---|
+| 5. Una revisión no se puede modificar ni borrar con el rol previsto para la consola | Cumplido (2026-12-30) | Crear, permitido; 13 formas de modificar o borrar, denegadas; mover el puntero y tocar el estado, denegado; control positivo con el dueño. La cuenta de prueba se creó y se borró |
+| 6. Publicar o revertir llega a todas las instancias en 30 s o menos | Cumplido (2026-12-30) | 20 repeticiones válidas con 3 instancias: máximo 5 s, mediana 3,9 s, 0 regresiones, 0 respuestas distintas de 200 en 8616 peticiones |
+| 7. Ensayo de restauración de un respaldo | Pendiente | Espera el primer respaldo diario; el guion de comparación ya está |
+
+Después de cada fusión se corrió en staging el guion de aislamiento, siempre sin fallas; desde la activación, exigiendo que los tres comercios lean de Firestore (64 comprobaciones).
+
+Decisiones del dueño (2026-12-29): el bloque incluye el núcleo más límites y pedidos compartidos; se retira el permiso amplio de la cuenta de cómputo; el tope de contacto es un cupo común con aviso.
+
+Límites conocidos, que no impiden staging y sí producción, están en «Condiciones previas a producción».
+
 ## Medición del esfuerzo
 
 Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revisar) y horas de sesión de agentes.
@@ -121,7 +151,8 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
 | 3 | 2026-12-19 | 2026-12-20 | sin registrar (decisiones por botón) | 14,7 h de reloj entre el cierre del bloque 2 y la fusión del PR 21, con agentes y esperas de CI incluidas; las horas netas de agentes no se midieron |
 | 4 | 2026-12-20 | 2026-12-23 | sin registrar (decisiones por botón) | sin medir: 11 PR, con una pausa del 20 al 22 de diciembre |
-| 5 | pendiente | pendiente | — | — |
+| 5 | 2026-12-29 | pendiente (falta el criterio 7) | sin registrar (decisiones por botón) | sin medir: 8 PR en dos días, con revisión de código y de seguridad en dos rondas por PR |
+| 6 | pendiente | pendiente | — | — |
 
 ## Pendientes con fecha
 
@@ -158,14 +189,24 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 
 | Condición o pendiente | Cuándo | Responsable |
 |---|---|---|
-| Pasar los límites de solicitudes a un almacén compartido | Bloque 5 | Desarrollo |
-| Revisar el tope total de mensajes por comercio y pasarlo a un almacén compartido | Bloque 5, antes de producción | Desarrollo |
+| Pasar los límites de solicitudes a un almacén compartido | Cerrado (PR 48) | Desarrollo |
+| Revisar el tope total de mensajes por comercio y pasarlo a un almacén compartido | Cerrado en staging (PR 48); antes de producción, lo que sigue abajo | Desarrollo |
 | Revisar la configuración de red y del servicio al agregar un balanceador | Al agregar el balanceador | Desarrollo, con autorización del propietario |
 | Definir y probar la configuración de la CDN, que nunca sirve contenido viejo | Fase 1, antes de la CDN | Desarrollo |
 | Fijar los plazos internos con latencias reales medidas | Antes de producción | Desarrollo |
 | Ampliar los controles obligatorios para fusionar | Antes de producción | Propietario |
-| Refrescar los datos en memoria cuando cambien secretos o catálogos | Bloque 5 | Desarrollo |
+| Refrescar los datos en memoria cuando cambien secretos o catálogos | Cerrado para el contenido (PR 47): vigencia de 5 s | Desarrollo |
 | Cubrir los cambios de solo documentación con las pruebas de contenido | Antes de producción | Propietario |
 | Cerrar los hallazgos de severidad media del análisis estático (ver «Pendientes con fecha») | 2027-01-17 | Desarrollo |
-| Revisar la caché del optimizador de imágenes cuando haya imágenes | Bloque 5 | Desarrollo |
+| Revisar la caché del optimizador de imágenes cuando haya imágenes | Bloque 6, con los medios | Desarrollo |
 | Revisar el largo de los identificadores de comercio en las direcciones de etiqueta (`docs/AISLAMIENTO.md`) | Fase 1 | Desarrollo |
+| Límite compartido: con ráfagas o contención sobre una misma clave casi no actúa y vale el local; el techo de gasto y el corte son comunes a los comercios de una instancia; un conflicto de escritura se trata como caída (detalle en `docs/AISLAMIENTO.md`) | Antes de producción | Desarrollo |
+| Tope por comercio de mensajes de contacto: agotarlo es barato ahora que rige en todas las instancias; falta un reto anti-robot o un contador fragmentado | Antes de producción | Desarrollo |
+| Máximo de instancias explícito y alerta de presupuesto; la sal de los límites, en el gestor de secretos | Antes de producción | Desarrollo, con autorización del propietario |
+| Lectura de Firestore: si la versión pedida no está en memoria, la página lee y esa respuesta sale sin caché; la lista de punteros no tiene tope de lecturas pendientes; la comprobación del contexto de arranque en la salud rige solo fuera de producción | Antes de producción | Desarrollo |
+| Decidir el máximo de antigüedad admisible de lo que se sirve cuando Firestore no responde | Antes de producción | Propietario |
+| Pedidos: vigencia menor para los no pagados o cupo diario por dirección; política de retención y de acceso a datos personales si el almacén se usa para pedidos reales; al agregar un campo al pedido, desplegar primero su lectura | Antes de pedidos reales | Desarrollo y propietario |
+| Operador: el campo «por» de la auditoría es declarativo; asociar cuenta y alias, o un registro independiente, antes de un segundo operador | Antes de un segundo operador | Desarrollo |
+| Restaurar la base de publicación no tiene procedimiento probado (su nombre es fijo) | Antes de producción | Desarrollo |
+| El emulador de Firestore escribe, mientras corre, un archivo de depuración en la carpeta de trabajo con el entorno del proceso: git lo ignora y se borra al cerrar, pero conviene enviarlo fuera del proyecto | Bloque 6 | Desarrollo |
+| Repetir el guion de aislamiento con las 3 instancias forzadas (se corrió después de medir el criterio 6, no durante) | Con el criterio 7 | Desarrollo |

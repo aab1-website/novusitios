@@ -6,7 +6,7 @@ formularios o dándole instrucciones a una IA, que solo propone cambios; una per
 los aprueba antes de publicar.
 
 **Estado:** fase 0. Sirve sitios de comercios de prueba ficticios, separados por dominio; todavía no hay comercios reales.
-El avance está en `ESTADO.md` y la verificación de aislamiento, en `docs/AISLAMIENTO.md`.
+El avance está en `ESTADO.md` y la verificación de aislamiento, en `docs/AISLAMIENTO.md`. Cómo publicar, revertir y restaurar, en `docs/PUBLICACION.md`.
 
 ## Desarrollo
 

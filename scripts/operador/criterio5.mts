@@ -368,7 +368,7 @@ export function checkOutput(output: string): string {
 }
 
 /** Nunca sobrescribe. */
-export function writeEvidence(file: string, evidence: Evidence): void {
+export function writeEvidence(file: string, evidence: object): void {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`, { flag: "wx" });
 }
