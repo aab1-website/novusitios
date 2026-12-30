@@ -1,5 +1,6 @@
 // Documentos guardados en Firestore. Los esquemas son estrictos: un campo de más o de menos invalida el documento.
 import { Timestamp } from "@google-cloud/firestore";
+import { CustomerSchema, ORDER_REF_REGEX } from "@novusitios/comercio";
 import { AltTextSchema, MediaRefSchema, parseSite, TENANT_ID_REGEX, type SchemaIssue } from "@novusitios/esquema";
 import { z } from "zod";
 
@@ -105,6 +106,28 @@ export const AuditDoc = z.strictObject({
   por: IdentitySchema,
   motivo: z.string(),
   cuando: z.instanceof(Timestamp),
+});
+
+const CentsSchema = z.number().int().min(0);
+
+/** Pedido de prueba guardado: el pedido y la fecha de su vencimiento. */
+export const OrderDoc = z.strictObject({
+  ref: z.string().regex(ORDER_REF_REGEX),
+  tenantId: TenantIdSchema,
+  status: z.enum(["pending_payment", "paid", "expired"]),
+  createdAt: z.iso.datetime(),
+  lines: z.array(z.strictObject({ slug: z.string(), name: z.string(), quantity: z.number().int().min(1), unitPriceCents: CentsSchema, subtotalCents: CentsSchema })),
+  totalCents: CentsSchema,
+  customer: CustomerSchema,
+  accessTokenHash: HashSchema,
+  payment: z.strictObject({
+    transactionId: z.string(),
+    amountCents: CentsSchema,
+    expiresAt: z.iso.datetime(),
+    paidAt: z.iso.datetime().nullable(),
+    simulated: z.literal(true),
+  }),
+  expiraEn: z.instanceof(Timestamp),
 });
 
 export type ContentDoc = z.infer<typeof ContentDoc>;

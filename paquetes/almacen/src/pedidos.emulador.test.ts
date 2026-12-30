@@ -64,6 +64,21 @@ it("un documento de otro comercio en la ruta propia no se sirve y se avisa", asy
   expect(causes).toEqual(["comercio"]);
 });
 
+it.each([
+  ["sin vencimiento", { expiraEn: "mañana" }],
+  ["con un estado desconocido", { status: "enviado" }],
+  ["sin pago", { payment: null }],
+  ["con un campo de más", { extra: 1 }],
+])("un documento inválido (%s) se trata como inexistente, se avisa y no se paga", async (_case, broken) => {
+  const { order } = newOrder("demo-a", 1);
+  await db.doc(`pedidos/demo-a/items/${order.ref}`).create({ ...order, expiraEn: Timestamp.fromMillis(NOW + 1_000), ...broken });
+  const causes: string[] = [];
+  const store = createFirestoreOrderStore(db, "demo-a", { clock: () => NOW, onDiscard: (causa) => causes.push(causa) });
+  expect(await store.get(order.ref)).toBeNull();
+  await expect(store.save({ ...order, status: "paid" })).rejects.toMatchObject({ status: 404 });
+  expect(causes).toEqual(["documento", "documento"]);
+});
+
 it("una referencia con otra forma no lee nada y un comercio con otra forma no tiene almacén", async () => {
   const store = createFirestoreOrderStore(db, "demo-a", { clock: () => NOW });
   for (const ref of ["../demo-b", "ped-1/items/x", ""]) expect(await store.get(ref)).toBeNull();

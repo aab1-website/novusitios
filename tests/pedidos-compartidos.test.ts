@@ -210,7 +210,8 @@ describe("pedidos de prueba con el almacén compartido", () => {
     logged.length = 0;
     await expect(store.save({ ...stored, tenantId: "demo-c" })).rejects.toMatchObject({ status: 503 });
     shared.onDiscard!("comercio");
-    expect(logged).toEqual([entry, entry]);
+    shared.onDiscard!("documento");
+    expect(logged).toEqual([entry, entry, entry.replace('"comercio"', '"documento"')]);
   });
 
   it.each(["firestore", "memoria"] as const)("al llegar al tope queda un solo WARNING por ventana (%s)", async (kind) => {

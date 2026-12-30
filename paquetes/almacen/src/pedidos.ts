@@ -18,13 +18,14 @@ import {
   type OrderStore,
 } from "@novusitios/comercio";
 import { TENANT_ID_REGEX } from "@novusitios/esquema";
+import { OrderDoc } from "./modelo.ts";
 
 export const ORDERS_COLLECTION = "pedidos";
 /** Pocos intentos: una petición que no logra escribir responde con error y el visitante la repite con su misma clave. */
 const TRANSACTION = { maxAttempts: 3 };
 
 /** Por qué un documento guardado no se sirve. */
-export type DiscardedOrder = "comercio";
+export type DiscardedOrder = "comercio" | "documento";
 
 export type OrderStoreOptions = {
   clock?: () => number;
@@ -39,18 +40,21 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
   const items = root.collection("items");
   const keys = root.collection("claves");
 
-  /** El pedido guardado, o `null` si no existe o venció. */
+  /** El pedido guardado, o `null` si no existe, venció o el documento no es válido. */
   const read = (snapshot: DocumentSnapshot, now: number): Order | null => {
     const data = snapshot.data();
     if (data === undefined) return null;
-    if (data.tenantId !== tenantId) {
+    const parsed = OrderDoc.safeParse(data);
+    if (!parsed.success) {
+      onDiscard?.("documento");
+      return null;
+    }
+    const { expiraEn, ...order } = parsed.data;
+    if (order.tenantId !== tenantId) {
       onDiscard?.("comercio");
       return null;
     }
-    if ((data.expiraEn as Timestamp).toMillis() <= now) return null;
-    const order = { ...data };
-    delete order.expiraEn;
-    return order as Order;
+    return expiraEn.toMillis() <= now ? null : order;
   };
 
   const keyOf = (snapshot: DocumentSnapshot, now: number) => {
