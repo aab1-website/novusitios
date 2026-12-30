@@ -27,6 +27,8 @@ type State = {
   policy: { bindings: Binding[] };
   predefined: Record<string, string[]>;
   services: unknown[];
+  jobs: unknown[];
+  workerPools: unknown[];
 };
 
 let dir: string;
@@ -55,6 +57,8 @@ function initialState(): State {
       "roles/iam.serviceAccountTokenCreator": ["iam.serviceAccounts.getAccessToken"],
     },
     services: [{ spec: { template: { spec: { serviceAccountName: `sitios-run@${PROJECT}.iam.gserviceaccount.com` } } } }],
+    jobs: [],
+    workerPools: [],
   };
 }
 
@@ -68,7 +72,7 @@ function run(script: string, ...args: string[]): { code: number | null; output: 
   void _person;
   const result = spawnSync("bash", [path.join(dir, "scripts/gcp", script), ...args], {
     encoding: "utf8",
-    env: { ...env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, GCLOUD_FALSO_DIR: dir },
+    env: { ...env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, GCLOUD_FALSO_DIR: dir, NOVUSITIOS_ESPERA_IAM: "0" },
   });
   const calls = existsSync(log)
     ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Call)
@@ -107,7 +111,7 @@ const READERS: [string, string[]][] = [
 let applied: State | undefined;
 function applyAll(): void {
   if (applied !== undefined) return saveState(applied);
-  for (const [script, args] of [["1-bases.sh", []], ["3-respaldos.sh", []], ["2-roles.sh", [person]], ["4-vencimiento.sh", []], ["6-cuenta-computo.sh", []]] as [string, string[]][]) {
+  for (const [script, args] of [["1-bases.sh", []], ["3-respaldos.sh", []], ["6-cuenta-computo.sh", []], ["2-roles.sh", [person]], ["4-vencimiento.sh", []]] as [string, string[]][]) {
     const result = run(script, ...args, "--aplicar");
     expect(result.code, `${script}\n${result.output}`).toBe(0);
   }
@@ -171,6 +175,17 @@ describe("texto de los guiones", () => {
       expect(text, file).not.toMatch(/gcloud config/);
     }
   });
+});
+
+const hasShellcheck = spawnSync("shellcheck", ["--version"]).status === 0;
+if (!hasShellcheck) console.warn("AVISO: shellcheck no está instalado; se salta el análisis de scripts/gcp.");
+
+describe("análisis estático", () => {
+  it.skipIf(!hasShellcheck)("shellcheck no encuentra nada en scripts/gcp", () => {
+    const result = spawnSync("shellcheck", ["-x", ...scripts.map((f) => path.join("scripts/gcp", f))], { cwd: root, encoding: "utf8" });
+    expect(result.stdout + result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  }, TIMEOUT);
 });
 
 describe("simulación", () => {
@@ -248,6 +263,37 @@ describe("aplicación", () => {
     expect(check.output).toContain("FALLA  ningún permiso de más");
   }, TIMEOUT);
 
+  it("verificar.sh detecta una segunda persona que puede actuar como sitios-operador o prueba-consola", () => {
+    applyAll();
+    run("5-prueba-consola.sh", person, "--aplicar");
+    expect(run("verificar.sh").code).toBe(0);
+    const state = readState();
+    for (const name of ["sitios-operador", "prueba-consola"]) {
+      state.accounts.find((a) => a.email.startsWith(`${name}@`))?.policy.bindings?.[0].members.push("user:otra@example.com");
+    }
+    saveState(state);
+    const { code, output } = run("verificar.sh");
+    expect(code).toBe(1);
+    for (const name of ["sitios-operador", "prueba-consola"]) expect(output).toContain(`FALLA  una sola persona puede actuar como ${name}`);
+  }, TIMEOUT);
+
+  it("verificar.sh reserva el prefijo sitio- para comercios conocidos y sus copias restauradas", () => {
+    applyAll();
+    const base = readState();
+    const withDatabase = (id: string): { code: number | null; output: string } => {
+      saveState({ ...base, databases: [...base.databases, { ...base.databases[0], name: `projects/${PROJECT}/databases/${id}` }] });
+      return run("verificar.sh");
+    };
+    const restored = withDatabase("sitio-demo-a--r1");
+    expect(restored.code).toBe(0);
+    expect(restored.output).toContain("AVISO  base restaurada: sitio-demo-a--r1");
+    for (const id of ["sitio-otro", "sitio-demo-a--r0", "sitio-otro--r1", "sitio-demo-a-copia"]) {
+      const { code, output } = withDatabase(id);
+      expect(code, id).toBe(1);
+      expect(output).toContain(`FALLA  base ${id}: usa el prefijo reservado`);
+    }
+  }, TIMEOUT);
+
   it("prueba-consola se crea y se borra sin dejar rastro", () => {
     applyAll();
     const before = readState();
@@ -259,10 +305,18 @@ describe("aplicación", () => {
   }, TIMEOUT);
 
   it("quitar el permiso de la cuenta de cómputo no toca nada más y se niega si algo la usa", () => {
-    const state = initialState();
-    state.services.push({ spec: { template: { spec: {} } } });
-    saveState(state);
-    expect(run("6-cuenta-computo.sh", "--aplicar")).toMatchObject({ code: 1, writes: [] });
+    const compute = COMPUTE.replace("serviceAccount:", "");
+    const inUse: Partial<State>[] = [
+      { services: [{ spec: { template: { spec: {} } } }] },
+      { jobs: [{ spec: { template: { spec: { template: { spec: { serviceAccountName: compute } } } } } }] },
+      { workerPools: [{ spec: { template: { spec: { serviceAccountName: compute } } } }] },
+    ];
+    for (const change of inUse) {
+      saveState({ ...initialState(), ...change });
+      const refused = run("6-cuenta-computo.sh", "--aplicar");
+      expect(refused, JSON.stringify(change)).toMatchObject({ code: 1, writes: [] });
+      expect(refused.output).toContain("que usan la cuenta de cómputo");
+    }
 
     saveState(initialState());
     const result = run("6-cuenta-computo.sh", "--aplicar");
@@ -275,6 +329,45 @@ describe("aplicación", () => {
 });
 
 describe("salvaguardas", () => {
+  it("sin los roles propios no crea la cuenta: no la deja a medias", () => {
+    for (const [script, args] of [["2-roles.sh", ["--solo=operador", person]], ["5-prueba-consola.sh", [person]]] as [string, string[]][]) {
+      const result = run(script, ...args, "--aplicar");
+      expect(result, script).toMatchObject({ code: 1, writes: [] });
+      expect(result.output).toContain("Falta el rol novusitiosCrearRevisiones");
+      expect(readState()).toEqual(initialState());
+    }
+  }, TIMEOUT);
+
+  it("si otorgar un permiso falla, reintenta 5 veces y se detiene", () => {
+    const real = path.join(dir, "bin/gcloud");
+    writeFileSync(real, readFileSync(real, "utf8").replace("\nexec", '\ncase "$*" in *add-iam-policy-binding*) echo falla >&2; exit 1 ;; esac\nexec'));
+    const result = run("2-roles.sh", "--solo=servicio", "--aplicar");
+    expect(result.code).toBe(1);
+    expect(result.output.match(/\+ gcloud projects add-iam-policy-binding/g)).toHaveLength(5);
+    expect(result.output).toContain("La orden falló 5 veces");
+    expect(result.output).not.toContain("Cambios aplicados");
+  }, TIMEOUT);
+
+  it("un roles/editor con condición se informa y no se toca", () => {
+    const state = initialState();
+    state.policy.bindings[0].condition = { title: "temporal", expression: "true" };
+    saveState(state);
+    const result = run("6-cuenta-computo.sh", "--aplicar");
+    expect(result).toMatchObject({ code: 1, writes: [] });
+    expect(result.output).toContain("CON condición");
+  }, TIMEOUT);
+
+  it("quien-puede.sh incluye a quien cambia índices o reglas", () => {
+    const state = initialState();
+    state.predefined["roles/ejemplo.indices"] = ["datastore.indexes.update"];
+    state.predefined["roles/ejemplo.reglas"] = ["firebaserules.releases.create", "firebaserules.releases.update"];
+    for (const role of ["roles/ejemplo.indices", "roles/ejemplo.reglas"]) state.policy.bindings.push({ role, members: [COMPUTE] });
+    saveState(state);
+    const { output } = run("quien-puede.sh");
+    expect(output).toContain("== roles/ejemplo.indices: datastore.indexes.update");
+    expect(output).toContain("== roles/ejemplo.reglas: firebaserules.releases.create firebaserules.releases.update");
+  }, TIMEOUT);
+
   it.each(WRITERS)("%s %j se niega a aplicar fuera de staging, sin llamar a gcloud", (script, args) => {
     writeFileSync(path.join(dir, ".devsecops.yml"), manifest("ejemplo-prod"));
     expect(run(script, ...args, "--aplicar")).toMatchObject({ code: 1, calls: [] });

@@ -48,6 +48,9 @@ const parseCondition = (text) => {
 const sameBinding = (condition) => (b) =>
   b.role === flag("role") && b.condition?.expression === condition?.expression && b.condition?.title === condition?.title;
 const addBinding = (policy) => {
+  const role = flag("role");
+  // Como el real: no se puede otorgar un rol propio que no existe o está borrado.
+  if (role.startsWith("projects/") && !state.roles.some((r) => r.name === role && !r.deleted)) return fail("rol inexistente");
   const condition = parseCondition(flag("condition"));
   policy.bindings ??= [];
   const found = policy.bindings.find(sameBinding(condition));
@@ -132,7 +135,8 @@ const commands = {
   "projects describe": () => reply(state.projectNumber),
   "projects get-ancestors": () => reply([{ id: state.project, type: "project" }]),
   "run services list": () => reply(state.services),
-  "run jobs list": () => reply([]),
+  "run jobs list": () => reply(state.jobs),
+  "run worker-pools list": () => reply(state.workerPools),
   "auth print-access-token": () => reply("token-ficticio"),
 };
 
