@@ -5,6 +5,9 @@ import { outsideRequest } from "../contexto-limpio";
 import type { FirestoreSource } from "./almacen-firestore";
 import { createMemoryStore } from "./almacen-memoria";
 import { testRecords } from "./datos-prueba";
+import { storeKind, type StoreKind } from "./origen";
+
+export { storeKind, type StoreKind };
 
 export type StoredSite = { site: Site; hash: string };
 export type CommerceData = { catalog: ValidCatalog; expectedApiKey: string };
@@ -23,16 +26,6 @@ export type TenantStore = {
   /** El almacén donde ese comercio está en esa versión; `null` si no se conserva. */
   at(id: string, version: string): TenantStore | null;
 };
-
-export type StoreKind = "memoria" | "firestore";
-
-/** Origen de los datos según `NOVUSITIOS_STORE`; sin valor, en memoria. Un valor desconocido es un error. */
-export function storeKind(): StoreKind {
-  const value = process.env.NOVUSITIOS_STORE;
-  if (value === undefined || value === "" || value === "memoria") return "memoria";
-  if (value === "firestore") return "firestore";
-  throw new Error("NOVUSITIOS_STORE debe ser memoria o firestore");
-}
 
 export type GetStoreOptions = {
   /** Pide datos recién leídos. En memoria no tiene efecto: nada cambia durante la vida del proceso. */
