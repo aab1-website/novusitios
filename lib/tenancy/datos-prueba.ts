@@ -8,8 +8,19 @@ import { secretName } from "./secretos";
 
 // Único archivo de producción que importa datos de ejemplo. Todo es ficticio.
 
-function record(tenantId: string, site: Site, catalog: unknown, apiKey: string): TenantRecord {
+/**
+ * Secretos ficticios de un comercio. También los usa el almacén de Firestore, que no guarda secretos. Falla cerrado si el
+ * proceso es de producción.
+ */
+export function testSecretsFor(tenantId: string): { expectedApiKey: string; secrets: Record<string, string> } {
+  if (process.env.APP_ENV === "production") throw new Error("Los datos de prueba no se sirven en producción");
+  const apiKey = `valor-ficticio-${tenantId.replace(/^demo-/, "")}`;
+  return { expectedApiKey: apiKey, secrets: { [secretName(tenantId, "commerce-api-key")]: apiKey } };
+}
+
+function record(tenantId: string, site: Site, catalog: unknown): TenantRecord {
   const domain = `${tenantId}.example`;
+  const { expectedApiKey, secrets } = testSecretsFor(tenantId);
   return {
     config: {
       tenantId,
@@ -19,8 +30,8 @@ function record(tenantId: string, site: Site, catalog: unknown, apiKey: string):
       acceptedContrastPairs: [],
     },
     site,
-    commerce: { catalog, expectedApiKey: apiKey },
-    secrets: { [secretName(tenantId, "commerce-api-key")]: apiKey },
+    commerce: { catalog, expectedApiKey },
+    secrets,
   };
 }
 
@@ -64,15 +75,15 @@ async function readCatalogFile(path: string | undefined): Promise<unknown> {
 export async function testRecords(env: RenderEnv): Promise<TenantRecord[]> {
   if (env === "production" || process.env.APP_ENV === "production") throw new Error("Los datos de prueba no se sirven en producción");
   const records = [
-    record("demo-a", demoSiteA, demoCommerceA, "valor-ficticio-a"),
-    record("demo-b", demoSiteB, demoCommerceB, "valor-ficticio-b"),
+    record("demo-a", demoSiteA, demoCommerceA),
+    record("demo-b", demoSiteB, demoCommerceB),
     // El mismo sitio que A con otro dominio, otro catálogo y otro secreto.
-    record("demo-c", demoSiteA, demoCommerceC, "valor-ficticio-c"),
+    record("demo-c", demoSiteA, demoCommerceC),
   ];
   const file = process.env.NOVUSITIOS_SITE_FILE;
   if (env === "local" && file !== undefined && file !== "") {
     const catalog = await readCatalogFile(process.env.NOVUSITIOS_CATALOG_FILE);
-    records.push(record(REFERENCE_TENANT_ID, await readSiteFile(file), catalog, "valor-ficticio-referencia"));
+    records.push(record(REFERENCE_TENANT_ID, await readSiteFile(file), catalog));
   }
   return records;
 }

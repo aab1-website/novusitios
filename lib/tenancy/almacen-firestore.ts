@@ -1,0 +1,265 @@
+// Almacén sobre Firestore. Lee los punteros y su contenido y entrega los registros a `createMemoryStore`: hay una sola
+// validación y un solo filtro por comercio. Importa el SDK: `almacen.ts` lo carga con `import()` solo si se usa.
+import {
+  createClient,
+  isContentDatabaseOf,
+  mediaProblem,
+  PointerDoc,
+  PUBLICATION_DATABASE,
+  readContent,
+  readPointers,
+  type ContentKind,
+  type Deps,
+  type SnapshotDoc,
+} from "@novusitios/almacen";
+import { TENANT_ID_REGEX, type MediaRef } from "@novusitios/esquema";
+import type { RenderEnv } from "@novusitios/render";
+import type { GetStoreOptions, MediaEntry, TenantStore } from "./almacen";
+import { createMemoryStore, REFERENCE_TENANT_ID, type TenantRecord } from "./almacen-memoria";
+import { testSecretsFor } from "./datos-prueba";
+
+export type TenantSecrets = { expectedApiKey: string; secrets: Readonly<Record<string, string>> };
+
+export type FirestoreSourceOptions = {
+  publication: Deps["publication"];
+  /** Cliente de la base de contenido indicada. */
+  contentClient: Deps["content"];
+  secretsFor: (tenantId: string) => TenantSecrets;
+  env: RenderEnv;
+  /** Reloj monótono en milisegundos. */
+  clock: () => number;
+};
+
+export type FirestoreSource = { current(options?: GetStoreOptions): Promise<TenantStore> };
+
+/** Vigencia de lo leído, desde el inicio de su lectura. */
+const TTL_MS = 5_000;
+const RETRY_AFTER_FAILURE_MS = 5_000;
+/** Intervalo mínimo entre el inicio de una lectura y otra pedida con `fresh`. */
+const FRESH_INTERVAL_MS = 1_000;
+const COLD_DEADLINE_MS = 8_000;
+const WARM_DEADLINE_MS = 2_000;
+const LOG_INTERVAL_MS = 60_000;
+const RETAINED_SNAPSHOTS = 4;
+
+type Cause = "puntero" | "base" | "lectura" | "validacion" | "dominio-repetido" | "anterior";
+type Fault = { tenantId: string; causa: Cause };
+
+class LoadFault extends Error {
+  constructor(readonly causa: Cause) {
+    super(causa);
+  }
+}
+
+/** Un comercio en un estado publicado, ya validado por sí solo. */
+type Loaded = { key: string; record: TenantRecord; single: TenantStore; contentKeys: readonly string[] };
+type Tenants = ReadonlyMap<string, Loaded>;
+type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[] };
+/** Lo que se sirve: el almacén conjunto y los comercios que entraron en él. */
+type View = { key: string; store: TenantStore; served: Tenants; startedAt: number };
+
+function within<T>(promise: Promise<T>, millis: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Plazo de lectura agotado")), millis);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** Comercios que comparten un dominio con otro: se excluyen todos los implicados. */
+function sharedDomains(tenants: Tenants): Set<string> {
+  const owners = new Map<string, string[]>();
+  for (const [tenantId, { single }] of tenants) {
+    for (const domain of single.byId(tenantId)!.domains) owners.set(domain, [...(owners.get(domain) ?? []), tenantId]);
+  }
+  return new Set([...owners.values()].filter((ids) => ids.length > 1).flat());
+}
+
+export function createFirestoreSource({ publication, contentClient, secretsFor, env, clock }: FirestoreSourceOptions): FirestoreSource {
+  /** Contenido por comercio, base y hash: es inmutable, así que solo se descarga lo que cambió. */
+  const contents = new Map<string, unknown>();
+  let loaded: Tenants = new Map();
+  let previous: Tenants = new Map();
+  /** Comercios servidos en las instantáneas anteriores, de la más nueva a la más vieja. */
+  let history: Tenants[] = [];
+  let view: View | undefined;
+  let inFlight: Promise<TenantStore> | undefined;
+  let lastStart = -Infinity;
+  let failedAt = -Infinity;
+  let lastLog = -Infinity;
+
+  /** Como máximo un ERROR por minuto. Solo identificadores de comercio y códigos: nunca contenido ni el error del SDK. */
+  function logError(message: string, detail: Record<string, unknown>): void {
+    const now = clock();
+    if (now - lastLog < LOG_INTERVAL_MS) return;
+    lastLog = now;
+    console.error(JSON.stringify({ severity: "ERROR", message, ...detail }));
+  }
+
+  async function content(tenantId: string, base: string, kind: ContentKind, hash: string): Promise<{ key: string; value: unknown }> {
+    const key = `${tenantId}|${base}|${kind}|${hash}`;
+    let value = contents.get(key);
+    if (value === undefined) {
+      try {
+        value = await readContent(contentClient(base), kind, tenantId, hash);
+      } catch {
+        throw new LoadFault("lectura");
+      }
+      contents.set(key, value);
+    }
+    return { key, value };
+  }
+
+  async function loadSnapshot(tenantId: string, snapshot: SnapshotDoc): Promise<Loaded> {
+    const { base, config, revision, catalogo, medios } = snapshot;
+    if (!isContentDatabaseOf(tenantId, base)) throw new LoadFault("base");
+    const secrets = secretsFor(tenantId);
+    const key = JSON.stringify([tenantId, base, config, revision, catalogo, medios, secrets]);
+    const known = [loaded.get(tenantId), previous.get(tenantId)].find((entry) => entry?.key === key);
+    if (known !== undefined) return known;
+    const [site, catalog, media] = await Promise.all([
+      content(tenantId, base, "revisiones", revision),
+      content(tenantId, base, "catalogos", catalogo),
+      content(tenantId, base, "medios", medios),
+    ]);
+    try {
+      const parsed = JSON.parse(config) as TenantRecord["config"];
+      // La configuración no puede declarar otro comercio que el de su puntero.
+      if (parsed.tenantId !== tenantId || mediaProblem(media.value) !== null) throw new LoadFault("validacion");
+      const record: TenantRecord = {
+        config: parsed,
+        site: site.value,
+        commerce: { catalog: catalog.value, expectedApiKey: secrets.expectedApiKey },
+        media: new Map(Object.entries(media.value as Record<string, MediaEntry>)) as Map<MediaRef, MediaEntry>,
+        secrets: secrets.secrets,
+      };
+      return { key, record, single: createMemoryStore([record], env), contentKeys: [site.key, catalog.key, media.key] };
+    } catch {
+      // El mensaje de la validación puede citar el contenido: solo sale el código.
+      throw new LoadFault("validacion");
+    }
+  }
+
+  /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
+  async function read(): Promise<Read> {
+    const pointers = await readPointers(publication);
+    const next: Read = { loaded: new Map(), previous: new Map(), faults: [] };
+    await Promise.all(
+      pointers.map(async ({ id, data }) => {
+        const tenantId = TENANT_ID_REGEX.test(id) ? id : "(inválido)";
+        const keep = (causa: Cause) => {
+          next.faults.push({ tenantId, causa });
+          const last = loaded.get(id);
+          const before = previous.get(id);
+          if (last !== undefined) next.loaded.set(id, last);
+          if (before !== undefined) next.previous.set(id, before);
+        };
+        const pointer = PointerDoc.safeParse(data);
+        // La excepción del comercio de referencia es solo para el archivo local: desde la base no se admite.
+        if (!pointer.success || pointer.data.tenantId !== id || id === REFERENCE_TENANT_ID) return keep("puntero");
+        try {
+          next.loaded.set(id, await loadSnapshot(id, pointer.data));
+        } catch (error) {
+          return keep(error instanceof LoadFault ? error.causa : "validacion");
+        }
+        if (pointer.data.anterior === null) return;
+        try {
+          next.previous.set(id, await loadSnapshot(id, pointer.data.anterior));
+        } catch {
+          next.faults.push({ tenantId, causa: "anterior" });
+        }
+      }),
+    );
+    // Con comercios publicados y ninguno válido no hay nada que servir: es un fallo, no un almacén vacío.
+    if (view === undefined && pointers.length > 0 && next.loaded.size === 0) {
+      logError("Ningún comercio se pudo cargar", { faults: next.faults });
+      throw new Error("Ningún comercio se pudo cargar");
+    }
+    return next;
+  }
+
+  /** La versión vigente, la `anterior` del puntero o una de las instantáneas retenidas. */
+  function at(tenantId: string, version: string): TenantStore | null {
+    const served = view?.served.get(tenantId);
+    // Un comercio retirado o excluido no se sirve en ninguna versión.
+    if (view === undefined || served === undefined) return null;
+    if (served.single.version(tenantId) === version) return view.store;
+    for (const entry of [previous.get(tenantId), ...history.map((tenants) => tenants.get(tenantId))]) {
+      if (entry !== undefined && entry.single.version(tenantId) === version) return entry.single;
+    }
+    return null;
+  }
+
+  function commit(next: Read, startedAt: number): View {
+    const excluded = sharedDomains(next.loaded);
+    for (const tenantId of excluded) next.faults.push({ tenantId, causa: "dominio-repetido" });
+    const served = new Map([...next.loaded].filter(([tenantId]) => !excluded.has(tenantId)).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const key = JSON.stringify([...served.values()].map((entry) => entry.key));
+    let store = view?.key === key ? view.store : undefined;
+    if (store === undefined) {
+      // Sin cambios se devuelve el mismo objeto: lo que se guarda por almacén (la instancia del comercio) se conserva.
+      store = Object.freeze({ ...createMemoryStore([...served.values()].map((entry) => entry.record), env), at });
+      if (view !== undefined) history = [view.served, ...history].slice(0, RETAINED_SNAPSHOTS);
+    }
+    loaded = next.loaded;
+    previous = next.previous;
+    view = { key, store, served, startedAt };
+    const used = new Set([loaded, previous, ...history].flatMap((tenants) => [...tenants.values()].flatMap((entry) => entry.contentKeys)));
+    for (const contentKey of contents.keys()) if (!used.has(contentKey)) contents.delete(contentKey);
+    if (next.faults.length > 0) logError("Comercios excluidos o con datos anteriores", { faults: next.faults });
+    return view;
+  }
+
+  async function refresh(): Promise<TenantStore> {
+    const startedAt = (lastStart = clock());
+    try {
+      // Lo que llegue fuera de plazo se descarta; el contenido ya descargado queda para el siguiente intento.
+      const next = await within(read(), view === undefined ? COLD_DEADLINE_MS : WARM_DEADLINE_MS);
+      const fresh = commit(next, startedAt);
+      failedAt = -Infinity;
+      return fresh.store;
+    } catch {
+      failedAt = clock();
+      logError("No se pudo leer la publicación", { causa: "lectura", conDatos: view !== undefined });
+      if (view !== undefined) return view.store;
+      throw new Error("El almacén de Firestore no se pudo leer");
+    }
+  }
+
+  return Object.freeze({
+    async current(options?: GetStoreOptions): Promise<TenantStore> {
+      const now = clock();
+      const fresh = options?.fresh === true;
+      if (view !== undefined && !fresh && now - view.startedAt < TTL_MS) return view.store;
+      // Una sola lectura en curso por proceso: las demás esperan la misma.
+      if (inFlight !== undefined) return inFlight;
+      if (now - failedAt < RETRY_AFTER_FAILURE_MS) {
+        if (view !== undefined) return view.store;
+        throw new Error("El almacén de Firestore no se pudo leer");
+      }
+      // Pedir datos frescos no puede forzar más de una lectura por segundo.
+      if (view !== undefined && fresh && now - lastStart < FRESH_INTERVAL_MS) return view.store;
+      inFlight = refresh().finally(() => {
+        inFlight = undefined;
+      });
+      return inFlight;
+    },
+  });
+}
+
+/** Origen del proceso: clientes del ambiente (uno por base) y secretos ficticios. */
+export function createEnvironmentSource(env: RenderEnv): FirestoreSource {
+  const clients = new Map<string, Deps["publication"]>();
+  const client = (databaseId: string) => {
+    let existing = clients.get(databaseId);
+    if (existing === undefined) clients.set(databaseId, (existing = createClient({ databaseId, env })));
+    return existing;
+  };
+  return createFirestoreSource({
+    publication: client(PUBLICATION_DATABASE),
+    contentClient: client,
+    secretsFor: testSecretsFor,
+    env,
+    // `performance.now`: monótono y, a diferencia de `Date.now`, Cache Components no lo trata como dato de la petición.
+    clock: () => performance.now(),
+  });
+}

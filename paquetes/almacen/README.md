@@ -1,7 +1,7 @@
 # @novusitios/almacen
 
 Revisiones de solo creación, puntero de publicación y auditoría sobre Firestore. Sin Next: utilizable desde `node *.mts`.
-La aplicación todavía no lo usa.
+La aplicación lo lee con `NOVUSITIOS_STORE=firestore` (`lib/tenancy/almacen-firestore.ts`).
 
 | Base | Colecciones | Contenido |
 |---|---|---|
@@ -14,7 +14,7 @@ La aplicación todavía no lo usa.
 - `@novusitios/almacen/suplantacion` obtiene credenciales temporales de una cuenta de servicio para la herramienta de operador (`scripts/operador/`). Va fuera del índice.
 - El paquete `@google-cloud/firestore` solo se importa dentro de este paquete (regla de ESLint).
 - El registro de medios es un mapa de referencia (`med_…`) a `{ width, height, alt }`; otra forma se rechaza.
-- **Límite conocido:** la unicidad del dominio se comprueba al planificar y el lote solo protege el puntero del propio comercio. Dos cambios simultáneos de comercios distintos (dos altas, por ejemplo) pueden dejar el mismo dominio en ambos; desde entonces `planChange` rechaza los cambios que lo conserven. `readPointers` no filtra: excluir de la lectura a los comercios con dominio repetido corresponde al almacén de la aplicación, todavía pendiente.
+- **Límite conocido:** la unicidad del dominio se comprueba al planificar y el lote solo protege el puntero del propio comercio. Dos cambios simultáneos de comercios distintos (dos altas, por ejemplo) pueden dejar el mismo dominio en ambos; desde entonces `planChange` rechaza los cambios que lo conserven. `readPointers` no filtra: el almacén de la aplicación excluye de la lectura a todos los comercios que comparten un dominio.
 - Quien crea o publica se identifica con 3 a 128 caracteres de `[A-Za-z0-9._@-]`.
 - `motivo` y `nota` no llevan datos personales.
 - `firebase.json` no despliega reglas a las bases con nombre: las reglas de `sitio-*` y `plataforma-*` se comprueban con la lectura anónima del guion de verificación.

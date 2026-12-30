@@ -1,0 +1,301 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TenantStore } from "@/lib/tenancy/almacen";
+import type { TenantRecord } from "@/lib/tenancy/almacen-memoria";
+import { contractRecords } from "./contrato-almacen";
+import { fakeCloud } from "./dobles-firestore";
+
+// Comportamiento del almacén de Firestore en el tiempo y ante fallos, con un doble en memoria y reloj simulado.
+
+let errors: string[] = [];
+beforeEach(() => {
+  errors = [];
+  vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+async function published() {
+  const cloud = fakeCloud();
+  const records = await contractRecords();
+  for (const record of records) cloud.publish(record);
+  return { cloud, records };
+}
+
+/** El registro de un comercio con otro precio y otro nombre de marca. */
+function changed(record: TenantRecord, mark: number): TenantRecord {
+  const copy = structuredClone(record);
+  (copy.site as { brand: { name: string } }).brand.name = `Marca ficticia ${mark}`;
+  (copy.commerce.catalog as { products: { priceCents: number }[] }).products[0]!.priceCents = 1000 * mark;
+  return copy;
+}
+
+const price = (store: TenantStore, id = "demo-a") => store.commerceData(id)!.catalog.products[0]!.priceCents;
+const faults = () => errors.flatMap((line) => (JSON.parse(line) as { faults?: unknown[] }).faults ?? []);
+
+describe("vigencia y lecturas simultáneas", () => {
+  it("80 consultas simultáneas con la memoria vencida hacen una sola lectura de punteros", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    await source.current();
+    cloud.state.now = 5_000;
+    cloud.state.pointerReads = 0;
+    const stores = await Promise.all(Array.from({ length: 80 }, (_, i) => source.current({ fresh: i % 2 === 0 })));
+    expect(cloud.state.pointerReads).toBe(1);
+    expect(new Set(stores).size).toBe(1);
+  });
+
+  it("dentro de la vigencia no lee; vencida, lee y sin cambios devuelve el mismo objeto sin descargar contenido", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    const first = await source.current();
+    const contentReads = cloud.state.contentReads;
+    cloud.state.now = 4_999;
+    expect(await source.current()).toBe(first);
+    expect(cloud.state.pointerReads).toBe(1);
+    cloud.state.now = 5_000;
+    expect(await source.current()).toBe(first);
+    expect(cloud.state.pointerReads).toBe(2);
+    expect(cloud.state.contentReads).toBe(contentReads);
+  });
+
+  it("`fresh` no fuerza más de una lectura por segundo", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    await source.current();
+    for (let i = 0; i < 50; i++) {
+      cloud.state.now = i * 19;
+      await source.current({ fresh: true });
+    }
+    expect(cloud.state.pointerReads).toBe(1);
+    cloud.state.now = 1_000;
+    await source.current({ fresh: true });
+    await source.current({ fresh: true });
+    expect(cloud.state.pointerReads).toBe(2);
+  });
+
+  it("mover el puntero cambia sitio, precio e instancia en 5 s; solo descarga lo que cambió", async () => {
+    const { cloud, records } = await published();
+    const source = cloud.source();
+    const before = await source.current();
+    cloud.publish(changed(records[0]!, 7));
+    const contentReads = cloud.state.contentReads;
+    cloud.state.now = 5_000;
+    const after = await source.current();
+    expect(after).not.toBe(before);
+    expect(after.site("demo-a")!.site.brand.name).toBe("Marca ficticia 7");
+    expect(price(after)).toBe(7_000);
+    // Sitio y catálogo nuevos; los medios no cambiaron, pero se piden bajo la misma base y ya estaban.
+    expect(cloud.state.contentReads - contentReads).toBe(2);
+    expect(price(before)).not.toBe(7_000);
+  });
+});
+
+describe("versiones conservadas", () => {
+  it("la `anterior` del puntero se carga en un proceso recién arrancado", async () => {
+    const { cloud, records } = await published();
+    const old = (await cloud.source().current()).version("demo-a")!;
+    cloud.publish(changed(records[0]!, 2));
+    const cold = await cloud.source().current();
+    expect(cold.version("demo-a")).not.toBe(old);
+    expect(price(cold.at("demo-a", old)!)).toBe(price((await cloud.source().current()).at("demo-a", old)!));
+    expect(cold.at("demo-a", old)!.version("demo-a")).toBe(old);
+    expect(cold.at("demo-b", old)).toBeNull();
+  });
+
+  it("se retienen las últimas 4 instantáneas además de la vigente y la `anterior`", async () => {
+    const { cloud, records } = await published();
+    const source = cloud.source();
+    const versions: string[] = [(await source.current()).version("demo-a")!];
+    let store!: TenantStore;
+    for (let mark = 1; mark <= 6; mark++) {
+      cloud.publish(changed(records[0]!, mark));
+      cloud.state.now = mark * 5_000;
+      store = await source.current();
+      versions.push(store.version("demo-a")!);
+    }
+    // Vigente (6), `anterior` (5) e historial (5, 4, 3 y 2).
+    expect(versions.map((version) => store.at("demo-a", version) !== null)).toEqual([false, false, true, true, true, true, true]);
+    const retained = store.at("demo-a", versions[2]!)!;
+    expect(price(retained)).toBe(2_000);
+    // El mismo objeto en cada consulta: así se conserva la instancia del comercio.
+    expect(store.at("demo-a", versions[2]!)).toBe(retained);
+  });
+
+  it("un comercio retirado no se sirve en ninguna versión", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    const version = (await source.current()).version("demo-b")!;
+    cloud.pointers.delete("demo-b");
+    cloud.state.now = 5_000;
+    const store = await source.current();
+    expect(store.byId("demo-b")).toBeNull();
+    expect(store.at("demo-b", version)).toBeNull();
+  });
+});
+
+describe("fallos", () => {
+  it("con datos previos sirve lo último, registra un ERROR por minuto y no reintenta antes de 5 s", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    const first = await source.current();
+    cloud.state.failure = new Error("detalle privado del SDK");
+    cloud.state.now = 5_000;
+    expect(await source.current()).toBe(first);
+    cloud.state.now = 9_999;
+    expect(await source.current({ fresh: true })).toBe(first);
+    expect(cloud.state.pointerReads).toBe(2);
+    cloud.state.now = 10_000;
+    expect(await source.current()).toBe(first);
+    expect(cloud.state.pointerReads).toBe(3);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).not.toContain("privado");
+    cloud.state.now = 65_000;
+    await source.current();
+    expect(errors).toHaveLength(2);
+  });
+
+  it("sin datos rechaza y se recupera sola", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    cloud.state.failure = new Error("caída");
+    await expect(source.current()).rejects.toThrow("El almacén de Firestore no se pudo leer");
+    cloud.state.failure = null;
+    cloud.state.now = 4_999;
+    await expect(source.current()).rejects.toThrow("no se pudo leer");
+    expect(cloud.state.pointerReads).toBe(1);
+    cloud.state.now = 5_000;
+    expect((await source.current()).byId("demo-a")).not.toBeNull();
+  });
+
+  it.each([
+    ["con datos", 2_000, true],
+    ["sin datos", 8_000, false],
+  ])("%s, el plazo de lectura es de %i ms", async (_case, millis, warm) => {
+    vi.useFakeTimers();
+    const { cloud } = await published();
+    const source = cloud.source();
+    const first = warm ? await source.current() : undefined;
+    cloud.state.now = 5_000;
+    cloud.state.gate = new Promise(() => {});
+    let outcome: unknown;
+    void source.current().then(
+      (store) => (outcome = store),
+      (error: Error) => (outcome = error.message),
+    );
+    await vi.advanceTimersByTimeAsync(millis - 1);
+    expect(outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toBe(warm ? first : "El almacén de Firestore no se pudo leer");
+  });
+
+  it.each<[string, string, (cloud: ReturnType<typeof fakeCloud>) => void]>([
+    ["puntero que no cumple el modelo", "puntero", (c) => void (c.pointers.get("demo-b")!.numero = 0)],
+    ["puntero de otro comercio", "puntero", (c) => void c.pointers.set("demo-b", { ...c.pointers.get("demo-a")! })],
+    ["base de otro comercio", "base", (c) => void (c.pointers.get("demo-b")!.base = "sitio-demo-a")],
+    ["contenido que falta", "lectura", (c) => void (c.pointers.get("demo-b")!.revision = "f".repeat(64))],
+    ["sitio que no cumple el esquema", "validacion", (c) => void (c.pointers.get("demo-b")!.revision = c.put("sitio-demo-b", "demo-b", "revisiones", { dato: "privado" }))],
+    ["medios que no son un registro", "validacion", (c) => void (c.pointers.get("demo-b")!.medios = c.put("sitio-demo-b", "demo-b", "medios", { med_x: "privado" }))],
+    ["configuración que declara otro comercio", "validacion", (c) => void (c.pointers.get("demo-b")!.config = c.pointers.get("demo-b")!.config.replaceAll('"demo-b"', '"demo-z"'))],
+  ])("un comercio corrupto (%s) no afecta a los otros dos", async (_case, causa, corrupt) => {
+    const { cloud } = await published();
+    corrupt(cloud);
+    const store = await cloud.source().current();
+    expect(store.byId("demo-b")).toBeNull();
+    expect(store.byDomain("demo-b.example")).toBeNull();
+    expect(store.byId("demo-a")).not.toBeNull();
+    expect(store.byId("demo-c")).not.toBeNull();
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa }]);
+    expect(errors.join()).not.toContain("privado");
+  });
+
+  it("un comercio que se corrompe después conserva su último estado válido", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    const before = (await source.current()).version("demo-b");
+    cloud.pointers.get("demo-b")!.revision = "f".repeat(64);
+    cloud.state.now = 5_000;
+    expect((await source.current()).version("demo-b")).toBe(before);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "lectura" }]);
+  });
+
+  it("una `anterior` ilegible no impide servir la vigente", async () => {
+    const { cloud, records } = await published();
+    cloud.publish(changed(records[0]!, 3));
+    (cloud.pointers.get("demo-a")!.anterior as { revision: string }).revision = "f".repeat(64);
+    const store = await cloud.source().current();
+    expect(price(store)).toBe(3_000);
+    expect(faults()).toEqual([{ tenantId: "demo-a", causa: "anterior" }]);
+  });
+
+  it("con comercios publicados y ninguno válido, sin datos previos, falla cerrado", async () => {
+    const { cloud } = await published();
+    cloud.documents.clear();
+    await expect(cloud.source().current()).rejects.toThrow("no se pudo leer");
+  });
+
+  it("un dominio repetido excluye a todos los comercios implicados, también sus versiones conservadas", async () => {
+    const { cloud, records } = await published();
+    const source = cloud.source();
+    const version = (await source.current()).version("demo-a")!;
+    const copy = structuredClone(records[1]!);
+    copy.config.domains = ["demo-b.example", "demo-a.example"];
+    cloud.publish(copy);
+    cloud.state.now = 5_000;
+    const store = await source.current();
+    for (const id of ["demo-a", "demo-b"]) expect(store.byId(id)).toBeNull();
+    expect(store.byDomain("demo-a.example")).toBeNull();
+    expect(store.at("demo-a", version)).toBeNull();
+    expect(store.byId("demo-c")).not.toBeNull();
+    expect(faults()).toEqual([
+      { tenantId: "demo-a", causa: "dominio-repetido" },
+      { tenantId: "demo-b", causa: "dominio-repetido" },
+    ]);
+  });
+});
+
+describe("elección del almacén", () => {
+  it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
+    vi.resetModules();
+    vi.stubEnv("NOVUSITIOS_STORE", "otro");
+    const { getStore } = await import("@/lib/tenancy/almacen");
+    await expect(getStore("staging")).rejects.toThrow("NOVUSITIOS_STORE");
+    await expect(getStore("production")).rejects.toThrow("NOVUSITIOS_STORE");
+  });
+
+  it("en producción el almacén sigue vacío y no carga el de Firestore", async () => {
+    vi.resetModules();
+    vi.stubEnv("NOVUSITIOS_STORE", "firestore");
+    vi.doMock("@/lib/tenancy/almacen-firestore", () => {
+      throw new Error("no debe cargarse");
+    });
+    const { getStore } = await import("@/lib/tenancy/almacen");
+    expect((await getStore("production")).byId("demo-a")).toBeNull();
+    vi.doUnmock("@/lib/tenancy/almacen-firestore");
+  });
+
+  it("con firestore, un origen por ambiente y proceso, que recibe `fresh`", async () => {
+    vi.resetModules();
+    vi.stubEnv("NOVUSITIOS_STORE", "firestore");
+    const current = vi.fn(async () => "almacén");
+    const create = vi.fn(() => ({ current }));
+    vi.doMock("@/lib/tenancy/almacen-firestore", () => ({ createEnvironmentSource: create }));
+    const scope = globalThis as Record<symbol, unknown>;
+    delete scope[Symbol.for("novusitios.almacen.firestore")];
+    const { getStore } = await import("@/lib/tenancy/almacen");
+    await getStore("staging");
+    await getStore("staging", { fresh: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(current.mock.calls).toEqual([[undefined], [{ fresh: true }]]);
+    delete scope[Symbol.for("novusitios.almacen.firestore")];
+    vi.doUnmock("@/lib/tenancy/almacen-firestore");
+  });
+
+  it("los secretos ficticios no se entregan en producción", async () => {
+    const { testSecretsFor } = await import("@/lib/tenancy/datos-prueba");
+    vi.stubEnv("APP_ENV", "production");
+    expect(() => testSecretsFor("demo-a")).toThrow("no se sirven en producción");
+  });
+});

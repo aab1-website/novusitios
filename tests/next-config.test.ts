@@ -9,6 +9,10 @@ describe("next.config", () => {
     expect(nextConfig.experimental?.isrFlushToDisk).toBe(false);
   });
 
+  it("no empaqueta el SDK de Firestore", () => {
+    expect(nextConfig.serverExternalPackages).toContain("@google-cloud/firestore");
+  });
+
   it("limita a 16 KiB el cuerpo que el proxy copia en memoria, por encima del tope de 8 KiB de las rutas", () => {
     expect(nextConfig.experimental?.proxyClientMaxBodySize).toBe("16kb");
     expect(MAX_API_BODY_BYTES).toBe(8192);
