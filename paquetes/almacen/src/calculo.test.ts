@@ -24,7 +24,7 @@ function fakeDb(databaseId = "sitio-demo-a") {
 }
 
 const create = (db: Firestore, kind: ContentKind, value: unknown) =>
-  createContent(db, kind, { tenantId: "demo-a", value, createdBy: "operador@example.com", note: "prueba" });
+  createContent(db, kind, { tenantId: "demo-a", value, createdBy: "operador-prueba", note: "prueba" });
 
 describe("un solo cálculo", () => {
   it("el contenido se guarda como JSON canónico y se identifica con hashJson", async () => {
@@ -115,6 +115,17 @@ describe("base del comercio", () => {
     const { db, created } = fakeDb("sitio-demo-a/x");
     await expect(createContent(db, "medios", { tenantId: "demo-a/x", value: {}, createdBy: "operador-prueba", note: "prueba" })).rejects.toThrow("no es de este comercio");
     await expect(readContent(fakeDb().db, "medios", "demo-a", `${"0".repeat(62)}/a`)).rejects.toThrow("Hash inválido");
+    expect(created).toEqual([]);
+  });
+});
+
+describe("identidad de quien escribe", () => {
+  it("rechaza antes de escribir un identificador sin el formato", async () => {
+    const { db, created } = fakeDb();
+    for (const createdBy of ["", "ab", "con espacio", "operador\n", "a/b/c", "ñandú", "x".repeat(129)]) {
+      const attempt = createContent(db, "medios", { tenantId: "demo-a", value: {}, createdBy, note: "prueba" });
+      await expect(attempt, createdBy).rejects.toThrow("Identificador de quien hace el cambio inválido");
+    }
     expect(created).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@ import type { Firestore } from "@google-cloud/firestore";
 import { canonicalJson } from "@novusitios/esquema";
 import { hashJson, sha256Hex } from "@novusitios/esquema/hash";
 import { isContentDatabaseOf } from "./bases.ts";
-import { ContentDoc, HashSchema, shapeProblem, type ContentKind } from "./modelo.ts";
+import { ContentDoc, HashSchema, IdentitySchema, INVALID_IDENTITY, shapeProblem, type ContentKind } from "./modelo.ts";
 
 /** Por debajo del límite de 1 MiB por documento de Firestore. */
 export const MAX_CONTENT_BYTES = 900_000;
@@ -22,6 +22,7 @@ export async function createContent(
   { tenantId, value, createdBy, note }: { tenantId: string; value: unknown; createdBy: string; note: string },
 ): Promise<{ hash: string; created: boolean }> {
   assertOwnDatabase(db, tenantId);
+  if (!IdentitySchema.safeParse(createdBy).success) throw new Error(INVALID_IDENTITY);
   // El catálogo lleva `null` como valor (`parentSlug`, `description`, `image`).
   const json = canonicalJson(value, { allowNull: true });
   const bytes = Buffer.byteLength(json, "utf8");

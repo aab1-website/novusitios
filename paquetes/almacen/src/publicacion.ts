@@ -13,7 +13,7 @@ import {
 import { contentDatabaseId, isContentDatabaseOf } from "./bases.ts";
 import { ContentError, readContent } from "./contenido.ts";
 import { AUDIT_COLLECTION, POINTERS_COLLECTION, readPointers } from "./lectura.ts";
-import { describeIssues, PointerDoc, shapeProblem, type Action, type ContentKind, type SnapshotDoc } from "./modelo.ts";
+import { describeIssues, IdentitySchema, INVALID_IDENTITY, PointerDoc, shapeProblem, type Action, type ContentKind, type SnapshotDoc } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
 export type Deps = {
@@ -176,7 +176,7 @@ function assertWritable(plan: Plan): void {
   if (!Number.isSafeInteger(numero) || numero < 1 || (numero === 1) !== first || (lastUpdateTime === null) !== first) {
     reject("El número del plan no es válido");
   }
-  if (by === "") reject("Falta quién hace el cambio");
+  if (!IdentitySchema.safeParse(by).success) reject(INVALID_IDENTITY);
   if (!isValidReason(reason)) reject("El motivo debe tener de 5 a 200 caracteres");
   if (JSON.stringify(plan) !== issued) reject("El plan se modificó después de emitirse");
 }
@@ -187,7 +187,7 @@ export async function planChange(deps: Deps, change: Change): Promise<Plan> {
   if (!TENANT_ID_REGEX.test(tenantId)) reject("Identificador de comercio inválido");
   const reason = change.reason.trim();
   if (!isValidReason(reason)) reject("El motivo debe tener de 5 a 200 caracteres");
-  if (change.by === "") reject("Falta quién hace el cambio");
+  if (!IdentitySchema.safeParse(change.by).success) reject(INVALID_IDENTITY);
 
   const stored = await deps.publication.collection(POINTERS_COLLECTION).doc(tenantId).get();
   if (action === "alta" && stored.exists) reject("El comercio ya existe");

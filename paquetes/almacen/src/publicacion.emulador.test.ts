@@ -15,7 +15,7 @@ import { applyChange, planChange, RejectedChangeError, type Change, type Deps } 
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 const PROJECT = process.env.GCLOUD_PROJECT ?? "demo-pruebas";
 const TENANT = "demo-a";
-const BY = "operador@example.com";
+const BY = "operador-prueba";
 const DATABASES = [PUBLICATION_DATABASE, STATE_DATABASE, "sitio-demo-a", "sitio-demo-a--r1", "sitio-demo-b"];
 
 if (!HOST) throw new Error("Estas pruebas necesitan el emulador de Firestore");
@@ -150,7 +150,7 @@ describe("publicación", () => {
   it("si el puntero se movió desde el plan, no queda auditoría", async () => {
     await register();
     const plan = await planChange(deps, change({ action: "publicar", revision: await put("revisiones", site("Segunda")) }));
-    await db(PUBLICATION_DATABASE).collection("comercios").doc(TENANT).update({ por: "otra-persona@example.com" });
+    await db(PUBLICATION_DATABASE).collection("comercios").doc(TENANT).update({ por: "otro-operador-prueba" });
     await expect(applyChange(deps, plan)).rejects.toThrow();
     expect(await audits()).toHaveLength(1);
     expect((await pointer()).numero).toBe(1);
@@ -171,7 +171,7 @@ describe("publicación", () => {
       [(p) => void (p.to.base = "sitio-demo-b"), "no es de este comercio"],
       [(p) => void (p.numero = 1), "El número del plan no es válido"],
       [(p) => void (p.numero = 99), "se modificó después de emitirse"],
-      [(p) => void (p.by = ""), "Falta quién hace el cambio"],
+      [(p) => void (p.by = ""), "Identificador de quien hace el cambio inválido"],
       [(p) => void (p.reason = "no"), "de 5 a 200 caracteres"],
       [(p) => void (p.to.revision = "0".repeat(64)), "se modificó después de emitirse"],
     ];
@@ -228,6 +228,7 @@ describe("publicación", () => {
     const alta = { action: "alta", config: config(), ...content } as const;
     await rejects(planChange(deps, change({ action: "publicar", revision: content.revision })), "El comercio no existe");
     await rejects(planChange(deps, change({ ...alta, reason: "no" })), "de 5 a 200 caracteres");
+    for (const by of ["", "con espacio", "x".repeat(129)]) await rejects(planChange(deps, change({ ...alta, by })), "Identificador de quien hace el cambio inválido");
     await rejects(planChange(deps, change({ ...alta, reason: "x".repeat(201) })), "de 5 a 200 caracteres");
     await rejects(planChange(deps, change({ ...alta, config: config("demo-b") })), "declara otro comercio");
     await rejects(planChange(deps, change({ ...alta, base: "sitio-demo-b" })), "no es de este comercio");

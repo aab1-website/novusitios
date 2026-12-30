@@ -10,13 +10,18 @@ export const HashSchema = z.string().regex(/^[0-9a-f]{64}$/, "Hash inválido");
 const TenantIdSchema = z.string().regex(TENANT_ID_REGEX, "Identificador de comercio inválido");
 const NumberSchema = z.number().int().min(1);
 
+export const INVALID_IDENTITY = "Identificador de quien hace el cambio inválido: de 3 a 128 caracteres entre letras, cifras, «.», «_», «@» y «-»";
+
+/** Quién crea o publica. Se guarda en la base: sin espacios ni texto libre. */
+export const IdentitySchema = z.string().regex(/^[A-Za-z0-9._@-]{3,128}$/, INVALID_IDENTITY);
+
 export const ContentDoc = z.strictObject({
   v: z.literal(1),
   tenantId: TenantIdSchema,
   /** JSON canónico como cadena: Firestore no admite arreglos dentro de arreglos. */
   json: z.string(),
   bytes: z.number().int().min(1),
-  creadoPor: z.string(),
+  creadoPor: IdentitySchema,
   nota: z.string(),
 });
 
@@ -71,7 +76,7 @@ export const PointerDoc = SnapshotDoc.extend({
   revisionAnterior: HashSchema.nullable(),
   anterior: SnapshotDoc.nullable(),
   actualizado: z.instanceof(Timestamp),
-  por: z.string().min(1),
+  por: IdentitySchema,
 });
 
 export const AuditDoc = z.strictObject({
@@ -81,7 +86,7 @@ export const AuditDoc = z.strictObject({
   accion: z.enum(ACTIONS),
   de: SnapshotDoc.nullable(),
   a: SnapshotDoc,
-  por: z.string().min(1),
+  por: IdentitySchema,
   motivo: z.string(),
   cuando: z.instanceof(Timestamp),
 });
