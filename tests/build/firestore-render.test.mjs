@@ -215,6 +215,21 @@ describe("Firestore en el servidor compilado", () => {
     }
   });
 
+  it("al arrancar, sin ninguna petición, precarga la sal de los límites", { timeout: 60_000 }, async () => {
+    const state = createClient({ databaseId: STATE_DATABASE, env: "local", projectId: PROJECT });
+    const salt = state.doc("ajustes/sal");
+    await salt.delete();
+    const server = await run({});
+    let found = false;
+    for (let i = 0; i < 100 && !found; i++) {
+      found = (await salt.get()).exists;
+      if (!found) await sleep(100);
+    }
+    await server.stop();
+    await state.terminate();
+    assert.ok(found, server.log().slice(-3000));
+  });
+
   it("`verificar.mts --exige-firestore` en verde de punta a punta", { timeout: 300_000 }, async () => {
     // En `local`, cada comercio se atiende por su nombre `.localhost`.
     const server = await run({});

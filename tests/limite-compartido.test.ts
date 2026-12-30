@@ -5,7 +5,8 @@ import { POST as createOrder } from "@/app/api/pedidos/route";
 import { GET as readOrder } from "@/app/api/pedidos/[ref]/route";
 import { POST as payOrder } from "@/app/api/pedidos/[ref]/simular-pago/route";
 import { captureCleanContext } from "@/lib/contexto-limpio";
-import { permitirCompartido } from "@/lib/http/limite-compartido";
+import { permitirCompartido, preloadSharedLimit } from "@/lib/http/limite-compartido";
+import { register } from "@/instrumentation";
 
 // El límite compartido visto desde la aplicación: el paquete se sustituye por un contador en memoria común a las
 // «instancias». El contador real se prueba contra el emulador en `paquetes/almacen/src/limites.emulador.test.ts`.
@@ -15,9 +16,11 @@ const shared = vi.hoisted(() => ({
   counts: new Map<string, { count: number; expiresAt: number }>(),
   calls: [] as { scope: string; key: string }[],
   /** Fallo, cuelgue o alteración del ámbito que cada prueba provoca. */
-  mode: "normal" as "normal" | "caida" | "colgado" | "sin-comercio",
+  mode: "normal" as "normal" | "caida" | "sin-permiso" | "colgado" | "sin-comercio",
   saltFailures: 0,
+  saltHangs: false,
   saltReads: 0,
+  limiters: 0,
   createClient: vi.fn(() => ({})),
 }));
 
@@ -32,12 +35,14 @@ vi.mock("@novusitios/almacen", () => ({
   createClient: shared.createClient,
   readSharedSalt: async () => {
     shared.saltReads += 1;
+    if (shared.saltHangs) return new Promise<never>(() => {});
     if (shared.saltFailures-- > 0) throw new Error("sin sal");
     return Buffer.alloc(32);
   },
-  createSharedLimiter: () => async (scope: string, key: string, max: number, windowMs: number, now: number) => {
+  createSharedLimiter: () => (shared.limiters++, async (scope: string, key: string, max: number, windowMs: number, now: number) => {
     shared.calls.push({ scope, key });
     if (shared.mode === "caida") throw new Error(`fallo con ${key}`);
+    if (shared.mode === "sin-permiso") throw Object.assign(new Error(`denegado ${key}`), { code: 7 });
     if (shared.mode === "colgado") return new Promise<never>(() => {});
     // Mutante: el ámbito pierde el comercio.
     const id = JSON.stringify([shared.mode === "sin-comercio" ? scope.replace(/:demo-[a-z]+$/, "") : scope, key]);
@@ -46,7 +51,7 @@ vi.mock("@novusitios/almacen", () => ({
     if (window.count >= max) return { admitted: false, count: window.count, expiresAt: window.expiresAt };
     window.count += 1;
     return { admitted: true, count: window.count, expiresAt: window.expiresAt };
-  },
+  }),
 }));
 
 captureCleanContext();
@@ -65,6 +70,8 @@ beforeEach(() => {
   logged.length = 0;
   shared.saltFailures = 0;
   shared.saltReads = 0;
+  shared.saltHangs = false;
+  shared.limiters = 0;
   shared.createClient.mockClear();
   newProcess();
   otherInstance();
@@ -82,6 +89,7 @@ const newProcess = () => delete (globalThis as { [key: symbol]: unknown })[Symbo
 
 const WINDOW = 600_000;
 const warnings = () => logged.filter((line) => line.includes('"WARNING"'));
+const degraded = (causa: string) => JSON.stringify({ severity: "WARNING", message: "Límite compartido no disponible: vale el límite de la instancia", causa });
 const line = (severity: string, message: string, tenantId: string) => JSON.stringify({ severity, message, tenantId });
 
 describe("permitirCompartido", () => {
@@ -121,7 +129,7 @@ describe("permitirCompartido", () => {
     const call = () => permitirCompartido("s:demo-a", `${next++}`, 5, WINDOW);
     for (let i = 0; i < 650; i++) expect(await call()).toBe(true);
     expect(shared.calls).toHaveLength(600);
-    expect(warnings()).toHaveLength(1);
+    expect(warnings()).toEqual([degraded("tope")]);
     vi.advanceTimersByTime(60_000);
     await call();
     expect(shared.calls).toHaveLength(601);
@@ -182,7 +190,7 @@ describe("permitirCompartido", () => {
     shared.mode = "caida";
     const call = () => permitirCompartido("s:demo-a", "192.0.2.99", 3, WINDOW);
     expect([await call(), await call(), await call(), await call()]).toEqual([true, true, true, false]);
-    expect(warnings()).toEqual([JSON.stringify({ severity: "WARNING", message: "Límite compartido no disponible: vale el límite de la instancia" })]);
+    expect(warnings()).toEqual([degraded("otro"), degraded("corte")]);
     expect(logged.join()).not.toContain("192.0.2.99");
   });
 
@@ -195,7 +203,57 @@ describe("permitirCompartido", () => {
     expect(result).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(await call).toBe(true);
-    expect(warnings()).toHaveLength(1);
+    expect(warnings()).toEqual([degraded("plazo")]);
+  });
+});
+
+describe("causas del aviso", () => {
+  it("permiso y sal tienen su código, cada causa con su cupo, sin el mensaje del error", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    shared.saltFailures = 1;
+    await permitirCompartido("s:demo-a", "192.0.2.50", 9, WINDOW);
+    await permitirCompartido("s:demo-a", "192.0.2.50", 9, WINDOW);
+    expect(warnings()).toEqual([degraded("sal"), degraded("corte")]);
+    vi.advanceTimersByTime(5_000);
+    shared.mode = "sin-permiso";
+    await permitirCompartido("s:demo-a", "192.0.2.50", 9, WINDOW);
+    expect(warnings()).toEqual([degraded("sal"), degraded("corte"), degraded("permiso")]);
+    expect(logged.join()).not.toMatch(/192\.0\.2\.50|denegado|sin sal/);
+  });
+});
+
+describe("precarga", () => {
+  it("la primera cuenta tras la precarga no carga nada nuevo", async () => {
+    await preloadSharedLimit();
+    const loaded = () => [shared.createClient.mock.calls.length, shared.saltReads, shared.limiters];
+    expect(loaded()).toEqual([1, 1, 1]);
+    expect(await permitirCompartido("s:demo-a", "a", 5, WINDOW)).toBe(true);
+    expect(loaded()).toEqual([1, 1, 1]);
+    expect(shared.calls).toHaveLength(1);
+  });
+
+  it("`register` la lanza sin esperarla, aunque Firestore no responda", async () => {
+    shared.saltHangs = true;
+    expect(register()).toBeUndefined();
+    await vi.waitFor(() => expect(shared.saltReads).toBe(1));
+  });
+
+  it("si falla, no lanza y deja la causa; la solicitud siguiente reintenta", async () => {
+    shared.saltFailures = 1;
+    await expect(preloadSharedLimit()).resolves.toBeUndefined();
+    expect(warnings()).toEqual([degraded("sal")]);
+    await permitirCompartido("s:demo-a", "a", 5, WINDOW);
+    expect(shared.calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["con el almacén en memoria", "memoria", "staging"],
+    ["en producción", "firestore", "production"],
+  ] as const)("%s no carga nada", async (_name, kind, env) => {
+    shared.kind = kind;
+    vi.stubEnv("APP_ENV", env);
+    await preloadSharedLimit();
+    expect(shared.createClient).not.toHaveBeenCalled();
   });
 });
 
