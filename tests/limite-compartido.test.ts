@@ -115,6 +115,18 @@ describe("permitirCompartido", () => {
     expect(shared.calls).toHaveLength(100);
   });
 
+  it("admite 600 cuentas compartidas por minuto e instancia; por encima, solo local con un WARNING", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let next = 0;
+    const call = () => permitirCompartido("s:demo-a", `${next++}`, 5, WINDOW);
+    for (let i = 0; i < 650; i++) expect(await call()).toBe(true);
+    expect(shared.calls).toHaveLength(600);
+    expect(warnings()).toHaveLength(1);
+    vi.advanceTimersByTime(60_000);
+    await call();
+    expect(shared.calls).toHaveLength(601);
+  });
+
   it("tras un fallo solo cuenta local durante la pausa, que se duplica hasta 60 s, y sondea con una sola operación", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     let next = 0;

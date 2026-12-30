@@ -11,6 +11,8 @@ const DEADLINE_MS = 1_000;
 const WARNING_WINDOW_MS = 10 * 60 * 1000;
 /** Cuentas compartidas sin respuesta que admite la instancia: el SDK no permite cancelarlas. */
 const MAX_PENDING = 100;
+/** Techo de gasto: cuentas compartidas por instancia y minuto. Por encima, solo el límite local. */
+const MAX_COUNTS_PER_MINUTE = 600;
 /** Pausa del cortacircuito tras un fallo: se duplica con cada sondeo fallido, hasta el tope. */
 const FIRST_PAUSE_MS = 5_000;
 const MAX_PAUSE_MS = 60_000;
@@ -71,6 +73,7 @@ async function countShared(scope: string, key: string, max: number, windowMs: nu
   const current = state();
   if (current.pause > 0 && (now < current.resumeAt || current.probing)) throw new Error("Cortacircuito abierto");
   if (current.pending >= MAX_PENDING) throw new Error("Demasiadas cuentas pendientes");
+  if (!permitir("cuentas-compartidas", "total", MAX_COUNTS_PER_MINUTE, 60_000, now)) throw new Error("Techo de cuentas compartidas");
   const probe = current.pause > 0;
   if (probe) current.probing = true;
   current.pending += 1;
