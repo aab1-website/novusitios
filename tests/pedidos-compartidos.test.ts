@@ -121,6 +121,16 @@ describe("pedidos de prueba con el almacén compartido", () => {
     expect(new Set(shared.calls.flatMap((call) => (call.tenantId === undefined ? [] : [call.tenantId])))).toEqual(new Set(["demo-a"]));
   });
 
+  it("cada comercio crea y lee en su propio almacén", async () => {
+    for (const host of [HOST, "demo-c.example"]) {
+      const created = await create(crypto.randomUUID(), 1, host);
+      expect(created.status, host).toBe(201);
+      const { order, token } = await placed(created);
+      expect((await read(order.ref, token, host)).status, host).toBe(200);
+    }
+    expect(new Set(shared.calls.flatMap((call) => (call.tenantId === undefined ? [] : [call.tenantId])))).toEqual(new Set(["demo-a", "demo-c"]));
+  });
+
   it("repetir la clave devuelve el mismo pedido, otro cuerpo da 409 y otro comercio no lo ve", async () => {
     const key = crypto.randomUUID();
     const first = await placed(await create(key));
