@@ -1,7 +1,7 @@
 // Pruebas contra el emulador de Firestore (`npm run test:rules`). Los permisos IAM no se prueban aquí: el emulador no los replica.
 import type { Firestore } from "@google-cloud/firestore";
 import { demoCommerceA } from "@novusitios/comercio/fixtures";
-import type { TenantConfig } from "@novusitios/esquema";
+import { canonicalJson, type TenantConfig } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { sha256Hex } from "@novusitios/esquema/hash";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { contentDatabaseId, PUBLICATION_DATABASE, STATE_DATABASE } from "./bases
 import { createClient } from "./cliente.ts";
 import { createContent, MAX_CONTENT_BYTES, readContent } from "./contenido.ts";
 import { readPointers } from "./lectura.ts";
-import { AuditDoc, PointerDoc } from "./modelo.ts";
+import { AuditDoc, PointerDoc, type ContentKind } from "./modelo.ts";
 import { applyChange, planChange, RejectedChangeError, type Change, type Deps } from "./publicacion.ts";
 
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
@@ -43,7 +43,7 @@ const config = (tenantId = TENANT): TenantConfig => ({
 
 const site = (description: string) => ({ ...demoSiteA, seo: { ...demoSiteA.seo, defaultDescription: description } });
 
-async function put(kind: "revisiones" | "catalogos" | "medios", value: unknown, tenantId = TENANT, base = contentDatabaseId(tenantId)) {
+async function put(kind: ContentKind, value: unknown, tenantId = TENANT, base = contentDatabaseId(tenantId)) {
   return (await createContent(db(base), kind, { tenantId, value, createdBy: BY, note: "prueba" })).hash;
 }
 
@@ -53,6 +53,14 @@ async function seed(tenantId = TENANT) {
     catalogo: await put("catalogos", demoCommerceA, tenantId),
     medios: await put("medios", {}, tenantId),
   };
+}
+
+/** Escribe un documento sin pasar por `createContent`, para probar lo que la lectura y el plan rechazan por sí solos. */
+async function putRaw(kind: ContentKind, value: unknown, tenantId = TENANT, base = contentDatabaseId(TENANT)) {
+  const json = canonicalJson(value, { allowNull: true });
+  const hash = sha256Hex(json);
+  await db(base).collection(kind).doc(hash).create({ v: 1, tenantId, json, bytes: Buffer.byteLength(json), creadoPor: BY, nota: "prueba" });
+  return hash;
 }
 
 const change = (fields: Partial<Change> & Pick<Change, "action">): Change => ({ tenantId: TENANT, by: BY, reason: "Cambio de prueba", ...fields });
@@ -194,7 +202,7 @@ describe("publicación", () => {
     await rejects(planChange(deps, change({ ...alta, config: config("demo-b") })), "declara otro comercio");
     await rejects(planChange(deps, change({ ...alta, base: "sitio-demo-b" })), "no es de este comercio");
     await rejects(planChange(deps, change({ ...alta, medios: "0".repeat(64) })), "No existe medios/");
-    const invalidSite = await put("revisiones", { ...demoSiteA, extra: 1 });
+    const invalidSite = await putRaw("revisiones", { ...demoSiteA, extra: 1 });
     await rejects(planChange(deps, change({ ...alta, revision: invalidSite })), "El sitio no cumple el esquema");
     const invalidCatalog = await put("catalogos", { categories: [], products: [{ slug: "incompleto" }] });
     await rejects(planChange(deps, change({ ...alta, catalogo: invalidCatalog })), "registro(s) inválido(s)");
@@ -236,6 +244,14 @@ describe("publicación", () => {
     // Después, ninguno de los dos puede publicar mientras conserve el dominio repetido.
     const revision = await put("revisiones", site("Segunda"));
     await rejects(planChange(deps, change({ action: "publicar", revision })), `El dominio ${shared} pertenece a otro comercio`);
+  });
+
+  it("un catálogo sin la forma esperada no se publica como catálogo vacío", async () => {
+    const content = await seed();
+    for (const value of [demoSiteA, [], "catalogo", { categories: [] }, { categories: [], products: [], extra: [] }]) {
+      const catalogo = await putRaw("catalogos", value);
+      await rejects(planChange(deps, change({ action: "alta", config: config(), ...content, catalogo })), "El catálogo debe ser un objeto");
+    }
   });
 
   it("planificar no escribe", async () => {

@@ -5,7 +5,8 @@ import { canonicalJson } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
 import { describe, expect, it } from "vitest";
-import { createContent, type ContentKind } from "./contenido.ts";
+import { createContent } from "./contenido.ts";
+import type { ContentKind } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
 /** Doble mínimo de Firestore: anota lo que `createContent` intenta crear. */
@@ -75,6 +76,25 @@ describe("forma del registro de medios", () => {
     const { db, created } = fakeDb();
     for (const [index, value] of invalid.entries()) {
       await expect(create(db, "medios", value), String(index)).rejects.toThrow("El registro de medios no cumple el esquema");
+    }
+    expect(created).toEqual([]);
+  });
+});
+
+describe("forma del catálogo y del sitio", () => {
+  it("rechaza antes de escribir un catálogo que no lo es", async () => {
+    const { db, created } = fakeDb();
+    const invalid = [demoSiteA, [], "catalogo", null, {}, { categories: [] }, { categories: [], products: {} }, { categories: [], products: [], extra: [] }];
+    for (const [index, value] of invalid.entries()) {
+      await expect(create(db, "catalogos", value), String(index)).rejects.toThrow("El catálogo debe ser un objeto");
+    }
+    expect(created).toEqual([]);
+  });
+
+  it("rechaza antes de escribir una revisión que no es un sitio", async () => {
+    const { db, created } = fakeDb();
+    for (const [index, value] of [demoCommerceA, [], {}, { ...demoSiteA, extra: 1 }].entries()) {
+      await expect(create(db, "revisiones", value), String(index)).rejects.toThrow("El sitio no cumple el esquema");
     }
     expect(created).toEqual([]);
   });

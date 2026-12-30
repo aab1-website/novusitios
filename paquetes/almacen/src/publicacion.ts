@@ -8,13 +8,12 @@ import {
   parseTenantConfig,
   TENANT_ID_REGEX,
   type ContrastPairId,
-  type SchemaIssue,
   type TenantConfig,
 } from "@novusitios/esquema";
 import { contentDatabaseId, isContentDatabaseOf } from "./bases.ts";
 import { readContent } from "./contenido.ts";
 import { AUDIT_COLLECTION, POINTERS_COLLECTION, readPointers } from "./lectura.ts";
-import { mediaProblem, PointerDoc, type Action, type SnapshotDoc } from "./modelo.ts";
+import { describeIssues, PointerDoc, shapeProblem, type Action, type ContentKind, type SnapshotDoc } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
 export type Deps = {
@@ -76,13 +75,6 @@ function reject(message: string): never {
   throw new RejectedChangeError(message);
 }
 
-function describeIssues(issues: SchemaIssue[]): string {
-  return issues
-    .slice(0, 20)
-    .map((i) => `${i.path === "" ? "/" : i.path}: ${i.message}`)
-    .join("; ");
-}
-
 function toSnapshot({ base, config, revision, catalogo, medios }: SnapshotDoc): SnapshotDoc {
   return { base, config, revision, catalogo, medios };
 }
@@ -141,7 +133,7 @@ function nextSnapshot(change: Change, current: PointerDoc | null): SnapshotDoc {
 /** Comprueba que el estado resultante se pueda publicar: contenido presente, íntegro y válido. */
 async function validateSnapshot(deps: Deps, tenantId: string, snapshot: SnapshotDoc, config: TenantConfig): Promise<void> {
   const db = deps.content(snapshot.base);
-  const read = async (kind: "revisiones" | "catalogos" | "medios", hash: string) => {
+  const read = async (kind: ContentKind, hash: string) => {
     try {
       return await readContent(db, kind, tenantId, hash);
     } catch (error) {
@@ -154,7 +146,7 @@ async function validateSnapshot(deps: Deps, tenantId: string, snapshot: Snapshot
     read("medios", snapshot.medios),
   ]);
   // Se comprueba también aquí: el contenido pudo escribirse sin pasar por `createContent`.
-  const problem = mediaProblem(rawMedia);
+  const problem = shapeProblem("revisiones", rawSite) ?? shapeProblem("catalogos", rawCatalog) ?? shapeProblem("medios", rawMedia);
   if (problem !== null) reject(problem);
   const site = parseSite(rawSite);
   if (!site.ok) reject(`El sitio no cumple el esquema: ${describeIssues(site.issues)}`);
