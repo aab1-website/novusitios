@@ -214,7 +214,7 @@ describe("fallos", () => {
     ["puntero que no cumple el modelo", "puntero", (c) => void (c.pointers.get("demo-b")!.numero = 0)],
     ["puntero de otro comercio", "puntero", (c) => void c.pointers.set("demo-b", { ...c.pointers.get("demo-a")! })],
     ["base de otro comercio", "base", (c) => void (c.pointers.get("demo-b")!.base = "sitio-demo-a")],
-    ["contenido que falta", "lectura", (c) => void (c.pointers.get("demo-b")!.revision = "f".repeat(64))],
+    ["contenido que falta", "contenido", (c) => void (c.pointers.get("demo-b")!.revision = "f".repeat(64))],
     ["sitio que no cumple el esquema", "validacion", (c) => void (c.pointers.get("demo-b")!.revision = c.put("sitio-demo-b", "demo-b", "revisiones", { dato: "privado" }))],
     ["medios que no son un registro", "validacion", (c) => void (c.pointers.get("demo-b")!.medios = c.put("sitio-demo-b", "demo-b", "medios", { med_x: "privado" }))],
     ["configuración que declara otro comercio", "validacion", (c) => void (c.pointers.get("demo-b")!.config = c.pointers.get("demo-b")!.config.replaceAll('"demo-b"', '"demo-z"'))],
@@ -237,7 +237,7 @@ describe("fallos", () => {
     cloud.pointers.get("demo-b")!.revision = "f".repeat(64);
     cloud.state.now = 5_000;
     expect((await source.current()).version("demo-b")).toBe(before);
-    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "lectura" }]);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "contenido" }]);
   });
 
   it("una `anterior` ilegible no impide servir la vigente", async () => {
@@ -349,6 +349,66 @@ describe("tamaño y reutilización", () => {
     cloud.state.now = 5_000;
     expect(price(await source.current())).toBe(6_000);
     expect(warnings).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("contenido inválido", () => {
+  /** Cuenta las lecturas de la base de B. */
+  function countingB(cloud: ReturnType<typeof fakeCloud>, fail?: () => boolean) {
+    const reads = { b: 0 };
+    const contentClient = ((databaseId: string) => {
+      const real = cloud.contentClient(databaseId);
+      if (databaseId !== "sitio-demo-b") return real;
+      return {
+        databaseId,
+        collection: (kind: string) => ({
+          doc: (hash: string) => ({
+            get: () => {
+              reads.b += 1;
+              return fail?.() ? Promise.reject(new Error("servicio caído")) : real.collection(kind).doc(hash).get();
+            },
+          }),
+        }),
+      };
+    }) as never;
+    return { reads, contentClient };
+  }
+
+  /** Segundos, entre 0 y `until`, en que un ciclo de 5 s volvió a leer la base de B. */
+  async function readTimes(cloud: ReturnType<typeof fakeCloud>, source: ReturnType<ReturnType<typeof fakeCloud>["source"]>, reads: { b: number }, until: number) {
+    const times: number[] = [];
+    for (let second = 0; second <= until; second += 5) {
+      cloud.state.now = second * 1_000;
+      const before = reads.b;
+      await source.current();
+      if (reads.b > before) times.push(second);
+    }
+    return times;
+  }
+
+  it("no se descarga en cada ciclo: la espera crece hasta 5 minutos", async () => {
+    const { cloud } = await published();
+    cloud.pointers.get("demo-b")!.revision = cloud.put("sitio-demo-b", "demo-b", "revisiones", { malo: true });
+    const { reads, contentClient } = countingB(cloud);
+    const source = cloud.source({ contentClient });
+    expect(await readTimes(cloud, source, reads, 1_300)).toEqual([0, 5, 15, 35, 75, 155, 315, 615, 915, 1215]);
+  });
+
+  it("una publicación nueva se carga en el ciclo siguiente", async () => {
+    const { cloud, records } = await published();
+    cloud.pointers.get("demo-b")!.revision = "f".repeat(64);
+    const source = cloud.source();
+    await source.current();
+    cloud.publish(records[1]!);
+    cloud.state.now = 5_000;
+    expect((await source.current()).byId("demo-b")).not.toBeNull();
+  });
+
+  it("un fallo del servicio se reintenta en cada ciclo", async () => {
+    const { cloud } = await published();
+    const { reads, contentClient } = countingB(cloud, () => true);
+    const source = cloud.source({ contentClient });
+    expect(await readTimes(cloud, source, reads, 20)).toEqual([0, 5, 10, 15, 20]);
   });
 });
 

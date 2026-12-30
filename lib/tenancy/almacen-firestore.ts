@@ -1,6 +1,7 @@
 // Almacén sobre Firestore. Lee los punteros y su contenido y los valida y arma con las funciones del almacén en memoria:
 // hay una sola validación y un solo filtro por comercio. Importa el SDK: `almacen.ts` lo carga con `import()` solo si se usa.
 import {
+  ContentError,
   createClient,
   isContentDatabaseOf,
   mediaProblem,
@@ -47,8 +48,11 @@ const TENANT_COLD_DEADLINE_MS = COLD_DEADLINE_MS / 2;
 const TENANT_WARM_DEADLINE_MS = WARM_DEADLINE_MS / 2;
 const LOG_INTERVAL_MS = 60_000;
 const RETAINED_SNAPSHOTS = 4;
+/** Espera antes de volver a leer un contenido inválido: se duplica en cada fallo, hasta el tope. */
+const INVALID_FIRST_WAIT_MS = 5_000;
+const INVALID_MAX_WAIT_MS = 300_000;
 
-type Cause = "puntero" | "base" | "lectura" | "plazo" | "validacion" | "dominio-repetido" | "anterior";
+type Cause = "puntero" | "base" | "contenido" | "lectura" | "plazo" | "validacion" | "dominio-repetido" | "anterior";
 type Fault = { tenantId: string; causa: Cause };
 
 class LoadFault extends Error {
@@ -60,7 +64,7 @@ class LoadFault extends Error {
 /** Un comercio en un estado publicado, ya validado por sí solo. */
 type Loaded = { key: string; validated: ValidatedRecord; single: TenantStore; contentKeys: readonly string[] };
 type Tenants = ReadonlyMap<string, Loaded>;
-type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[] };
+type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[]; keys: Set<string> };
 /** Lo que se sirve: el almacén conjunto y los comercios que entraron en él. */
 type View = { key: string; store: TenantStore; served: Tenants; startedAt: number };
 
@@ -83,6 +87,8 @@ function sharedDomains(tenants: Tenants): Set<string> {
 export function createFirestoreSource({ publication, contentClient, secretsFor, env, clock }: FirestoreSourceOptions): FirestoreSource {
   /** Contenido por comercio, base y hash: es inmutable, así que solo se descarga lo que cambió. */
   const contents = new Map<string, unknown>();
+  /** Contenido que no sirvió, por comercio y hashes: el identificador es el del contenido, así que releerlo no lo arregla. */
+  const invalid = new Map<string, { causa: Cause; wait: number; until: number }>();
   let loaded: Tenants = new Map();
   let previous: Tenants = new Map();
   /** Comercios servidos en las instantáneas anteriores, de la más nueva a la más vieja. */
@@ -107,21 +113,41 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     if (value === undefined) {
       try {
         value = await readContent(contentClient(base), kind, tenantId, hash);
-      } catch {
-        throw new LoadFault("lectura");
+      } catch (error) {
+        // `ContentError`: falta o no es lo que debe. Otro error es del servicio y se reintenta en el ciclo siguiente.
+        throw new LoadFault(error instanceof ContentError ? "contenido" : "lectura");
       }
       contents.set(key, value);
     }
     return { key, value };
   }
 
-  async function loadSnapshot(tenantId: string, snapshot: SnapshotDoc): Promise<Loaded> {
+  async function loadSnapshot(tenantId: string, snapshot: SnapshotDoc, keys: Set<string>): Promise<Loaded> {
     const { base, config, revision, catalogo, medios } = snapshot;
     if (!isContentDatabaseOf(tenantId, base)) throw new LoadFault("base");
     const secrets = secretsFor(tenantId);
     const key = JSON.stringify([tenantId, base, config, revision, catalogo, medios, secrets]);
+    keys.add(key);
     const known = [loaded.get(tenantId), previous.get(tenantId)].find((entry) => entry?.key === key);
     if (known !== undefined) return known;
+    const failed = invalid.get(key);
+    if (failed !== undefined && clock() < failed.until) throw new LoadFault(failed.causa);
+    try {
+      const result = await download(tenantId, snapshot, secrets, key);
+      invalid.delete(key);
+      return result;
+    } catch (error) {
+      const causa = error instanceof LoadFault ? error.causa : "validacion";
+      if (causa === "contenido" || causa === "validacion") {
+        const wait = Math.min(failed === undefined ? INVALID_FIRST_WAIT_MS : failed.wait * 2, INVALID_MAX_WAIT_MS);
+        invalid.set(key, { causa, wait, until: clock() + wait });
+      }
+      throw error;
+    }
+  }
+
+  async function download(tenantId: string, snapshot: SnapshotDoc, secrets: TenantSecrets, key: string): Promise<Loaded> {
+    const { base, config, revision, catalogo, medios } = snapshot;
     const [site, catalog, media] = await Promise.all([
       content(tenantId, base, "revisiones", revision),
       content(tenantId, base, "catalogos", catalogo),
@@ -153,7 +179,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   /** Lee todo sin modificar lo que se sirve. Un comercio que no carga conserva su último estado válido, o no entra. */
   async function read(): Promise<Read> {
     const pointers = await readPointers(publication);
-    const next: Read = { loaded: new Map(), previous: new Map(), faults: [] };
+    const next: Read = { loaded: new Map(), previous: new Map(), faults: [], keys: new Set() };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new LoadFault("plazo")), view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
@@ -175,13 +201,13 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         // La excepción del comercio de referencia es solo para el archivo local: desde la base no se admite.
         if (!pointer.success || pointer.data.tenantId !== id || id === REFERENCE_TENANT_ID) return keep("puntero");
         try {
-          next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data)));
+          next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data, next.keys)));
         } catch (error) {
           return keep(error instanceof LoadFault ? error.causa : "validacion");
         }
         if (pointer.data.anterior === null) return;
         try {
-          next.previous.set(id, await inTime(loadSnapshot(id, pointer.data.anterior)));
+          next.previous.set(id, await inTime(loadSnapshot(id, pointer.data.anterior, next.keys)));
         } catch {
           next.faults.push({ tenantId, causa: "anterior" });
         }
@@ -225,6 +251,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     view = { key, store, served, startedAt };
     const used = new Set([loaded, previous, ...history].flatMap((tenants) => [...tenants.values()].flatMap((entry) => entry.contentKeys)));
     for (const contentKey of contents.keys()) if (!used.has(contentKey)) contents.delete(contentKey);
+    for (const invalidKey of invalid.keys()) if (!next.keys.has(invalidKey)) invalid.delete(invalidKey);
     if (next.faults.length > 0) logError("Comercios excluidos o con datos anteriores", { faults: next.faults });
     return view;
   }
