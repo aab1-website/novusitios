@@ -1,5 +1,5 @@
-// Almacén sobre Firestore. Lee los punteros y su contenido y entrega los registros a `createMemoryStore`: hay una sola
-// validación y un solo filtro por comercio. Importa el SDK: `almacen.ts` lo carga con `import()` solo si se usa.
+// Almacén sobre Firestore. Lee los punteros y su contenido y los valida y arma con las funciones del almacén en memoria:
+// hay una sola validación y un solo filtro por comercio. Importa el SDK: `almacen.ts` lo carga con `import()` solo si se usa.
 import {
   createClient,
   isContentDatabaseOf,
@@ -8,6 +8,8 @@ import {
   PUBLICATION_DATABASE,
   readContent,
   readPointers,
+  tooManyRecords,
+  MAX_CONTENT_BYTES,
   type ContentKind,
   type Deps,
   type SnapshotDoc,
@@ -16,7 +18,7 @@ import { TENANT_ID_REGEX, type MediaRef } from "@novusitios/esquema";
 import type { RenderEnv } from "@novusitios/render";
 import { outsideRequest } from "../contexto-limpio";
 import type { GetStoreOptions, MediaEntry, TenantStore } from "./almacen";
-import { createMemoryStore, REFERENCE_TENANT_ID, type TenantRecord } from "./almacen-memoria";
+import { composeStore, REFERENCE_TENANT_ID, validateRecord, type TenantRecord, type ValidatedRecord } from "./almacen-memoria";
 import { testSecretsFor } from "./datos-prueba";
 
 export type TenantSecrets = { expectedApiKey: string; secrets: Readonly<Record<string, string>> };
@@ -56,7 +58,7 @@ class LoadFault extends Error {
 }
 
 /** Un comercio en un estado publicado, ya validado por sí solo. */
-type Loaded = { key: string; record: TenantRecord; single: TenantStore; contentKeys: readonly string[] };
+type Loaded = { key: string; validated: ValidatedRecord; single: TenantStore; contentKeys: readonly string[] };
 type Tenants = ReadonlyMap<string, Loaded>;
 type Read = { loaded: Map<string, Loaded>; previous: Map<string, Loaded>; faults: Fault[] };
 /** Lo que se sirve: el almacén conjunto y los comercios que entraron en él. */
@@ -125,6 +127,10 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
       content(tenantId, base, "catalogos", catalogo),
       content(tenantId, base, "medios", medios),
     ]);
+    // Los topes van antes de validar: recorrer cientos de miles de registros detendría el proceso.
+    if (Buffer.byteLength(config, "utf8") > MAX_CONTENT_BYTES || tooManyRecords("catalogos", catalog.value) || tooManyRecords("medios", media.value)) {
+      throw new LoadFault("validacion");
+    }
     try {
       const parsed = JSON.parse(config) as TenantRecord["config"];
       // La configuración no puede declarar otro comercio que el de su puntero.
@@ -136,7 +142,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         media: new Map(Object.entries(media.value as Record<string, MediaEntry>)) as Map<MediaRef, MediaEntry>,
         secrets: secrets.secrets,
       };
-      return { key, record, single: createMemoryStore([record], env), contentKeys: [site.key, catalog.key, media.key] };
+      const validated = validateRecord(record, env);
+      return { key, validated, single: composeStore([validated]), contentKeys: [site.key, catalog.key, media.key] };
     } catch {
       // El mensaje de la validación puede citar el contenido: solo sale el código.
       throw new LoadFault("validacion");
@@ -209,7 +216,8 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     let store = view?.key === key ? view.store : undefined;
     if (store === undefined) {
       // Sin cambios se devuelve el mismo objeto: lo que se guarda por almacén (la instancia del comercio) se conserva.
-      store = Object.freeze({ ...createMemoryStore([...served.values()].map((entry) => entry.record), env), at });
+      // Sin validar de nuevo: cada comercio ya lo está.
+      store = Object.freeze({ ...composeStore([...served.values()].map((entry) => entry.validated)), at });
       if (view !== undefined) history = [view.served, ...history].slice(0, RETAINED_SNAPSHOTS);
     }
     loaded = next.loaded;

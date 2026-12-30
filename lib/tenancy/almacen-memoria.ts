@@ -77,12 +77,23 @@ function toEntry(record: TenantRecord, env: RenderEnv): Entry {
   };
 }
 
-/**
- * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio, o si un registro declara un
- * secreto que no es suyo. Sin ambiente explícito se asume producción, el caso más estricto.
- */
-export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "production"): TenantStore {
-  const entries = records.map((record) => toEntry(record, env));
+/** Un comercio ya validado, para armar almacenes sin volver a validarlo. */
+export type ValidatedRecord = { entry: Entry; secrets: Readonly<Record<string, string>> };
+
+/** Valida un registro por sí solo: lanza si no cumple el esquema o si declara un secreto que no es suyo. */
+export function validateRecord(record: TenantRecord, env: RenderEnv = "production"): ValidatedRecord {
+  const entry = toEntry(record, env);
+  const { tenantId } = entry.config;
+  const admitted = new Set(SECRET_NAMES.map((name) => secretName(tenantId, name)));
+  if (Object.keys(record.secrets).some((fullName) => !admitted.has(fullName))) {
+    throw new Error(`El comercio ${tenantId} declara un secreto que no le corresponde`);
+  }
+  return { entry, secrets: record.secrets };
+}
+
+/** Almacén de comercios ya validados. Falla si dos comparten identificador, dominio o nombre de secreto. */
+export function composeStore(validated: readonly ValidatedRecord[]): TenantStore {
+  const entries = validated.map((record) => record.entry);
   const ids = new Set<string>();
   const domains = new Set<string>();
   for (const { config } of entries) {
@@ -94,15 +105,12 @@ export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "pro
     }
   }
   const secrets = new Map<string, string>();
-  records.forEach((record, index) => {
-    const { tenantId } = entries[index]!.config;
-    const admitted = new Set(SECRET_NAMES.map((name) => secretName(tenantId, name)));
+  for (const record of validated) {
     for (const [fullName, value] of Object.entries(record.secrets)) {
-      if (!admitted.has(fullName)) throw new Error(`El comercio ${tenantId} declara un secreto que no le corresponde`);
       if (secrets.has(fullName)) throw new Error("Nombre de secreto repetido entre comercios");
       secrets.set(fullName, value);
     }
-  });
+  }
   const find = (id: string) => entries.find((entry) => belongsTo(entry, id)) ?? null;
   const store: TenantStore = Object.freeze({
     byId: (id: string) => find(id)?.config ?? null,
@@ -115,4 +123,12 @@ export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "pro
     at: (id: string, version: string) => (find(id)?.version === version ? store : null),
   });
   return store;
+}
+
+/**
+ * Almacén en memoria. Falla al crearse si dos comercios comparten identificador o dominio, o si un registro declara un
+ * secreto que no es suyo. Sin ambiente explícito se asume producción, el caso más estricto.
+ */
+export function createMemoryStore(records: TenantRecord[], env: RenderEnv = "production"): TenantStore {
+  return composeStore(records.map((record) => validateRecord(record, env)));
 }

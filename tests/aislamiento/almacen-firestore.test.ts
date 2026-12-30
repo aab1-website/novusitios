@@ -321,6 +321,37 @@ describe("un comercio colgado", () => {
   });
 });
 
+describe("tamaño y reutilización", () => {
+  it("un catálogo con 440 000 registros basura se rechaza rápido, sin validar uno por uno", async () => {
+    const { cloud } = await published();
+    const catalogo = cloud.put("sitio-demo-b", "demo-b", "catalogos", { categories: [], products: Array<number>(440_000).fill(0) });
+    cloud.pointers.get("demo-b")!.catalogo = catalogo;
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const source = cloud.source();
+    const started = performance.now();
+    const store = await source.current();
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(store.byId("demo-b")).toBeNull();
+    expect(store.byId("demo-a")).not.toBeNull();
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "validacion" }]);
+    expect(warnings).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("cada comercio se valida una sola vez, también al armar el almacén conjunto", async () => {
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { cloud, records } = await published();
+    const withBadRecord = structuredClone(records[1]!);
+    (withBadRecord.commerce.catalog as { products: unknown[] }).products.push({ malo: 1 });
+    cloud.publish(withBadRecord);
+    const source = cloud.source();
+    await source.current();
+    cloud.publish(changed(records[0]!, 6));
+    cloud.state.now = 5_000;
+    expect(price(await source.current())).toBe(6_000);
+    expect(warnings).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("elección del almacén", () => {
   it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
     vi.resetModules();

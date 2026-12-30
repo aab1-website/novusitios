@@ -13,6 +13,7 @@ La aplicación lo lee con `NOVUSITIOS_STORE=firestore` (`lib/tenancy/almacen-fir
 - Revertir cambia solo la revisión: catálogo, medios y configuración quedan como están.
 - `@novusitios/almacen/suplantacion` obtiene credenciales temporales de una cuenta de servicio para la herramienta de operador (`scripts/operador/`). Va fuera del índice.
 - El paquete `@google-cloud/firestore` solo se importa dentro de este paquete (regla de ESLint).
+- Topes: 900 000 bytes por documento (al crear y al leer) y 13 000 registros por catálogo o registro de medios.
 - El registro de medios es un mapa de referencia (`med_…`) a `{ width, height, alt }`; otra forma se rechaza.
 - **Límite conocido:** la unicidad del dominio se comprueba al planificar y el lote solo protege el puntero del propio comercio. Dos cambios simultáneos de comercios distintos (dos altas, por ejemplo) pueden dejar el mismo dominio en ambos; desde entonces `planChange` rechaza los cambios que lo conserven. `readPointers` no filtra: el almacén de la aplicación excluye de la lectura a todos los comercios que comparten un dominio.
 - Quien crea o publica se identifica con 3 a 128 caracteres de `[A-Za-z0-9._@-]`.
