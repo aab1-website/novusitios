@@ -71,15 +71,15 @@ export function CheckoutFormClient({ orderPrefix }: { orderPrefix: string }): Re
       <p className="text-center font-semibold text-ink">{PLATFORM_TEXTS.testModeNotice}</p>
       <label className="block">
         <span className="etiqueta">{PLATFORM_TEXTS.formName}</span>
-        <input className="campo" name="name" autoComplete="name" required minLength={3} maxLength={120} />
+        <input className="campo" name="name" autoComplete="off" required minLength={3} maxLength={120} />
       </label>
       <label className="block">
         <span className="etiqueta">{PLATFORM_TEXTS.formEmail}</span>
-        <input className="campo" name="email" type="email" autoComplete="email" required maxLength={160} />
+        <input className="campo" name="email" type="email" autoComplete="off" required maxLength={160} />
       </label>
       <label className="block">
         <span className="etiqueta">{PLATFORM_TEXTS.orderPhone}</span>
-        <input className="campo" name="phone" type="tel" autoComplete="tel" required minLength={6} maxLength={30} />
+        <input className="campo" name="phone" type="tel" autoComplete="off" required minLength={6} maxLength={30} />
       </label>
       <div className="text-center">
         <button type="submit" className="boton-solido" disabled={sending}>

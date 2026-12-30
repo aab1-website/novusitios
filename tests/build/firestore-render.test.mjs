@@ -3,6 +3,7 @@
 // `npm run test:rules` (también en el CI). Sola:
 //   pnpm run build && npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-pruebas "pnpm run test:build:firestore"
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -239,9 +240,23 @@ describe("Firestore en el servidor compilado", () => {
     const code = await main(["--exige-firestore"], env, (line) => lines.push(line));
     assert.equal(code, 0, lines.join("\n"));
     console.log(lines.at(-1));
+    // Los errores del pedido se reconocen también en el servidor compilado: repetir da 200 y otro cuerpo con la clave, 409.
+    const key = randomUUID();
+    const order = (quantity) =>
+      new Promise((resolve, reject) => {
+        const headers = { host: new URL(url("a")).host, origin: url("a"), "content-type": "application/json", "idempotency-key": key };
+        const request = http.request({ host: "127.0.0.1", port: server.port, path: "/api/pedidos/", method: "POST", headers, timeout: 30_000 }, (response) => {
+          response.resume().on("end", () => resolve(response.statusCode));
+        });
+        request.on("error", reject);
+        request.end(JSON.stringify({ items: [{ slug: "chal-demo", quantity }], customer: { name: "Persona Ficticia", email: "prueba@demo.example", phone: "70000000" } }));
+      });
+    assert.deepEqual([await order(1), await order(1), await order(2)], [201, 200, 409]);
     // El límite compartido escribió desde el servidor compilado.
     const state = createClient({ databaseId: STATE_DATABASE, env: "local", projectId: PROJECT });
     assert.ok((await state.collection("limites").get()).size > 0, server.log().slice(-3000));
+    // Y los pedidos, con el comercio en la ruta.
+    assert.ok((await state.collection("pedidos/demo-a/items").get()).size > 0, server.log().slice(-3000));
     await state.terminate();
   });
 });

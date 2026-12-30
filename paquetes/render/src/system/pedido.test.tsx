@@ -116,6 +116,8 @@ describe("pago de prueba", () => {
     expect(container.textContent).toContain("Use datos ficticios.");
     expect(container.querySelector("form")?.getAttribute("method")).toBe("post");
     expect(container.querySelector("form")?.noValidate).toBe(false);
+    // Es un formulario de prueba: el navegador no ofrece los datos reales de la persona.
+    for (const name of ["name", "email", "phone"]) expect(container.querySelector(`input[name="${name}"]`)?.getAttribute("autocomplete"), name).toBe("off");
     expect([...container.querySelectorAll("input")].map((i) => [i.name, i.required, i.closest("label") !== null])).toEqual([
       ["name", true, true],
       ["email", true, true],

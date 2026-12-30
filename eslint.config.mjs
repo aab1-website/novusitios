@@ -9,6 +9,7 @@ const DATA_ACCESS_PATTERNS = [
   { regex: "(^|/)fixtures(/|$)", message: "Los datos de ejemplo solo se usan en pruebas y en lib/tenancy." },
   { regex: "(^@novusitios/comercio|/comercio/src)/simulado(\\.ts)?$", message: "El comercio se obtiene con getCommerce de lib/tenancy/repositorio." },
   { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto)(\\.ts)?$)", message: "El acceso a datos pasa por lib/tenancy/repositorio." },
+  { regex: "(^@novusitios/comercio|/comercio/src)/almacen-pedidos(\\.ts)?$", message: "Los pedidos se obtienen con getCheckout de lib/tenancy/repositorio." },
   { regex: "(^@novusitios/comercio|/comercio/src)/(servicio|pagos-simulado)(\\.ts)?$", message: "Los pedidos se obtienen con getCheckout de lib/tenancy/repositorio." },
 ];
 // El `proxy` necesita además la ruta interna; ningún otro archivo de fuera de `lib/tenancy` la importa.
@@ -17,6 +18,21 @@ const PROXY_DATA_ACCESS_PATTERNS = [
   { regex: "(^|/)tenancy/(?!(repositorio|resolucion|contexto|ruta-interna)(\\.ts)?$)", message: DATA_ACCESS_PATTERNS[2].message },
   ...DATA_ACCESS_PATTERNS.slice(3),
 ];
+// La base de estado y de contenido se usa solo en `lib/tenancy`; `limite-compartido` es además el dueño de su cliente.
+const STORE_PACKAGE_PATTERN = {
+  regex: "(^@novusitios/almacen|/almacen/src)(/|$)",
+  message: "@novusitios/almacen solo se usa en lib/tenancy y lib/http/limite-compartido.",
+};
+// Solo en las importaciones estáticas: `instrumentation.ts` carga el módulo entero con `import()` para la precarga.
+const STATE_CLIENT_PATTERN = {
+  regex: "(^|/)limite-compartido(\\.ts)?$",
+  importNames: ["stateClient"],
+  message: "stateClient solo se usa en lib/tenancy.",
+};
+const LIMITER_MODULE_PATTERN = {
+  regex: "(^|/)limite-compartido(\\.ts)?$",
+  message: "limite-compartido solo se carga con import() desde instrumentation.ts.",
+};
 const INTERNAL_ROUTE_PATTERN = {
   regex: "(^|/)tenancy/resolucion(\\.ts)?$",
   importNames: ["contextFromInternalRoute"],
@@ -53,10 +69,18 @@ const NON_LITERAL_IMPORT_SELECTORS = [
   { selector: "ImportExpression[source.type!='Literal'][source.type!='TemplateLiteral']", message: NON_LITERAL_IMPORT_MESSAGE },
   { selector: "ImportExpression > TemplateLiteral.source[expressions.length>0]", message: NON_LITERAL_IMPORT_MESSAGE },
 ];
-const restrictImports = (patterns) => ({
+// `dynamic` son las reglas que se repiten sobre `import()`: este entrega el módulo entero, así que no distingue nombres.
+const restrictImports = (patterns, dynamic = patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
-  "no-restricted-syntax": ["error", ...NON_LITERAL_IMPORT_SELECTORS, ...patterns.flatMap(dynamicImportSelectors)],
+  "no-restricted-syntax": ["error", ...NON_LITERAL_IMPORT_SELECTORS, ...dynamic.flatMap(dynamicImportSelectors)],
 });
+
+// Reglas de todo archivo de fuera de `lib/tenancy`; el dueño del cliente de estado queda exento de la del paquete.
+const COMMON_PATTERNS = [...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN];
+const restrictOutside = (patterns, { store = true, limiter = true } = {}) => {
+  const own = store ? [...patterns, STORE_PACKAGE_PATTERN] : patterns;
+  return restrictImports([...own, STATE_CLIENT_PATTERN], limiter ? [...own, LIMITER_MODULE_PATTERN] : own);
+};
 
 // El SDK de Firestore solo se usa dentro de `paquetes/almacen`. Es una regla propia para no reemplazar las opciones de
 // `no-restricted-imports` de los demás bloques; cubre `import`, reexportaciones, `import()` y `require`.
@@ -85,18 +109,26 @@ const eslintConfig = defineConfig([
   {
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
     ignores: DATA_ACCESS_EXCEPTIONS,
-    rules: restrictImports([...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
+    rules: restrictOutside(COMMON_PATTERNS),
+  },
+  {
+    files: ["instrumentation.ts"],
+    rules: restrictOutside(COMMON_PATTERNS, { limiter: false }),
+  },
+  {
+    files: ["lib/http/limite-compartido.ts"],
+    rules: restrictOutside(COMMON_PATTERNS, { store: false }),
   },
   {
     files: ["proxy.ts"],
-    rules: restrictImports([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
+    rules: restrictOutside([...PROXY_DATA_ACCESS_PATTERNS, INTERNAL_ROUTE_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
   },
   {
     files: ["app/sitio-interno/**/*.{ts,tsx}"],
     rules: {
-      ...restrictImports([...DATA_ACCESS_PATTERNS, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
+      ...restrictOutside([...DATA_ACCESS_PATTERNS, STORE_BINDING_PATTERN, TEST_CODE_PATTERN]),
       // Solo estático: `import()` de la resolución está admitido aquí y su selector no distingue nombres.
-      "no-restricted-imports": ["error", { patterns: [...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN] }],
+      "no-restricted-imports": ["error", { patterns: [...DATA_ACCESS_PATTERNS, ADMITS_PATH_PATTERN, STORE_BINDING_PATTERN, TEST_CODE_PATTERN, STORE_PACKAGE_PATTERN, STATE_CLIENT_PATTERN] }],
     },
   },
   {

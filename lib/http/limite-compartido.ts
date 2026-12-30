@@ -69,14 +69,22 @@ async function connect(): Promise<{ sdk: Sdk; db: ReturnType<Sdk["createClient"]
   return { sdk, db: outsideRequest(() => sdk.createClient({ databaseId: sdk.STATE_DATABASE, env })) };
 }
 
+/**
+ * El único cliente de `plataforma-estado` del proceso, compartido por los límites y los pedidos de prueba; si no se pudo
+ * crear, no se conserva.
+ */
+export function stateClient(current: State = state()): NonNullable<State["client"]> {
+  if (current.client === undefined) {
+    current.client = connect();
+    current.client.catch(() => (current.client = undefined));
+  }
+  return current.client;
+}
+
 /** Un limitador por proceso; lo que no se pudo crear no se conserva. */
 function sharedLimiter(current: State): Promise<SharedLimiter> {
   if (current.limiter === undefined) {
-    if (current.client === undefined) {
-      current.client = connect();
-      current.client.catch(() => (current.client = undefined));
-    }
-    current.limiter = current.client.then(async ({ sdk, db }) => {
+    current.limiter = stateClient(current).then(async ({ sdk, db }) => {
       const salt = await outsideRequest(() => sdk.readSharedSalt(db)).catch((error: unknown) => {
         throw new Degraded(isDenied(error) ? "permiso" : "sal");
       });

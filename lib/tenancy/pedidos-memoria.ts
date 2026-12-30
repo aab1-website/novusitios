@@ -1,7 +1,7 @@
 import "server-only";
 import type { TenantOrderState } from "@novusitios/comercio/servicio";
 
-// Pedidos de prueba en memoria, separados por comercio. El bloque 5 cambia solo esta función.
+// Pedidos de prueba en memoria, separados por comercio (con `NOVUSITIOS_STORE=memoria`; ver `pedidos.ts`).
 
 // En `globalThis`: los manejadores de ruta pueden cargar este módulo más de una vez en el mismo proceso.
 const KEY = Symbol.for("novusitios.pedidos.v1");
