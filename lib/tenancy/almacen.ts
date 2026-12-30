@@ -37,6 +37,11 @@ export function storeKind(): StoreKind {
 export type GetStoreOptions = {
   /** Pide datos recién leídos. En memoria no tiene efecto: nada cambia durante la vida del proceso. */
   fresh?: boolean;
+  /**
+   * Lo que ya está en memoria, sin refrescar aunque haya vencido (si aún no hay nada, lee). Es lo que usa la página: una
+   * lectura dentro del render dejaría la ruta sin caché.
+   */
+  cached?: boolean;
 };
 
 const stores = new Map<RenderEnv, Promise<TenantStore>>();

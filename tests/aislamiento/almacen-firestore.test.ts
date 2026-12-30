@@ -112,6 +112,29 @@ describe("lectura fuera de la petición", () => {
   });
 });
 
+describe("lectura desde la página", () => {
+  it("con la versión ya en memoria no refresca, aunque la vigencia haya vencido", async () => {
+    vi.resetModules();
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("NOVUSITIOS_STORE", "firestore");
+    const { cloud } = await published();
+    const source = cloud.source();
+    vi.doMock("@/lib/tenancy/almacen-firestore", () => ({ createEnvironmentSource: () => source }));
+    const scope = globalThis as Record<symbol, unknown>;
+    delete scope[Symbol.for("novusitios.almacen.firestore")];
+    const { contextFromInternalRoute } = await import("@/lib/tenancy/resolucion");
+    const version = (await source.current()).version("demo-a")!;
+    cloud.state.now = 60_000;
+    expect(await contextFromInternalRoute("demo-a", version)).not.toBeNull();
+    expect(cloud.state.pointerReads).toBe(1);
+    // Una versión que no está en memoria sí pide una lectura.
+    expect(await contextFromInternalRoute("demo-a", "0".repeat(64))).toBeNull();
+    expect(cloud.state.pointerReads).toBe(2);
+    delete scope[Symbol.for("novusitios.almacen.firestore")];
+    vi.doUnmock("@/lib/tenancy/almacen-firestore");
+  });
+});
+
 describe("versiones conservadas", () => {
   it("la `anterior` del puntero se carga en un proceso recién arrancado", async () => {
     const { cloud, records } = await published();

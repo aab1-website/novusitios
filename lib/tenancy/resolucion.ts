@@ -101,10 +101,13 @@ export async function configurationFault(): Promise<"entorno" | "almacen" | "res
   return null;
 }
 
-/** Almacén que conserva esa versión del comercio. Si el actual no la tiene, se vuelve a leer una sola vez. */
+/**
+ * Almacén que conserva esa versión del comercio. Si lo que hay en memoria la tiene, se usa sin refrescar: la vigencia la
+ * renueva solo el `proxy`, al resolver el comercio. Si no la tiene, se vuelve a leer una sola vez.
+ */
 async function pinnedStore(tenantId: string, version: string, env: RenderEnv): Promise<TenantStore | null> {
   if (!TENANT_ID_REGEX.test(tenantId) || !/^[0-9a-f]{64}$/.test(version)) return null;
-  return (await getStore(env)).at(tenantId, version) ?? (await getStore(env, { fresh: true })).at(tenantId, version);
+  return (await getStore(env, { cached: true })).at(tenantId, version) ?? (await getStore(env, { fresh: true })).at(tenantId, version);
 }
 
 /** Contexto a partir de la ruta interna: el comercio existe y la versión es una que se conserva; si no, `null`. */

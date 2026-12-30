@@ -142,10 +142,14 @@ async function start(env = {}) {
 const status = (port, target, host) =>
   new Promise((resolve, reject) => {
     const request = http.get({ host: "127.0.0.1", port, path: target, headers: { host }, timeout: 30_000 }, (response) => {
-      response.resume().on("end", () => resolve(response.statusCode));
+      response.resume().on("end", () => resolve({ code: response.statusCode, cache: String(response.headers["cache-control"]) }));
     });
     request.on("timeout", () => request.destroy(new Error(`Sin respuesta: ${target}`))).on("error", reject);
   });
+
+/** La página sigue siendo cacheable: una lectura dentro del render la dejaría en `private, no-store`. */
+const cacheable = (found) => assert.deepEqual(found.map(({ cache }) => cache).filter((cache) => !cache.includes("s-maxage=30")), []);
+const codes = (found) => found.map(({ code }) => code);
 
 /** `ATTEMPTS` peticiones seguidas a los tres comercios. */
 async function statuses(port) {
@@ -180,8 +184,10 @@ describe("Firestore en el servidor compilado", () => {
       const server = await run({ PRUEBA_SALTO_MS: "6000", ...env });
       const found = await statuses(server.port);
       await server.stop();
-      assert.deepEqual(found, Array(ATTEMPTS).fill(200), server.log().slice(-3000));
+      assert.deepEqual(codes(found), Array(ATTEMPTS).fill(200), server.log().slice(-3000));
       clean(server.log());
+      // Con la lectura fresca forzada desde la página, esa lectura sí la hace dinámica.
+      if (!env.PRUEBA_FORZAR_FRESCA) cacheable(found);
       if (env.PRUEBA_FORZAR_FRESCA) assert.match(server.log(), /lectura fresca pedida desde la página/);
     });
   }
@@ -194,12 +200,14 @@ describe("Firestore en el servidor compilado", () => {
       for (let i = 0; i < ATTEMPTS; i++) {
         // La mitad, además, con lo leído vencido al llegar a la página.
         const server = await run({ FIRESTORE_EMULATOR_HOST: slow.address, PRUEBA_SALTO_MS: i % 2 ? "6000" : "0" });
-        found.push(await status(server.port, "/", `${TENANTS[i % 3][0]}.example`));
+        const host = `${TENANTS[i % 3][0]}.example`;
+        found.push(await status(server.port, "/", host), await status(server.port, "/", host));
         await server.stop();
         log += server.log();
       }
-      assert.deepEqual(found, Array(ATTEMPTS).fill(200), log.slice(-3000));
+      assert.deepEqual(codes(found), Array(2 * ATTEMPTS).fill(200), log.slice(-3000));
       clean(log);
+      cacheable(found);
     } finally {
       await slow.close();
     }

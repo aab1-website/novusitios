@@ -302,6 +302,7 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
     async current(options?: GetStoreOptions): Promise<TenantStore> {
       const now = clock();
       const fresh = options?.fresh === true;
+      if (view !== undefined && options?.cached === true) return view.store;
       if (view !== undefined && !fresh && now - view.startedAt < TTL_MS) return view.store;
       // Una sola lectura en curso por proceso: las demás esperan la misma.
       if (inFlight !== undefined) return inFlight;
