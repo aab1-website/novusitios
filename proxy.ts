@@ -17,8 +17,12 @@ import { canonicalPage, currentVersion, internalPath } from "@/lib/tenancy/ruta-
 const MARK_HEADER = "x-novusitios-interno";
 /** Dominio del visitante en el salto interno, donde Next cambia `Host`. Solo se lee con la marca válida. */
 const HOST_HEADER = "x-novusitios-dominio";
-const processScope = globalThis as { __novusitiosMarca?: string };
+/** Identifica al proceso que respondió, fuera de producción. No es la marca: aquella es secreta. */
+const INSTANCE_HEADER = "x-novusitios-instancia";
+const processScope = globalThis as { __novusitiosMarca?: string; __novusitiosInstancia?: string };
 const MARK = (processScope.__novusitiosMarca ??= crypto.randomUUID());
+
+const INSTANCE = (processScope.__novusitiosInstancia ??= crypto.randomUUID());
 
 const MARK_BYTES = Buffer.from(MARK);
 
@@ -92,6 +96,14 @@ function ownServerUrl(path: string): URL {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const response = await route(request);
+  // Solo en los ambientes conocidos que no son producción: un valor ausente o desconocido no agrega la cabecera.
+  const env = process.env.APP_ENV;
+  if (env === "local" || env === "staging") response.headers.set(INSTANCE_HEADER, INSTANCE);
+  return response;
+}
+
+async function route(request: NextRequest): Promise<NextResponse> {
   const url = new URL(request.url);
   const { pathname } = url;
 

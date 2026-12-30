@@ -190,6 +190,22 @@ describe("la ruta interna no se sirve desde fuera", () => {
   });
 });
 
+describe("cabecera de instancia", () => {
+  const HEADER = "x-novusitios-instancia";
+  const paths = ["/", "/nosotros/", "/api/x/", "/no-existe/", "/sitio-interno/x/", "/%"];
+
+  it.each(["staging", "local"])("en %s toda respuesta lleva el mismo identificador del proceso, distinto de la marca", async (env) => {
+    const seen = new Set<string>();
+    for (const path of paths) seen.add((await run(path, "demo-a.example", {}, env)).headers.get(HEADER)!);
+    expect([...seen]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    expect(seen.has(forwardedMark(await run("/"))!)).toBe(false);
+  });
+
+  it("no existe en producción", async () => {
+    for (const path of paths) expect((await run(path, "demo-a.example", {}, "production")).headers.get(HEADER), path).toBeNull();
+  });
+});
+
 describe("matcher", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: { trailingSlash: true }, url });
 
