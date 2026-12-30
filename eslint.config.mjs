@@ -58,6 +58,27 @@ const restrictImports = (patterns) => ({
   "no-restricted-syntax": ["error", ...NON_LITERAL_IMPORT_SELECTORS, ...patterns.flatMap(dynamicImportSelectors)],
 });
 
+// El SDK de Firestore solo se usa dentro de `paquetes/almacen`. Es una regla propia para no reemplazar las opciones de
+// `no-restricted-imports` de los demás bloques; cubre `import`, reexportaciones, `import()` y `require`.
+const firestoreSdkRule = {
+  create(context) {
+    const check = (node) => {
+      const source = node?.type === "TemplateLiteral" ? node.quasis[0]?.value.cooked : node?.value;
+      if (typeof source === "string" && /^@google-cloud\/firestore(\/|$)/.test(source)) {
+        context.report({ node, message: "@google-cloud/firestore solo se importa dentro de paquetes/almacen." });
+      }
+    };
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      TSImportType: (node) => check(node.source ?? node.argument?.literal),
+      "CallExpression[callee.name='require']": (node) => check(node.arguments[0]),
+    };
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -83,6 +104,12 @@ const eslintConfig = defineConfig([
     files: ["lib/tenancy/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: restrictImports([TEST_CODE_PATTERN]),
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    ignores: ["paquetes/almacen/**"],
+    plugins: { almacen: { rules: { "firestore-sdk": firestoreSdkRule } } },
+    rules: { "almacen/firestore-sdk": "error" },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
