@@ -1,4 +1,4 @@
-import { parseSite, parseTenantConfig, type MediaRef, type SchemaIssue, type TenantConfig } from "@novusitios/esquema";
+import { AltTextSchema, MediaRefSchema, parseSite, parseTenantConfig, type MediaRef, type SchemaIssue, type TenantConfig } from "@novusitios/esquema";
 import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
 import { validateCatalog } from "@novusitios/comercio";
 import type { RenderEnv } from "@novusitios/render";
@@ -33,6 +33,23 @@ function describeIssues(issues: SchemaIssue[]): string {
     .join("; ");
 }
 
+/** Entero positivo y seguro: las únicas medidas que admite el JSON canónico y que tienen sentido. */
+const isSize = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+
+/**
+ * Valida cada medio por separado: uno inválido se descarta, sin tumbar el almacén. Entra solo lo que declara `MediaEntry`.
+ */
+function validateMedia(raw: ReadonlyMap<MediaRef, MediaEntry> = new Map()): { media: Map<MediaRef, MediaEntry>; discarded: number } {
+  const media = new Map<MediaRef, MediaEntry>();
+  for (const [ref, entry] of raw) {
+    const alt = AltTextSchema.safeParse(entry?.alt);
+    if (MediaRefSchema.safeParse(ref).success && alt.success && alt.data.isWellFormed() && isSize(entry.width) && isSize(entry.height)) {
+      media.set(ref, { width: entry.width, height: entry.height, alt: alt.data });
+    }
+  }
+  return { media, discarded: raw.size - media.size };
+}
+
 function toEntry(record: TenantRecord, env: RenderEnv): Entry {
   const reference = env !== "production" && record.config.tenantId === REFERENCE_TENANT_ID;
   const config = parseTenantConfig(reference ? { ...record.config, tenantId: PLACEHOLDER_ID } : record.config);
@@ -47,7 +64,8 @@ function toEntry(record: TenantRecord, env: RenderEnv): Entry {
   }
   const ownConfig = { ...config.config, tenantId };
   const siteHash = hashSite(site.site);
-  const media = new Map(record.media);
+  const { media, discarded: discardedMedia } = validateMedia(record.media);
+  if (discardedMedia > 0) console.warn(JSON.stringify({ severity: "WARNING", message: "Medios descartados", tenantId, count: discardedMedia }));
   return {
     config: ownConfig,
     site: { site: site.site, hash: siteHash },

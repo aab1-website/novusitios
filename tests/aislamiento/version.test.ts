@@ -2,7 +2,11 @@ import { demoSiteA, fakeMediaRef } from "@novusitios/esquema/fixtures";
 import { snapshotVersion } from "@novusitios/esquema/hash";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryStore, type TenantRecord } from "@/lib/tenancy/almacen-memoria";
+import { bindStore, type TenantContext } from "@/lib/tenancy/contexto";
 import { testRecords } from "@/lib/tenancy/datos-prueba";
+import { getMediaResolver } from "@/lib/tenancy/repositorio";
+
+vi.mock("server-only", () => ({}));
 
 // Versión publicada: cambia con lo que se muestra o se admite (configuración, sitio, catálogo y medios), no con un secreto.
 
@@ -67,6 +71,30 @@ describe("versión publicada", () => {
     expect(store.commerceData("demo-a")!.catalog.products.map((p) => p.slug)).toEqual(["chal-demo", "manta-demo"]);
     expect(store.version("demo-a")).toBe(versionOf(await base()));
     expect(warn.mock.calls[0]![0]).toContain('"count":3');
+    warn.mockRestore();
+  });
+
+  it.each<[string, Partial<{ alt: string; width: number; height: number }>]>([
+    ["`alt` en NFD", { alt: "cerámica".normalize("NFD") }],
+    ["`alt` con un sustituto suelto", { alt: "muestra \uD800" }],
+    ["`width` decimal", { width: 1.5 }],
+  ])("un medio con %s se descarta: el almacén carga, no se resuelve y los demás comercios no cambian", async (_what, changes) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const records = structuredClone(await testRecords("staging"));
+    const good = { width: 10, height: 10, alt: "medio válido" };
+    records[0]!.media = new Map([
+      [fakeMediaRef(1), good],
+      [fakeMediaRef(2), { ...good, ...changes }],
+    ]);
+    const store = createMemoryStore(records, "staging");
+    const ctx = { tenantId: "demo-a", env: "staging" } as TenantContext;
+    bindStore(ctx, store);
+    const resolver = await getMediaResolver(ctx);
+    expect(resolver.resolve(fakeMediaRef(1))).toMatchObject(good);
+    expect(resolver.resolve(fakeMediaRef(2))).toBeNull();
+    const clean = createMemoryStore(await testRecords("staging"), "staging");
+    for (const id of ["demo-b", "demo-c"]) expect(store.version(id), id).toBe(clean.version(id));
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ severity: "WARNING", message: "Medios descartados", tenantId: "demo-a", count: 1 })]]);
     warn.mockRestore();
   });
 
