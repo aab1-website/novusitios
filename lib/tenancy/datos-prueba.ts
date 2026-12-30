@@ -14,7 +14,8 @@ import { secretName } from "./secretos";
  */
 export function testSecretsFor(tenantId: string): { expectedApiKey: string; secrets: Record<string, string> } {
   if (process.env.APP_ENV === "production") throw new Error("Los datos de prueba no se sirven en producción");
-  const apiKey = `valor-ficticio-${tenantId.replace(/^demo-/, "")}`;
+  // Con el identificador completo: dos comercios nunca comparten valor.
+  const apiKey = `valor-ficticio-${tenantId}`;
   return { expectedApiKey: apiKey, secrets: { [secretName(tenantId, "commerce-api-key")]: apiKey } };
 }
 

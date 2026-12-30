@@ -74,7 +74,7 @@ describe("mutantes de aislamiento", () => {
         };
       }),
     );
-    expect(leaks).toContainEqual({ kind: "fuga", area: "secretos: clave", tenant: "demo-a", detail: '"valor-ficticio-c"' });
+    expect(leaks).toContainEqual({ kind: "fuga", area: "secretos: clave", tenant: "demo-a", detail: '"valor-ficticio-demo-c"' });
   }, 60_000);
 
   // A y C ya no coinciden solos (sus catálogos difieren): se les fuerza la misma versión.

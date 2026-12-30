@@ -478,6 +478,11 @@ describe("elección del almacén", () => {
     vi.doUnmock("@/lib/tenancy/almacen-firestore");
   });
 
+  it("los secretos ficticios salen del identificador completo: `demo-x` y `x` no coinciden", async () => {
+    const { testSecretsFor } = await import("@/lib/tenancy/datos-prueba");
+    expect(testSecretsFor("demo-x").expectedApiKey).not.toBe(testSecretsFor("x").expectedApiKey);
+  });
+
   it("los secretos ficticios no se entregan en producción", async () => {
     const { testSecretsFor } = await import("@/lib/tenancy/datos-prueba");
     vi.stubEnv("APP_ENV", "production");
