@@ -25,6 +25,14 @@ export type OrderStore = {
   save(order: Order): Promise<void>;
 };
 
+/** Se pidió guardar en el almacén de un comercio un pedido de otro: es un fallo interno, nunca una respuesta al visitante. */
+export class ForeignOrderError extends Error {
+  constructor() {
+    super("El pedido no es de este comercio");
+    this.name = "ForeignOrderError";
+  }
+}
+
 export const keyReused = () => new OrderError("La clave de idempotencia ya se usó con otro pedido", 409);
 export const tooManyOrders = () => new OrderError("Hay demasiados pedidos de prueba. Intente más tarde.", 429);
 
@@ -60,7 +68,7 @@ export function createMemoryOrderStore(tenantId: string, state: TenantOrderState
   return {
     // Sin esperas en el cuerpo: dos peticiones con la misma clave no pueden cruzarse.
     create: async ({ keyHash, fingerprint, order, nonce, now }) => {
-      if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      if (order.tenantId !== tenantId) throw new ForeignOrderError();
       purge(now);
       const prior = replayed(keyHash, fingerprint);
       if (prior !== null) return prior;
@@ -84,7 +92,7 @@ export function createMemoryOrderStore(tenantId: string, state: TenantOrderState
       const current = orders.get(order.ref);
       // Vencido y borrado entre la lectura y la escritura: ya no existe, no es un fallo interno.
       if (current === undefined && order.tenantId === tenantId) throw new OrderError("Pedido no encontrado", 404);
-      if (order.tenantId !== tenantId || current?.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      if (order.tenantId !== tenantId || current?.tenantId !== tenantId) throw new ForeignOrderError();
       // Sin esperas entre la comprobación y la escritura: un pedido pagado o vencido no vuelve atrás.
       if (current.status !== "pending_payment") throw new OrderStateError();
       orders.set(order.ref, structuredClone(order));

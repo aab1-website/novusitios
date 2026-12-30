@@ -9,6 +9,7 @@ export * from "./contacto.ts";
 // La implementación en memoria va en su propia exportación.
 export {
   asCreated,
+  ForeignOrderError,
   IDEMPOTENCY_TTL_MS,
   keyReused,
   MAX_ORDERS,

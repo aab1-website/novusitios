@@ -12,6 +12,9 @@ const shared = vi.hoisted(() => ({
   kind: "firestore" as "memoria" | "firestore",
   /** Fallo o cuelgue que cada prueba provoca en una operación. */
   mode: "normal" as "normal" | "caida" | "colgado",
+  /** Código gRPC del fallo que provoca `caida`. */
+  code: undefined as number | undefined,
+  onDiscard: undefined as ((causa: string) => void) | undefined,
   outside: 0,
   calls: [] as { name: string; outside: boolean; tenantId?: string }[],
   states: new Map<string, unknown>(),
@@ -46,7 +49,8 @@ vi.mock("@novusitios/almacen", () => {
     createClient: () => (record("createClient"), {}),
     readSharedSalt: async () => Buffer.alloc(32),
     createSharedLimiter: () => async (_scope: string, _key: string, _max: number, windowMs: number, now: number) => ({ admitted: true, count: 1, expiresAt: now + windowMs }),
-    createFirestoreOrderStore: (_db: unknown, tenantId: string) => {
+    createFirestoreOrderStore: (_db: unknown, tenantId: string, options?: { onDiscard?: (causa: string) => void }) => {
+      shared.onDiscard = options?.onDiscard;
       record("createFirestoreOrderStore", tenantId);
       let state = shared.states.get(tenantId) as TenantOrderState | undefined;
       if (state === undefined) shared.states.set(tenantId, (state = { orders: new Map(), idempotency: new Map() }));
@@ -55,7 +59,7 @@ vi.mock("@novusitios/almacen", () => {
         <A, R>(name: string, run: (input: A) => Promise<R>) =>
         (input: A): Promise<R> => {
           record(name, tenantId);
-          if (shared.mode === "caida") return Promise.reject(new Error("fallo con persona@demo.example"));
+          if (shared.mode === "caida") return Promise.reject(Object.assign(new Error("fallo con persona@demo.example"), { code: shared.code }));
           if (shared.mode === "colgado") return new Promise<never>(() => {});
           return run(input);
         };
@@ -90,6 +94,7 @@ beforeEach(() => {
   vi.stubEnv("APP_ENV", "staging");
   shared.kind = "firestore";
   shared.mode = "normal";
+  shared.code = undefined;
   shared.calls.length = 0;
   shared.states.clear();
   logged.length = 0;
@@ -173,6 +178,45 @@ describe("pedidos de prueba con el almacén compartido", () => {
     await expect(store.get("ped-000000000000")).rejects.toMatchObject({ status: 503 });
     expect(shared.calls).toHaveLength(before);
     expect(logged).toContain(JSON.stringify({ severity: "ERROR", message: "Pedidos de prueba no disponibles", tenantId: "demo-a", causa: "tope" }));
+  });
+
+  it.each([
+    [7, "permiso"],
+    [10, "contencion"],
+    [14, "otro"],
+  ])("el código %i se registra con la causa %s, sin el mensaje del error", async (code, causa) => {
+    const { orderStoreFor } = await import("@/lib/tenancy/pedidos");
+    Object.assign(shared, { mode: "caida", code });
+    await expect(orderStoreFor("demo-a").get("ped-000000000000")).rejects.toMatchObject({ status: 503 });
+    expect(logged).toEqual([JSON.stringify({ severity: "ERROR", message: "Pedidos de prueba no disponibles", tenantId: "demo-a", causa })]);
+  });
+
+  it("un pedido de otro comercio, pedido guardar o leído, se registra como ERROR con la causa comercio", async () => {
+    const { orderStoreFor } = await import("@/lib/tenancy/pedidos");
+    const store = orderStoreFor("demo-a");
+    const { order } = await placed(await create());
+    const stored = (await store.get(order.ref))!;
+    const entry = JSON.stringify({ severity: "ERROR", message: "Pedidos de prueba no disponibles", tenantId: "demo-a", causa: "comercio" });
+    logged.length = 0;
+    await expect(store.save({ ...stored, tenantId: "demo-c" })).rejects.toMatchObject({ status: 503 });
+    shared.onDiscard!("comercio");
+    expect(logged).toEqual([entry, entry]);
+  });
+
+  it.each(["firestore", "memoria"] as const)("al llegar al tope queda un solo WARNING por ventana (%s)", async (kind) => {
+    shared.kind = kind;
+    const { MAX_ORDERS } = await import("@novusitios/comercio");
+    const full = () => ({ orders: new Map(Array.from({ length: MAX_ORDERS }, (_, i) => [`relleno-${i}`, { createdAt: new Date().toISOString() }])), idempotency: new Map() });
+    // Sin las ventanas de avisos anteriores.
+    (globalThis as { __novusitiosAmbitos?: Map<string, unknown> }).__novusitiosAmbitos?.clear();
+    const { stateFor } = await import("@/lib/tenancy/pedidos-memoria");
+    Object.assign(stateFor("demo-b"), full());
+    shared.states.set("demo-b", full());
+    const { orderStoreFor } = await import("@/lib/tenancy/pedidos");
+    const store = orderStoreFor("demo-b");
+    const input = { keyHash: "k", fingerprint: "f", nonce: Buffer.alloc(32), now: Date.now(), order: { tenantId: "demo-b", ref: "ped-000000000000" } as never };
+    for (let i = 0; i < 3; i++) await expect(store.create(input)).rejects.toMatchObject({ status: 429 });
+    expect(logged).toEqual([JSON.stringify({ severity: "WARNING", message: "Tope de pedidos de prueba alcanzado", tenantId: "demo-b" })]);
   });
 
   it("los errores del propio pedido llegan como tales", async () => {

@@ -56,6 +56,14 @@ it("el comercio está en la ruta, `expiraEn` marca el vencimiento y no se guarda
   expect((await db.collectionGroup("items").get()).docs.map((doc) => doc.ref.path)).toEqual([`pedidos/demo-a/items/${orderRef(1)}`]);
 });
 
+it("un documento de otro comercio en la ruta propia no se sirve y se avisa", async () => {
+  const { order } = newOrder("demo-b", 1);
+  await db.doc(`pedidos/demo-a/items/${order.ref}`).create({ ...order, expiraEn: Timestamp.fromMillis(NOW + 1_000) });
+  const causes: string[] = [];
+  expect(await createFirestoreOrderStore(db, "demo-a", { clock: () => NOW, onDiscard: (causa) => causes.push(causa) }).get(order.ref)).toBeNull();
+  expect(causes).toEqual(["comercio"]);
+});
+
 it("una referencia con otra forma no lee nada y un comercio con otra forma no tiene almacén", async () => {
   const store = createFirestoreOrderStore(db, "demo-a", { clock: () => NOW });
   for (const ref of ["../demo-b", "ped-1/items/x", ""]) expect(await store.get(ref)).toBeNull();

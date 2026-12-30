@@ -4,6 +4,7 @@
 import { Timestamp, type DocumentReference, type DocumentSnapshot, type Firestore } from "@google-cloud/firestore";
 import {
   asCreated,
+  ForeignOrderError,
   IDEMPOTENCY_TTL_MS,
   keyReused,
   MAX_ORDERS,
@@ -22,8 +23,17 @@ export const ORDERS_COLLECTION = "pedidos";
 /** Pocos intentos: una petición que no logra escribir responde con error y el visitante la repite con su misma clave. */
 const TRANSACTION = { maxAttempts: 3 };
 
+/** Por qué un documento guardado no se sirve. */
+export type DiscardedOrder = "comercio";
+
+export type OrderStoreOptions = {
+  clock?: () => number;
+  /** Avisa de un documento que se trata como inexistente; el paquete no registra nada por su cuenta. */
+  onDiscard?: (causa: DiscardedOrder) => void;
+};
+
 /** El comercio forma parte de la ruta y lo fija quien construye el almacén, en el servidor. */
-export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clock = Date.now }: { clock?: () => number } = {}): OrderStore {
+export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clock = Date.now, onDiscard }: OrderStoreOptions = {}): OrderStore {
   if (!TENANT_ID_REGEX.test(tenantId)) throw new Error("Identificador de comercio inválido");
   const root = db.collection(ORDERS_COLLECTION).doc(tenantId);
   const items = root.collection("items");
@@ -32,7 +42,12 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
   /** El pedido guardado, o `null` si no existe o venció. */
   const read = (snapshot: DocumentSnapshot, now: number): Order | null => {
     const data = snapshot.data();
-    if (data === undefined || (data.expiraEn as Timestamp).toMillis() <= now || data.tenantId !== tenantId) return null;
+    if (data === undefined) return null;
+    if (data.tenantId !== tenantId) {
+      onDiscard?.("comercio");
+      return null;
+    }
+    if ((data.expiraEn as Timestamp).toMillis() <= now) return null;
     const order = { ...data };
     delete order.expiraEn;
     return order as Order;
@@ -54,7 +69,7 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
 
   return {
     create: async ({ keyHash, fingerprint, order, nonce, now }) => {
-      if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      if (order.tenantId !== tenantId) throw new ForeignOrderError();
       // Conteo previo y fuera de la transacción: bajo concurrencia es aproximado, suficiente para pedidos de prueba.
       const full = (await items.where("expiraEn", ">", Timestamp.fromMillis(now)).count().get()).data().count >= MAX_ORDERS;
       const keyRef = keys.doc(keyHash);
@@ -75,7 +90,7 @@ export function createFirestoreOrderStore(db: Firestore, tenantId: string, { clo
       return read(await items.doc(ref).get(), clock());
     },
     save: async (order) => {
-      if (order.tenantId !== tenantId) throw new Error("El pedido no es de este comercio");
+      if (order.tenantId !== tenantId) throw new ForeignOrderError();
       if (!ORDER_REF_REGEX.test(order.ref)) throw new OrderError("Pedido no encontrado", 404);
       const ref = items.doc(order.ref);
       await db.runTransaction(async (transaction) => {
