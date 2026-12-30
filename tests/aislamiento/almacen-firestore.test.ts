@@ -452,6 +452,17 @@ describe("antigüedad de lo servido", () => {
     expect(source.ageSeconds()).toBe(0);
   });
 
+  it("crece también sin tráfico: el primer fallo tras una hora inactiva ya informa una hora", async () => {
+    const { cloud } = await published();
+    const source = cloud.source();
+    await source.current();
+    cloud.state.now = 3_600_000;
+    expect(source.ageSeconds()).toBe(3_600);
+    cloud.state.failure = new Error("caída");
+    await source.current();
+    expect(JSON.parse(errors[0]!)).toMatchObject({ antiguedadSegundos: 3_600 });
+  });
+
   it("cuenta el comercio más viejo cuando solo uno no se actualiza", async () => {
     const { cloud } = await published();
     const source = cloud.source();

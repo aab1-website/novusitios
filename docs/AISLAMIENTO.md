@@ -112,6 +112,10 @@ queda un `WARNING` «Registros de catálogo descartados» con su `tenantId` y la
 Si Firestore falla, cada instancia sigue sirviendo lo último que leyó. El registro `ERROR` lleva `antiguedadSegundos` y, fuera
 de producción, `/health/` informa `almacenEdadSegundos`: los segundos desde que se confirmó el dato más viejo que se sirve.
 
+**`almacenEdadSegundos` no sirve sola como alerta.** Crece también sin tráfico, porque cada instancia solo lee cuando llega una
+petición: tras un rato inactiva, el primer fallo registra una antigüedad grande aunque Firestore acabe de caer. Para alertar
+hay que combinarla con el `ERROR` de lectura repetido. La propia consulta de `/health/` provoca una lectura si lo leído venció.
+
 | Constante (`lib/tenancy/almacen-firestore.ts`) | Valor | Estado |
 |---|---|---|
 | `MAX_SERVED_AGE_SECONDS` | `null` (sin máximo; nada lo aplica) | **Decisión pendiente del propietario** |
