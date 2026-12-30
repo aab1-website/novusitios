@@ -5,14 +5,15 @@ import { canonicalJson } from "@novusitios/esquema";
 import { demoSiteA } from "@novusitios/esquema/fixtures";
 import { hashJson, hashSite, snapshotVersion } from "@novusitios/esquema/hash";
 import { describe, expect, it } from "vitest";
-import { createContent } from "./contenido.ts";
+import { createContent, readContent } from "./contenido.ts";
 import type { ContentKind } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
 /** Doble mínimo de Firestore: anota lo que `createContent` intenta crear. */
-function fakeDb() {
+function fakeDb(databaseId = "sitio-demo-a") {
   const created: { path: string; json: string }[] = [];
   const db = {
+    databaseId,
     collection: (kind: string) => ({
       doc: (id: string) => ({
         create: async ({ json }: { json: string }) => void created.push({ path: `${kind}/${id}`, json }),
@@ -96,6 +97,24 @@ describe("forma del catálogo y del sitio", () => {
     for (const [index, value] of [demoCommerceA, [], {}, { ...demoSiteA, extra: 1 }].entries()) {
       await expect(create(db, "revisiones", value), String(index)).rejects.toThrow("El sitio no cumple el esquema");
     }
+    expect(created).toEqual([]);
+  });
+});
+
+describe("base del comercio", () => {
+  it("no escribe ni lee en la base de otro comercio", async () => {
+    for (const base of ["sitio-demo-b", "plataforma-publicacion", "(default)"]) {
+      const { db, created } = fakeDb(base);
+      await expect(create(db, "catalogos", demoCommerceA), base).rejects.toThrow("La base no es de este comercio");
+      await expect(readContent(db, "catalogos", "demo-a", "0".repeat(64)), base).rejects.toThrow("La base no es de este comercio");
+      expect(created).toEqual([]);
+    }
+  });
+
+  it("ningún identificador de documento admite «/»", async () => {
+    const { db, created } = fakeDb("sitio-demo-a/x");
+    await expect(createContent(db, "medios", { tenantId: "demo-a/x", value: {}, createdBy: "operador-prueba", note: "prueba" })).rejects.toThrow("no es de este comercio");
+    await expect(readContent(fakeDb().db, "medios", "demo-a", `${"0".repeat(62)}/a`)).rejects.toThrow("Hash inválido");
     expect(created).toEqual([]);
   });
 });

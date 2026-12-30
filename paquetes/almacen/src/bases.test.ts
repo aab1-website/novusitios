@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentDatabaseId, isContentDatabaseOf, PUBLICATION_DATABASE, STATE_DATABASE } from "./bases.ts";
+import { contentDatabaseId, isContentDatabaseOf, isDatabaseId, PUBLICATION_DATABASE, STATE_DATABASE } from "./bases.ts";
 
 describe("bases", () => {
   it("nombra una base por comercio, distinta de las de la plataforma", () => {
@@ -12,6 +12,11 @@ describe("bases", () => {
       expect(() => contentDatabaseId(id), id).toThrow();
       expect(isContentDatabaseOf(id, `sitio-${id}`), id).toBe(false);
     }
+  });
+
+  it("reconoce solo el formato de sus bases", () => {
+    for (const id of [PUBLICATION_DATABASE, STATE_DATABASE, "sitio-demo-a", "sitio-demo-a--r12"]) expect(isDatabaseId(id), id).toBe(true);
+    for (const id of ["", "(default)", "otra", "sitio-", "sitio-demo-a/x", "sitio-Demo", "sitio-demo-a--r0", "plataforma-otra"]) expect(isDatabaseId(id), id).toBe(false);
   });
 
   it("admite la base propia y sus restauraciones, y ninguna otra", () => {

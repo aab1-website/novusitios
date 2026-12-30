@@ -17,3 +17,10 @@ export function isContentDatabaseOf(tenantId: string, databaseId: string): boole
   if (databaseId === base) return true;
   return databaseId.startsWith(`${base}--r`) && /^[1-9]\d{0,2}$/.test(databaseId.slice(base.length + 3));
 }
+
+/** Formato de las bases de este proyecto: las dos de la plataforma o la de contenido de un comercio. */
+export function isDatabaseId(databaseId: string): boolean {
+  if (databaseId === PUBLICATION_DATABASE || databaseId === STATE_DATABASE) return true;
+  const match = /^sitio-(.+?)(--r\d+)?$/.exec(databaseId);
+  return match !== null && isContentDatabaseOf(match[1]!, databaseId);
+}

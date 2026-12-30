@@ -109,7 +109,8 @@ describe("contenido", () => {
   });
 
   it("la lectura rechaza un documento de otro comercio y uno ausente", async () => {
-    const hash = await put("revisiones", demoSiteA, "demo-b", "sitio-demo-a");
+    await expect(put("revisiones", demoSiteA, "demo-b", "sitio-demo-a")).rejects.toThrow("La base no es de este comercio");
+    const hash = await putRaw("revisiones", demoSiteA, "demo-b");
     await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, hash)).rejects.toThrow("es de otro comercio");
     await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, "0".repeat(64))).rejects.toThrow("No existe");
   });

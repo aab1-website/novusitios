@@ -2,6 +2,7 @@
 import type { Firestore } from "@google-cloud/firestore";
 import { canonicalJson } from "@novusitios/esquema";
 import { hashJson, sha256Hex } from "@novusitios/esquema/hash";
+import { isContentDatabaseOf } from "./bases.ts";
 import { ContentDoc, HashSchema, shapeProblem, type ContentKind } from "./modelo.ts";
 
 /** Por debajo del límite de 1 MiB por documento de Firestore. */
@@ -10,11 +11,17 @@ export const MAX_CONTENT_BYTES = 900_000;
 /** Código gRPC ALREADY_EXISTS. */
 const ALREADY_EXISTS = 6;
 
+/** El contenido de un comercio solo vive en su base; el formato del identificador impide, además, rutas con «/». */
+function assertOwnDatabase(db: Firestore, tenantId: string): void {
+  if (!isContentDatabaseOf(tenantId, db.databaseId)) throw new Error("La base no es de este comercio");
+}
+
 export async function createContent(
   db: Firestore,
   kind: ContentKind,
   { tenantId, value, createdBy, note }: { tenantId: string; value: unknown; createdBy: string; note: string },
 ): Promise<{ hash: string; created: boolean }> {
+  assertOwnDatabase(db, tenantId);
   // El catálogo lleva `null` como valor (`parentSlug`, `description`, `image`).
   const json = canonicalJson(value, { allowNull: true });
   const bytes = Buffer.byteLength(json, "utf8");
@@ -39,6 +46,7 @@ export async function createContent(
 
 /** Lee un documento y comprueba que sea del comercio y que su contenido corresponda al hash pedido. */
 export async function readContent(db: Firestore, kind: ContentKind, tenantId: string, hash: string): Promise<unknown> {
+  assertOwnDatabase(db, tenantId);
   if (!HashSchema.safeParse(hash).success) throw new Error("Hash inválido");
   const snapshot = await db.collection(kind).doc(hash).get();
   if (!snapshot.exists) throw new Error(`No existe ${kind}/${hash}`);
