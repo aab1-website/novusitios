@@ -28,13 +28,15 @@ type Options = {
   /** Cambia la revisión que muestra una respuesta (para simular que una instancia vuelve atrás). */
   view?: (instance: string, revision: string, sinceMove: number) => string;
   status?: (request: number) => number;
+  /** Respuestas sin la cabecera de instancia. */
+  anonymous?: (request: number) => boolean;
   failMove?: (movement: number) => boolean;
   /** Revisión anterior a la original antes de medir. */
   earlier?: string | null;
   onMove?: (movement: number) => void;
 };
 
-function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, earlier = null, onMove }: Options = {}) {
+function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, status = () => 200, failMove, earlier = null, anonymous = () => false, onMove }: Options = {}) {
   let clock = 0;
   let requests = 0;
   let movements = 0;
@@ -70,7 +72,7 @@ function fake({ instances = () => ["x", "y", "z"], lag = () => 5000, view, statu
       const instance = present[requests++ % present.length]!;
       const seen = [...history].reverse().find((entry) => clock - entry.at >= lag(instance))?.revision ?? "original";
       const shown = view?.(instance, seen, clock - history.at(-1)!.at) ?? seen;
-      return { status: status(requests), instance, body: `<meta content="${description[shown]}"><h1>${BRAND}</h1>` };
+      return { status: status(requests), instance: anonymous(requests) ? null : instance, body: `<meta content="${description[shown]}"><h1>${BRAND}</h1>` };
     },
     publisher,
     log: () => {},
@@ -127,6 +129,12 @@ describe("criterio 6", () => {
   it("no cumple con una sola respuesta distinta de 200", async () => {
     const { evidence } = await measure({ status: (request) => (request === 500 ? 503 : 200) }, 2);
     expect(evidence.resumen.respuestasNo200).toBe(1);
+    expect(evidence.veredicto).toBe("NO");
+  });
+
+  it("no cumple con un solo 200 sin la cabecera de instancia", async () => {
+    const { evidence } = await measure({ anonymous: (request) => request === 500 }, 2);
+    expect(evidence.resumen).toMatchObject({ respuestasSinInstancia: 1, respuestasNo200: 0 });
     expect(evidence.veredicto).toBe("NO");
   });
 

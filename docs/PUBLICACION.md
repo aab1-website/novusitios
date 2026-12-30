@@ -80,7 +80,7 @@ Solo se mide en staging: el emulador no aplica permisos.
 ## Criterio 6: un cambio llega a todas las instancias
 
 Mide sobre la portada de `demo-b` que lo publicado o revertido llegue a 3 instancias en 30 segundos o menos, sin que ninguna
-vuelva atrás y sin respuestas distintas de 200.
+vuelva atrás, sin respuestas distintas de 200 y sin respuestas 200 que no digan qué instancia las sirvió.
 
 1. Con autorización, subir el mínimo de instancias (el guion no lo hace):
    `gcloud run services update <servicio> --min=3 --region <region> --project <proyecto>`

@@ -111,6 +111,8 @@ export type Summary = {
   regresiones: number;
   peticiones: number;
   respuestasNo200: number;
+  /** Respuestas 200 sin `x-novusitios-instancia`: no se sabe quién las sirvió. */
+  respuestasSinInstancia: number;
 };
 
 export type Evidence = {
@@ -152,6 +154,7 @@ export function newEvidence(project: string, date: string, marks: [string, strin
       regresiones: 0,
       peticiones: 0,
       respuestasNo200: 0,
+      respuestasSinInstancia: 0,
     },
     restaurado: true,
     movimientoExtra: false,
@@ -363,7 +366,7 @@ export async function restore(
   return { restored: (await ports.publisher.current().catch(() => null)) === original, detoured };
 }
 
-export function summarize(repetitions: readonly Repetition[], samples: readonly { status: number }[]): Summary {
+export function summarize(repetitions: readonly Repetition[], samples: readonly { status: number; instance: string | null }[]): Summary {
   // Los tiempos cuentan en todas las repeticiones: una inválida no puede ocultar a una instancia que no llegó.
   const valid = repetitions.filter((entry) => entry.valida);
   const times = repetitions.flatMap((entry) => (entry.segundos === null ? [] : [entry.segundos]));
@@ -377,6 +380,7 @@ export function summarize(repetitions: readonly Repetition[], samples: readonly 
     regresiones: repetitions.reduce((total, entry) => total + entry.regresiones, 0),
     peticiones: samples.length,
     respuestasNo200: samples.filter(({ status }) => status !== 200).length,
+    respuestasSinInstancia: samples.filter(({ status, instance }) => status === 200 && instance === null).length,
   };
 }
 
@@ -387,7 +391,8 @@ export function meetsCriterion(summary: Summary): boolean {
     summary.maximoSegundos !== null &&
     summary.maximoSegundos * 1000 <= LIMIT_MS &&
     summary.regresiones === 0 &&
-    summary.respuestasNo200 === 0
+    summary.respuestasNo200 === 0 &&
+    summary.respuestasSinInstancia === 0
   );
 }
 
@@ -528,7 +533,7 @@ export const STEPS: readonly string[] = [
   "Crear dos revisiones de demo-b que solo difieren en la descripción por omisión, con marcas medicion-<n>.",
   "Tráfico continuo a la portada: ráfagas de 12 peticiones cada 0,5 s.",
   "20 repeticiones válidas alternando publicar y revertir, con pausa de 12 a 20 s; el reloj empieza al responder la escritura.",
-  "Pasa si la última instancia muestra lo nuevo en 30 s o menos, sin regresiones ni respuestas distintas de 200.",
+  "Pasa si la última instancia muestra lo nuevo en 30 s o menos, sin regresiones, respuestas distintas de 200 ni sin instancia.",
   "Siempre: dejar publicada la revisión original.",
 ];
 
@@ -588,7 +593,8 @@ async function main(): Promise<number> {
   console.log(
     `Repeticiones válidas: ${resumen.repeticionesValidas}; inválidas: ${resumen.repeticionesInvalidas}; ` +
       `máximo: ${resumen.maximoSegundos ?? "-"} s; mediana: ${resumen.medianaSegundos ?? "-"} s; ` +
-      `regresiones: ${resumen.regresiones}; respuestas distintas de 200: ${resumen.respuestasNo200} de ${resumen.peticiones}`,
+      `regresiones: ${resumen.regresiones}; respuestas distintas de 200: ${resumen.respuestasNo200} de ${resumen.peticiones}; ` +
+      `200 sin instancia: ${resumen.respuestasSinInstancia}`,
   );
   if (evidence.motivoDeCorte !== null) console.log(`Corte: ${evidence.motivoDeCorte}`);
   if (!evidence.restaurado) {
