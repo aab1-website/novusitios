@@ -15,6 +15,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY paquetes/esquema/package.json paquetes/esquema/
 COPY paquetes/render/package.json paquetes/render/
 COPY paquetes/comercio/package.json paquetes/comercio/
+COPY paquetes/almacen/package.json paquetes/almacen/
 RUN corepack enable && corepack prepare --activate
 
 FROM base AS compilacion

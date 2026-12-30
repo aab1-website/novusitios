@@ -1,0 +1,15 @@
+{
+  "name": "@novusitios/almacen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "9.4.1",
+    "@novusitios/comercio": "workspace:*",
+    "@novusitios/esquema": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

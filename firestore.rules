@@ -1,0 +1,9 @@
+rules_version = '2';
+// Ningún cliente web o móvil accede a las bases: solo el servidor, con su identidad (IAM).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

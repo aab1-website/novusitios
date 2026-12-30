@@ -1,0 +1,251 @@
+// Pruebas contra el emulador de Firestore (`npm run test:rules`). Los permisos IAM no se prueban aquí: el emulador no los replica.
+import type { Firestore } from "@google-cloud/firestore";
+import type { TenantConfig } from "@novusitios/esquema";
+import { demoSiteA } from "@novusitios/esquema/fixtures";
+import { sha256Hex } from "@novusitios/esquema/hash";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { contentDatabaseId, PUBLICATION_DATABASE, STATE_DATABASE } from "./bases.ts";
+import { createClient } from "./cliente.ts";
+import { createContent, MAX_CONTENT_BYTES, readContent } from "./contenido.ts";
+import { readPointers } from "./lectura.ts";
+import { AuditDoc, PointerDoc } from "./modelo.ts";
+import { applyChange, planChange, RejectedChangeError, type Change, type Deps } from "./publicacion.ts";
+
+const HOST = process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT = process.env.GCLOUD_PROJECT ?? "demo-pruebas";
+const TENANT = "demo-a";
+const BY = "operador@example.com";
+const DATABASES = [PUBLICATION_DATABASE, STATE_DATABASE, "sitio-demo-a", "sitio-demo-a--r1", "sitio-demo-b"];
+
+if (!HOST) throw new Error("Estas pruebas necesitan el emulador de Firestore");
+
+const clients = new Map<string, Firestore>();
+function db(databaseId: string): Firestore {
+  let client = clients.get(databaseId);
+  if (client === undefined) {
+    client = createClient({ databaseId, env: "local", projectId: PROJECT });
+    clients.set(databaseId, client);
+  }
+  return client;
+}
+
+/** Reloj adelantado: la espera de 10 s entre movimientos se prueba aparte. */
+const deps: Deps = { publication: db(PUBLICATION_DATABASE), content: db, now: () => new Date(Date.now() + 60_000) };
+
+const config = (tenantId = TENANT): TenantConfig => ({
+  tenantId,
+  domains: [`${tenantId}.example`],
+  canonicalOrigin: `https://${tenantId}.example`,
+  commerce: { provider: "simulated", leads: true },
+  acceptedContrastPairs: [],
+});
+
+const site = (description: string) => ({ ...demoSiteA, seo: { ...demoSiteA.seo, defaultDescription: description } });
+
+/**
+ * Sin categorías a propósito: el catálogo exige `null` en campos de una categoría y el JSON canónico rechaza `null`
+ * (contradicción del plan, pendiente de decisión).
+ */
+const product = { slug: "chal-demo", name: "Chal de ejemplo", sku: "DEMO-001", priceCents: 10000, inStock: true, categorySlugs: [], images: [] };
+const catalog = { categories: [], products: [product, { ...product, slug: "manta-demo", sku: "DEMO-002" }] };
+
+async function put(kind: "revisiones" | "catalogos" | "medios", value: unknown, tenantId = TENANT, base = contentDatabaseId(tenantId)) {
+  return (await createContent(db(base), kind, { tenantId, value, createdBy: BY, note: "prueba" })).hash;
+}
+
+async function seed(tenantId = TENANT) {
+  return {
+    revision: await put("revisiones", demoSiteA, tenantId),
+    catalogo: await put("catalogos", catalog, tenantId),
+    medios: await put("medios", {}, tenantId),
+  };
+}
+
+const change = (fields: Partial<Change> & Pick<Change, "action">): Change => ({ tenantId: TENANT, by: BY, reason: "Cambio de prueba", ...fields });
+
+const publish = async (fields: Partial<Change> & Pick<Change, "action">) => applyChange(deps, await planChange(deps, change(fields)));
+
+async function register(tenantId = TENANT) {
+  const content = await seed(tenantId);
+  await publish({ action: "alta", tenantId, config: config(tenantId), ...content });
+  return content;
+}
+
+const pointer = async (tenantId = TENANT) => PointerDoc.parse((await db(PUBLICATION_DATABASE).collection("comercios").doc(tenantId).get()).data());
+const audits = async () => (await db(PUBLICATION_DATABASE).collection("auditoria").get()).docs.map((doc) => AuditDoc.parse(doc.data()));
+
+async function rejects(promise: Promise<unknown>, message: string) {
+  await expect(promise).rejects.toThrow(RejectedChangeError);
+  await expect(promise).rejects.toThrow(message);
+}
+
+beforeEach(async () => {
+  for (const database of DATABASES) {
+    const response = await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/${database}/documents`, { method: "DELETE" });
+    if (!response.ok) throw new Error(`No se pudo vaciar ${database}: ${response.status}`);
+  }
+});
+
+afterAll(async () => {
+  await Promise.all([...clients.values()].map((client) => client.terminate()));
+});
+
+describe("contenido", () => {
+  it("repetir la creación con igual contenido no crea otra", async () => {
+    const input = { tenantId: TENANT, value: demoSiteA, createdBy: BY, note: "prueba" };
+    const first = await createContent(db("sitio-demo-a"), "revisiones", input);
+    expect(first.created).toBe(true);
+    await expect(createContent(db("sitio-demo-a"), "revisiones", { ...input, note: "otra nota" })).resolves.toEqual({ hash: first.hash, created: false });
+    await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, first.hash)).resolves.toEqual(demoSiteA);
+  });
+
+  it("con el documento alterado a mano, crear lanza y leer lanza", async () => {
+    const hash = await put("revisiones", demoSiteA);
+    await db("sitio-demo-a").collection("revisiones").doc(hash).update({ json: "{}" });
+    await expect(put("revisiones", demoSiteA)).rejects.toThrow("Ya existe un documento distinto");
+    await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, hash)).rejects.toThrow("no corresponde a su hash");
+  });
+
+  it("la lectura rechaza un documento de otro comercio y uno ausente", async () => {
+    const hash = await put("revisiones", demoSiteA, "demo-b", "sitio-demo-a");
+    await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, hash)).rejects.toThrow("es de otro comercio");
+    await expect(readContent(db("sitio-demo-a"), "revisiones", TENANT, "0".repeat(64))).rejects.toThrow("No existe");
+  });
+
+  it("rechaza más de 900 000 bytes antes de escribir", async () => {
+    const value = "x".repeat(MAX_CONTENT_BYTES);
+    await expect(put("medios", value)).rejects.toThrow("supera 900000 bytes");
+    expect((await db("sitio-demo-a").collection("medios").get()).size).toBe(0);
+  });
+});
+
+describe("publicación", () => {
+  it("el alta crea puntero y auditoría", async () => {
+    const content = await register();
+    expect(await pointer()).toMatchObject({ numero: 1, base: "sitio-demo-a", ...content, anterior: null, revisionAnterior: null, por: BY });
+    expect(await audits()).toMatchObject([{ numero: 1, accion: "alta", de: null, a: { revision: content.revision }, motivo: "Cambio de prueba" }]);
+    expect((await readPointers(db(PUBLICATION_DATABASE))).map((entry) => entry.id)).toEqual([TENANT]);
+  });
+
+  it("dos aplicaciones del mismo plan: una gana, la otra falla y queda una auditoría", async () => {
+    await register();
+    const plan = await planChange(deps, change({ action: "publicar", revision: await put("revisiones", site("Segunda")) }));
+    const results = await Promise.allSettled([applyChange(deps, plan), applyChange(deps, plan)]);
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await pointer()).numero).toBe(2);
+    expect((await audits()).map((audit) => audit.numero).sort()).toEqual([1, 2]);
+  });
+
+  it("con el número de auditoría ocupado, el puntero no se mueve", async () => {
+    const content = await register();
+    const plan = await planChange(deps, change({ action: "publicar", revision: await put("revisiones", site("Segunda")) }));
+    await db(PUBLICATION_DATABASE).collection("auditoria").doc(`${TENANT}--2`).create({ ocupado: true });
+    await expect(applyChange(deps, plan)).rejects.toThrow();
+    expect(await pointer()).toMatchObject({ numero: 1, revision: content.revision });
+  });
+
+  it("si el puntero se movió desde el plan, no queda auditoría", async () => {
+    await register();
+    const plan = await planChange(deps, change({ action: "publicar", revision: await put("revisiones", site("Segunda")) }));
+    await db(PUBLICATION_DATABASE).collection("comercios").doc(TENANT).update({ por: "otra-persona@example.com" });
+    await expect(applyChange(deps, plan)).rejects.toThrow();
+    expect(await audits()).toHaveLength(1);
+    expect((await pointer()).numero).toBe(1);
+  });
+
+  it("revertir tras cambiar el catálogo conserva el catálogo nuevo", async () => {
+    const first = await register();
+    const second = await put("revisiones", site("Segunda"));
+    await publish({ action: "publicar", revision: second });
+    const catalogo = await put("catalogos", { ...catalog, products: [product] });
+    await publish({ action: "publicar", catalogo });
+    expect((await pointer()).revisionAnterior).toBe(first.revision);
+    await publish({ action: "revertir" });
+    expect(await pointer()).toMatchObject({
+      numero: 4,
+      revision: first.revision,
+      catalogo,
+      revisionAnterior: second,
+      anterior: { revision: second, catalogo },
+    });
+  });
+
+  it("configurar cambia solo la configuración, y cambiar de base conserva el contenido", async () => {
+    const content = await register();
+    await publish({ action: "configurar", config: { ...config(), commerce: { provider: "simulated", leads: false } } });
+    expect(JSON.parse((await pointer()).config).commerce.leads).toBe(false);
+    await put("revisiones", demoSiteA, TENANT, "sitio-demo-a--r1");
+    await put("catalogos", catalog, TENANT, "sitio-demo-a--r1");
+    await put("medios", {}, TENANT, "sitio-demo-a--r1");
+    await publish({ action: "cambiar-base", base: "sitio-demo-a--r1" });
+    expect(await pointer()).toMatchObject({ numero: 3, base: "sitio-demo-a--r1", ...content, anterior: { base: "sitio-demo-a" } });
+    await rejects(planChange(deps, change({ action: "cambiar-base", base: "sitio-demo-a--r1" })), "ya es la vigente");
+  });
+
+  it("contraste insuficiente: se rechaza; con el par aceptado, pasa", async () => {
+    const content = await seed();
+    const colors = { ...demoSiteA.theme.colors, text: "#555555", background: "#ffffff", surface: "#777777" };
+    const revision = await put("revisiones", { ...demoSiteA, theme: { ...demoSiteA.theme, colors } });
+    const alta = { action: "alta", ...content, revision } as const;
+    await rejects(planChange(deps, change({ ...alta, config: config() })), "Contraste insuficiente y no aceptado: text-on-surface");
+    await expect(publish({ ...alta, config: { ...config(), acceptedContrastPairs: ["text-on-surface"] } })).resolves.toMatchObject({ numero: 1 });
+  });
+
+  it("cada regla rechaza con su propio mensaje", async () => {
+    const content = await seed();
+    const alta = { action: "alta", config: config(), ...content } as const;
+    await rejects(planChange(deps, change({ action: "publicar", revision: content.revision })), "El comercio no existe");
+    await rejects(planChange(deps, change({ ...alta, reason: "no" })), "de 5 a 200 caracteres");
+    await rejects(planChange(deps, change({ ...alta, reason: "x".repeat(201) })), "de 5 a 200 caracteres");
+    await rejects(planChange(deps, change({ ...alta, config: config("demo-b") })), "declara otro comercio");
+    await rejects(planChange(deps, change({ ...alta, base: "sitio-demo-b" })), "no es de este comercio");
+    await rejects(planChange(deps, change({ ...alta, medios: "0".repeat(64) })), "No existe medios/");
+    const invalidSite = await put("revisiones", { ...demoSiteA, extra: 1 });
+    await rejects(planChange(deps, change({ ...alta, revision: invalidSite })), "El sitio no cumple el esquema");
+    const invalidCatalog = await put("catalogos", { categories: [], products: [{ slug: "incompleto" }] });
+    await rejects(planChange(deps, change({ ...alta, catalogo: invalidCatalog })), "registro(s) inválido(s)");
+
+    await publish(alta);
+    await rejects(planChange(deps, change(alta)), "El comercio ya existe");
+    await rejects(planChange(deps, change({ action: "publicar", revision: content.revision })), "No hay cambios");
+    await rejects(planChange(deps, change({ action: "revertir" })), "No hay una revisión anterior");
+    await rejects(planChange(deps, change({ action: "revertir", catalogo: content.catalogo })), "no admite «catalogo»");
+    await rejects(
+      planChange({ ...deps, now: () => new Date() }, change({ action: "publicar", revision: invalidSite })),
+      "Espere 10 segundos",
+    );
+    const other = await seed("demo-b");
+    await rejects(
+      planChange(deps, change({ action: "alta", tenantId: "demo-b", config: { ...config("demo-b"), domains: ["demo-b.example", "demo-a.example"] }, ...other })),
+      "El dominio demo-a.example pertenece a otro comercio",
+    );
+  });
+
+  it("planificar no escribe", async () => {
+    const content = await seed();
+    await planChange(deps, change({ action: "alta", config: config(), ...content }));
+    expect(await readPointers(db(PUBLICATION_DATABASE))).toEqual([]);
+    expect(await audits()).toEqual([]);
+  });
+});
+
+describe("reglas de Firestore", () => {
+  it("un cliente web no lee ni escribe", async () => {
+    await register();
+    const hash = sha256Hex("{}");
+    for (const [database, path] of [
+      [PUBLICATION_DATABASE, `comercios/${TENANT}`],
+      ["sitio-demo-a", `medios/${hash}`],
+      [STATE_DATABASE, "ajustes/sal"],
+      ["(default)", "comercios/x"],
+    ]) {
+      const url = `http://${HOST}/v1/projects/${PROJECT}/databases/${database}/documents/${path}`;
+      expect((await fetch(url)).status, `leer ${database}`).toBe(403);
+      const write = await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: '{"fields":{}}' });
+      expect(write.status, `escribir ${database}`).toBe(403);
+    }
+    // Control: la misma dirección responde con la identidad de administración del emulador.
+    const url = `http://${HOST}/v1/projects/${PROJECT}/databases/${PUBLICATION_DATABASE}/documents/comercios/${TENANT}`;
+    expect((await fetch(url, { headers: { authorization: "Bearer owner" } })).status).toBe(200);
+  });
+});
