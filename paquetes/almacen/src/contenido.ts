@@ -2,7 +2,7 @@
 import type { Firestore } from "@google-cloud/firestore";
 import { canonicalJson } from "@novusitios/esquema";
 import { hashJson, sha256Hex } from "@novusitios/esquema/hash";
-import { ContentDoc, HashSchema } from "./modelo.ts";
+import { ContentDoc, HashSchema, mediaProblem } from "./modelo.ts";
 
 export type ContentKind = "revisiones" | "catalogos" | "medios";
 
@@ -21,6 +21,8 @@ export async function createContent(
   const json = canonicalJson(value, { allowNull: true });
   const bytes = Buffer.byteLength(json, "utf8");
   if (bytes > MAX_CONTENT_BYTES) throw new Error(`El contenido supera ${MAX_CONTENT_BYTES} bytes`);
+  const problem = kind === "medios" ? mediaProblem(value) : null;
+  if (problem !== null) throw new Error(problem);
   const hash = hashJson(value);
   const document = ContentDoc.parse({ v: 1, tenantId, json, bytes, creadoPor: createdBy, nota: note });
   const ref = db.collection(kind).doc(hash);

@@ -215,6 +215,14 @@ describe("publicación", () => {
     );
   });
 
+  it("rechaza un registro de medios mal formado, aunque se haya escrito sin createContent", async () => {
+    const content = await seed();
+    const json = '{"logo":{}}';
+    const medios = sha256Hex(json);
+    await db("sitio-demo-a").collection("medios").doc(medios).create({ v: 1, tenantId: TENANT, json, bytes: json.length, creadoPor: BY, nota: "prueba" });
+    await rejects(planChange(deps, change({ action: "alta", config: config(), ...content, medios })), "El registro de medios no cumple el esquema");
+  });
+
   it("planificar no escribe", async () => {
     const content = await seed();
     await planChange(deps, change({ action: "alta", config: config(), ...content }));

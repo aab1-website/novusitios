@@ -1,6 +1,6 @@
 // Documentos guardados en Firestore. Los esquemas son estrictos: un campo de más o de menos invalida el documento.
 import { Timestamp } from "@google-cloud/firestore";
-import { TENANT_ID_REGEX } from "@novusitios/esquema";
+import { AltTextSchema, MediaRefSchema, TENANT_ID_REGEX } from "@novusitios/esquema";
 import { z } from "zod";
 
 export const ACTIONS = ["alta", "publicar", "revertir", "configurar", "cambiar-base"] as const;
@@ -19,6 +19,19 @@ export const ContentDoc = z.strictObject({
   creadoPor: z.string(),
   nota: z.string(),
 });
+
+const PixelsSchema = z.number().int().min(1);
+
+/** Registro de medios de un comercio: de cada referencia, sus dimensiones y texto alternativo. */
+export const MediaRegistry = z.record(MediaRefSchema, z.strictObject({ width: PixelsSchema, height: PixelsSchema, alt: AltTextSchema }));
+
+/** Motivo por el que un valor no es un registro de medios, o `null`. */
+export function mediaProblem(value: unknown): string | null {
+  const result = MediaRegistry.safeParse(value);
+  if (result.success) return null;
+  const issues = result.error.issues.slice(0, 20).map((issue) => `/${issue.path.join("/")}: ${issue.message}`);
+  return `El registro de medios no cumple el esquema: ${issues.join("; ")}`;
+}
 
 /** Estado publicado de un comercio: base, configuración (JSON) y hashes del contenido. */
 export const SnapshotDoc = z.strictObject({

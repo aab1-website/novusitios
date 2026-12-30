@@ -51,3 +51,31 @@ describe("un solo cálculo", () => {
     expect(created).toEqual([]);
   });
 });
+
+describe("forma del registro de medios", () => {
+  const ref = `med_${"a".repeat(64)}`;
+  const entry = { width: 640, height: 480, alt: "" };
+
+  it("admite el vacío y las entradas completas", async () => {
+    const { db } = fakeDb();
+    await expect(create(db, "medios", {})).resolves.toMatchObject({ created: true });
+    await expect(create(db, "medios", { [ref]: entry })).resolves.toMatchObject({ created: true });
+  });
+
+  it("rechaza antes de escribir cualquier otra forma", async () => {
+    const invalid = [
+      [],
+      "medios",
+      { logo: entry },
+      { [ref]: { width: 640, height: 480 } },
+      { [ref]: { ...entry, width: 0 } },
+      { [ref]: { ...entry, alt: " con espacios " } },
+      { [ref]: { ...entry, src: "/x.png" } },
+    ];
+    const { db, created } = fakeDb();
+    for (const [index, value] of invalid.entries()) {
+      await expect(create(db, "medios", value), String(index)).rejects.toThrow("El registro de medios no cumple el esquema");
+    }
+    expect(created).toEqual([]);
+  });
+});

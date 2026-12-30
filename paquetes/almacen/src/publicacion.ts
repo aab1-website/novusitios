@@ -14,7 +14,7 @@ import {
 import { contentDatabaseId, isContentDatabaseOf } from "./bases.ts";
 import { readContent } from "./contenido.ts";
 import { AUDIT_COLLECTION, POINTERS_COLLECTION, readPointers } from "./lectura.ts";
-import { PointerDoc, type Action, type SnapshotDoc } from "./modelo.ts";
+import { mediaProblem, PointerDoc, type Action, type SnapshotDoc } from "./modelo.ts";
 import { versionOf } from "./version.ts";
 
 export type Deps = {
@@ -148,11 +148,14 @@ async function validateSnapshot(deps: Deps, tenantId: string, snapshot: Snapshot
       return reject((error as Error).message);
     }
   };
-  const [rawSite, rawCatalog] = await Promise.all([
+  const [rawSite, rawCatalog, rawMedia] = await Promise.all([
     read("revisiones", snapshot.revision),
     read("catalogos", snapshot.catalogo),
     read("medios", snapshot.medios),
   ]);
+  // Se comprueba también aquí: el contenido pudo escribirse sin pasar por `createContent`.
+  const problem = mediaProblem(rawMedia);
+  if (problem !== null) reject(problem);
   const site = parseSite(rawSite);
   if (!site.ok) reject(`El sitio no cumple el esquema: ${describeIssues(site.issues)}`);
   const { discarded } = validateCatalog(rawCatalog);
