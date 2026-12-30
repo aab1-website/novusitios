@@ -169,7 +169,7 @@ describe("el puntero se mueve entre las dos pasadas del `proxy`", () => {
 });
 
 describe("dos comercios con la misma versión forzada", () => {
-  it("siguen separados en la ruta interna, la clave de caché y los datos", async () => {
+  it("siguen separados en la ruta interna, el precio y la instancia de comercio", async () => {
     const { before } = await publications();
     source(sameVersionStore(before));
     const { proxy } = await import("@/proxy");

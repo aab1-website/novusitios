@@ -10,8 +10,8 @@ export const instant = false;
 type Props = LayoutProps<"/sitio-interno/[tenant]/[hash]/[[...ruta]]">;
 
 /**
- * Datos del armazón. La clave y las etiquetas de la caché llevan siempre el comercio: el hash solo no aísla (dos comercios
- * pueden tener el mismo sitio y distinto catálogo o configuración).
+ * Datos del armazón. La clave y las etiquetas de la caché llevan siempre el comercio: la versión publicada (`hash`) no lo
+ * sustituye, porque el aislamiento no depende de que dos comercios tengan versiones distintas.
  */
 async function loadFrame(tenantId: string, hash: string) {
   "use cache";

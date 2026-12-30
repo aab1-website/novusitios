@@ -145,7 +145,7 @@ describe("registro de un bloque con error", () => {
   });
 });
 
-// El hash del sitio no cubre el catálogo ni la configuración: la clave de caché tiene que llevar el comercio.
+// La versión publicada no sustituye al comercio: la clave de caché tiene que llevar los dos.
 describe("claves de la caché", () => {
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "lib", "paquetes"], { cwd: root, encoding: "utf8" })
     .split("\n")
