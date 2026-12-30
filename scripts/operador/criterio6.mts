@@ -373,7 +373,7 @@ export async function restore(
         await ports.publisher.publish(original, "Medición del criterio 6: se restaura el contenido original");
       }
     } catch {
-      ports.log(`Restauración: intento ${attempt} fallido`);
+      ports.log(`Restauración: intento ${attempt} sin completar; se reintenta`);
     }
     await ports.sleep(RESTORE_WAIT_MS);
   }

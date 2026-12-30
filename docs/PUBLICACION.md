@@ -121,8 +121,14 @@ guion publica un momento la revisión anterior que había antes de medir y despu
 como `movimientoExtra`). Si no había una anterior, o ese movimiento falló, no es posible: el guion lo avisa
 (`revisionAnteriorDeMedicion`) y en ese comercio `revertir` se usa siempre con `--a <hash>`.
 
-Mientras tanto puede correrse `node scripts/aislamiento/verificar.mts --exige-firestore`. Los pedidos de prueba viven en la
-memoria de cada instancia mientras no se compartan: con 3 instancias, esos casos pueden fallar.
+Si el proceso muere sin poder restaurar (corte de energía, `kill -9`) entre esos dos movimientos, queda publicada la revisión
+anterior, que no lleva marca de medición: una corrida nueva la tomaría por la original. Tras un corte así, revise
+`cli.mts auditoria --comercio demo-b` y publique la original con `revertir --a <hash>` antes de repetir.
+
+#### Aislamiento con 3 instancias
+
+Con las 3 instancias encendidas puede correrse `node scripts/aislamiento/verificar.mts --exige-firestore`. Con el almacén
+en `firestore` los pedidos de prueba son comunes a las instancias: un fallo en esos casos es real y no se descarta.
 
 ## Criterio 7: restaurar un respaldo
 
