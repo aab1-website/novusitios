@@ -10,6 +10,7 @@ import {
   type Change,
   type Deps,
 } from "@novusitios/almacen";
+import { captureCleanContext } from "@/lib/contexto-limpio";
 import { getRewrittenUrl } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,8 @@ async function empty() {
 }
 
 beforeEach(async () => {
+  // Como el servidor al arrancar (`instrumentation.ts`).
+  captureCleanContext();
   time.now = 0;
   vi.resetModules();
   await empty();
