@@ -169,6 +169,8 @@ El tope rige ahora en todas las instancias juntas, así que **agotarlo es más b
 - [ ] Máximo de instancias explícito y alerta de presupuesto.
 - [ ] Reto anti-robot o contador fragmentado para el tope por comercio.
 - [ ] Sal en el gestor de secretos, fuera de la base que la usa.
+- [ ] Pedidos: vigencia menor para los que no se pagan o cupo diario por dirección.
+- [ ] Si el almacén de pedidos se reutiliza para pedidos reales: política de retención de datos personales.
 - [ ] Medir contención y latencia reales, incluido el primer arranque.
 - [ ] El techo de cuentas compartidas por minuto y el corte tras un fallo son comunes a todos los comercios de una instancia:
       el tráfico contra un comercio puede dejar a los demás, en esa instancia, solo con su límite local. Pasar a un techo por
@@ -188,17 +190,41 @@ servidor. La clave de idempotencia y el token de acceso se guardan solo como has
 | Vigencia de la clave de idempotencia | 10 min |
 | Pedidos vigentes por comercio | 200; el siguiente recibe 429 y no se desaloja ninguno |
 | Plazo por operación | 5 s |
+| Operaciones sin respuesta por instancia | 100; por encima, 503 inmediato |
 
 - No hay borrado: los documentos vencen por `expiraEn` (vencimiento automático de Firestore, que puede tardar); la vigencia
   se comprueba siempre al leer.
 - **Sin alternativa local:** si Firestore falla o vence el plazo, la ruta responde 503 y queda un `ERROR` «Pedidos de prueba
-  no disponibles» con `tenantId` y `causa` (`plazo` u `otro`), sin datos del pedido. Una escritura que venció el plazo puede
+  no disponibles» con `tenantId` y `causa`, sin datos del pedido ni el mensaje del error. Una escritura que venció el plazo puede
   completarse después: repetir con la misma clave devuelve ese pedido.
-- El tope se cuenta antes de la transacción: bajo concurrencia es aproximado.
-- Cada creación cuesta un conteo, una lectura para confirmar que la referencia está libre, la lectura de la clave y dos
-  escrituras.
-- El pedido guarda el nombre, el correo y el teléfono escritos en el formulario hasta que Firestore lo borra. El formulario es
-  de prueba: no corresponde usar datos reales.
+- Un reintento con la misma clave devuelve el pedido ya creado, aunque el producto se haya agotado o retirado entre tanto; con
+  otro cuerpo, 409.
+- El tope se cuenta antes de la transacción: bajo concurrencia es aproximado. Al llegar a él queda un `WARNING` «Tope de
+  pedidos de prueba alcanzado» (uno cada 10 minutos por comercio e instancia).
+- **El tope se puede agotar con poco:** 34 direcciones de una vez, o una sola en unas 5,5 horas (6 pedidos cada 10 minutos).
+  El comercio queda sin pedidos de prueba hasta 24 horas, porque el servicio no borra documentos.
+- Costo por creación: 5 operaciones (un conteo, la lectura que confirma que la referencia está libre, la lectura de la clave y
+  dos escrituras) más 2 del límite de solicitudes.
+
+| `causa` | Qué ocurrió |
+|---|---|
+| `plazo` | La operación tardó más de 5 s |
+| `permiso` | La cuenta del servicio no tiene permiso sobre la base |
+| `contencion` | La transacción se abortó por escrituras en conflicto |
+| `tope` | 100 operaciones sin respuesta en la instancia |
+| `comercio` | Un documento o un pedido es de otro comercio |
+| `documento` | Un documento guardado no cumple el esquema; se trata como inexistente |
+| `otro` | Cualquier otro fallo |
+
+### Datos personales
+
+El pedido guarda el nombre, el correo y el teléfono escritos en el formulario. Es un formulario de prueba: no corresponde usar
+datos reales, y el navegador no los autocompleta.
+
+- Quién puede leerlos: la cuenta de cómputo (la del servicio y, mientras conserve su permiso amplio, la que Google crea para
+  Compute Engine) y quien administra el proyecto.
+- El borrado lo hace el vencimiento automático de Firestore, que puede tardar más de las 24 horas de vigencia. El servicio deja
+  de entregar el pedido a las 24 horas, pero el documento puede seguir en la base.
 
 ## Qué comprueba y qué no
 
