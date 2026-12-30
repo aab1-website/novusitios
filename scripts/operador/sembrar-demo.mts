@@ -18,7 +18,7 @@ import {
   type Deps,
 } from "../../paquetes/almacen/src/index.ts";
 import { hashJson } from "../../paquetes/esquema/src/hash.ts";
-import { connect, describeError, EXIT_OK, operatorId, UsageError, type Environment } from "./comun.mts";
+import { connect, describeError, EXIT_OK, operatorId, preflight, UsageError, type Environment } from "./comun.mts";
 import { DEMO_TENANTS, type DemoTenant } from "./datos-demo.mts";
 
 export async function seed(deps: Deps, tenants: readonly DemoTenant[], { by, apply }: { by: string; apply: boolean }, out: (line: string) => void): Promise<number> {
@@ -59,6 +59,7 @@ export function parseSeedArguments(argv: readonly string[], environment: Environ
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const options = parseSeedArguments(process.argv.slice(2), process.env);
+    console.log(preflight(process.env));
     process.exitCode = await seed(connect().deps, DEMO_TENANTS, options, (line) => console.log(line));
   } catch (error) {
     const { code, message } = describeError(error);

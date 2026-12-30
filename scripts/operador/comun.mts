@@ -90,6 +90,17 @@ export function gcloudToken(): string {
 export const impersonateAccount = (account: string, project: string, sourceToken: string): Impersonation =>
   impersonate({ sourceToken, targetPrincipal: serviceAccountEmail(account, project) });
 
+/**
+ * Lo primero de toda orden. Se niega si la biblioteca de Google registraría las peticiones (incluido el token suplantado)
+ * y devuelve la línea que dice contra qué se va a trabajar.
+ */
+export function preflight(environment: Environment): string {
+  if (environment.GOOGLE_SDK_NODE_LOGGING !== undefined) {
+    throw new UsageError("Quite la variable GOOGLE_SDK_NODE_LOGGING: el registro de la biblioteca imprimiría el token suplantado");
+  }
+  return `Destino: ${environment.FIRESTORE_EMULATOR_HOST ? "emulador" : `proyecto ${readStaging().project}`}`;
+}
+
 export type Connection = { project: string; deps: Deps };
 
 /** Clientes de las bases, contra el emulador o contra staging como `sitios-operador`. */

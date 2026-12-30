@@ -19,7 +19,7 @@ import { contentDatabaseId, createClient, PUBLICATION_DATABASE, STATE_DATABASE, 
 import { canonicalJson, TENANT_ID_REGEX } from "../../paquetes/esquema/src/index.ts";
 import { demoSiteA } from "../../paquetes/esquema/src/fixtures/index.ts";
 import { sha256Hex } from "../../paquetes/esquema/src/hash.ts";
-import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, readStaging, UsageError } from "./comun.mts";
+import { describeError, EXIT_OK, EXIT_REJECTED, gcloudToken, impersonateAccount, preflight, readStaging, UsageError } from "./comun.mts";
 
 export const TEST_ACCOUNT = "prueba-consola";
 const REVISIONS = "revisiones";
@@ -349,9 +349,10 @@ export function firestoreSdk(db: ReturnType<typeof createClient>): Sdk {
 
 async function main(): Promise<number> {
   const { tenantId, output, apply } = parseCriterionArguments(process.argv.slice(2));
+  console.log(preflight(process.env));
   const { project } = readStaging();
   if (!apply) {
-    console.log(`# Simulación sobre el proyecto ${project}, comercio ${tenantId}: ninguna llamada (use --aplicar).`);
+    console.log(`# Simulación con el comercio ${tenantId}: ninguna llamada (use --aplicar).`);
     STEPS.forEach((step) => console.log(step));
     return EXIT_OK;
   }

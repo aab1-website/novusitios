@@ -38,7 +38,7 @@ import {
 } from "../../paquetes/almacen/src/index.ts";
 import { canonicalJson, TENANT_ID_REGEX, type TenantConfig } from "../../paquetes/esquema/src/index.ts";
 import { hashJson, sha256Hex } from "../../paquetes/esquema/src/hash.ts";
-import { connect, describeError, EXIT_OK, EXIT_REJECTED, operatorId, redact, UsageError, type Environment } from "./comun.mts";
+import { connect, describeError, EXIT_OK, EXIT_REJECTED, operatorId, preflight, redact, UsageError, type Environment } from "./comun.mts";
 
 const KINDS: Readonly<Record<string, ContentKind>> = { sitio: "revisiones", catalogo: "catalogos", medios: "medios" };
 
@@ -306,6 +306,7 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLTo
   const out: Out = (line) => console.log(line);
   try {
     const command = parseCommand(process.argv.slice(2), process.env);
+    out(preflight(process.env));
     process.exitCode = await runCommand(connect().deps, command, out);
   } catch (error) {
     const { code, message } = describeError(error);

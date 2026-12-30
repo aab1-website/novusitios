@@ -1,5 +1,6 @@
 // La herramienta de operador contra el emulador (`npm run test:rules`): cada orden, sin --aplicar no escribe, y las
 // peticiones REST del criterio 5 están bien formadas (el emulador no aplica permisos, así que aquí todas se admiten).
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -98,6 +99,20 @@ describe("sembrar-demo", () => {
       expect(await runCommand(deps, parseCommand(["verificar", "--comercio", config.tenantId]), (l) => lines.push(l))).toBe(0);
     }
   });
+});
+
+describe("destino", () => {
+  it.each([
+    ["cli.mts", ["listar", "--comercio", TENANT]],
+    ["sembrar-demo.mts", ["--por", "ana"]],
+  ])("%s imprime primero el destino", (name, args) => {
+    const result = spawnSync(process.execPath, [path.resolve(import.meta.dirname, "../../scripts/operador", name), ...args], {
+      encoding: "utf8",
+      timeout: 60_000,
+      env: { ...process.env, GCLOUD_PROJECT: PROJECT },
+    });
+    expect([result.status, result.stdout.split("\n")[0]]).toEqual([0, "Destino: emulador"]);
+  }, 70_000);
 });
 
 describe("órdenes", () => {
