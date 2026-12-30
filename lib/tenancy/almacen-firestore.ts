@@ -40,10 +40,13 @@ const RETRY_AFTER_FAILURE_MS = 5_000;
 const FRESH_INTERVAL_MS = 1_000;
 const COLD_DEADLINE_MS = 8_000;
 const WARM_DEADLINE_MS = 2_000;
+/** Plazo de cada comercio, desde que se tienen los punteros: menor que el global, para que uno colgado no detenga a los demás. */
+const TENANT_COLD_DEADLINE_MS = COLD_DEADLINE_MS / 2;
+const TENANT_WARM_DEADLINE_MS = WARM_DEADLINE_MS / 2;
 const LOG_INTERVAL_MS = 60_000;
 const RETAINED_SNAPSHOTS = 4;
 
-type Cause = "puntero" | "base" | "lectura" | "validacion" | "dominio-repetido" | "anterior";
+type Cause = "puntero" | "base" | "lectura" | "plazo" | "validacion" | "dominio-repetido" | "anterior";
 type Fault = { tenantId: string; causa: Cause };
 
 class LoadFault extends Error {
@@ -144,6 +147,13 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
   async function read(): Promise<Read> {
     const pointers = await readPointers(publication);
     const next: Read = { loaded: new Map(), previous: new Map(), faults: [] };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new LoadFault("plazo")), view === undefined ? TENANT_COLD_DEADLINE_MS : TENANT_WARM_DEADLINE_MS);
+    });
+    expired.catch(() => {});
+    // Lo que no llega a tiempo sigue en curso; su contenido queda para un intento posterior.
+    const inTime = (load: Promise<Loaded>) => Promise.race([load, expired]);
     await Promise.all(
       pointers.map(async ({ id, data }) => {
         const tenantId = TENANT_ID_REGEX.test(id) ? id : "(inválido)";
@@ -158,18 +168,19 @@ export function createFirestoreSource({ publication, contentClient, secretsFor, 
         // La excepción del comercio de referencia es solo para el archivo local: desde la base no se admite.
         if (!pointer.success || pointer.data.tenantId !== id || id === REFERENCE_TENANT_ID) return keep("puntero");
         try {
-          next.loaded.set(id, await loadSnapshot(id, pointer.data));
+          next.loaded.set(id, await inTime(loadSnapshot(id, pointer.data)));
         } catch (error) {
           return keep(error instanceof LoadFault ? error.causa : "validacion");
         }
         if (pointer.data.anterior === null) return;
         try {
-          next.previous.set(id, await loadSnapshot(id, pointer.data.anterior));
+          next.previous.set(id, await inTime(loadSnapshot(id, pointer.data.anterior)));
         } catch {
           next.faults.push({ tenantId, causa: "anterior" });
         }
       }),
     );
+    clearTimeout(timer);
     // Con comercios publicados y ninguno válido no hay nada que servir: es un fallo, no un almacén vacío.
     if (view === undefined && pointers.length > 0 && next.loaded.size === 0) {
       logError("Ningún comercio se pudo cargar", { faults: next.faults });

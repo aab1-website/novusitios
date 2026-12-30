@@ -275,6 +275,52 @@ describe("fallos", () => {
   });
 });
 
+describe("un comercio colgado", () => {
+  /** La base de B no responde nunca mientras `hung` sea verdadero. */
+  function hangingB(cloud: ReturnType<typeof fakeCloud>) {
+    const control = { hung: true };
+    const contentClient = ((databaseId: string) =>
+      databaseId === "sitio-demo-b" && control.hung
+        ? { databaseId, collection: () => ({ doc: () => ({ get: () => new Promise(() => {}) }) }) }
+        : cloud.contentClient(databaseId)) as never;
+    return { control, contentClient };
+  }
+
+  it("en frío, los otros dos cargan antes del plazo global y el registro lo nombra", async () => {
+    vi.useFakeTimers();
+    const { cloud } = await published();
+    const source = cloud.source({ contentClient: hangingB(cloud).contentClient });
+    let store: TenantStore | undefined;
+    void source.current().then((value) => (store = value));
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(store).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store!.byId("demo-a")).not.toBeNull();
+    expect(store!.byId("demo-c")).not.toBeNull();
+    expect(store!.byId("demo-b")).toBeNull();
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "plazo" }]);
+  });
+
+  it("en caliente, los otros reciben su publicación nueva y el colgado conserva la última válida", async () => {
+    vi.useFakeTimers();
+    const { cloud, records } = await published();
+    const { control, contentClient } = hangingB(cloud);
+    control.hung = false;
+    const source = cloud.source({ contentClient });
+    const oldB = (await source.current()).version("demo-b");
+    control.hung = true;
+    cloud.publish(changed(records[0]!, 4));
+    cloud.publish(changed(records[1]!, 4));
+    cloud.state.now = 5_000;
+    let store: TenantStore | undefined;
+    void source.current().then((value) => (store = value));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(price(store!)).toBe(4_000);
+    expect(store!.version("demo-b")).toBe(oldB);
+    expect(faults()).toEqual([{ tenantId: "demo-b", causa: "plazo" }]);
+  });
+});
+
 describe("elección del almacén", () => {
   it("un `NOVUSITIOS_STORE` desconocido es un error, también en producción", async () => {
     vi.resetModules();
