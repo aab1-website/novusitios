@@ -223,6 +223,21 @@ describe("publicación", () => {
     await rejects(planChange(deps, change({ action: "alta", config: config(), ...content, medios })), "El registro de medios no cumple el esquema");
   });
 
+  // Límite conocido (README): el lote solo protege el puntero del propio comercio.
+  it("dos altas planificadas a la vez pueden repetir un dominio", async () => {
+    const shared = "compartido.example";
+    const plans = [];
+    for (const tenantId of [TENANT, "demo-b"]) {
+      const content = await seed(tenantId);
+      plans.push(await planChange(deps, change({ action: "alta", tenantId, config: { ...config(tenantId), domains: [`${tenantId}.example`, shared] }, ...content })));
+    }
+    await expect(Promise.all(plans.map((plan) => applyChange(deps, plan)))).resolves.toHaveLength(2);
+    for (const tenantId of [TENANT, "demo-b"]) expect(JSON.parse((await pointer(tenantId)).config).domains).toContain(shared);
+    // Después, ninguno de los dos puede publicar mientras conserve el dominio repetido.
+    const revision = await put("revisiones", site("Segunda"));
+    await rejects(planChange(deps, change({ action: "publicar", revision })), `El dominio ${shared} pertenece a otro comercio`);
+  });
+
   it("planificar no escribe", async () => {
     const content = await seed();
     await planChange(deps, change({ action: "alta", config: config(), ...content }));

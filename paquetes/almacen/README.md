@@ -12,6 +12,8 @@ La aplicación todavía no lo usa.
 - `planChange` solo lee y rechaza con `RejectedChangeError`; `applyChange` escribe.
 - Revertir cambia solo la revisión: catálogo, medios y configuración quedan como están.
 - El paquete `@google-cloud/firestore` solo se importa dentro de este paquete (regla de ESLint).
+- El registro de medios es un mapa de referencia (`med_…`) a `{ width, height, alt }`; otra forma se rechaza.
+- **Límite conocido:** la unicidad del dominio se comprueba al planificar y el lote solo protege el puntero del propio comercio. Dos cambios simultáneos de comercios distintos (dos altas, por ejemplo) pueden dejar el mismo dominio en ambos; desde entonces `planChange` rechaza los cambios que lo conserven. `readPointers` no filtra: excluir de la lectura a los comercios con dominio repetido corresponde al almacén de la aplicación, todavía pendiente.
 - Pruebas con el emulador (Java 21 o más), en archivos `*.emulador.test.ts`, fuera de la suite normal:
 
 ```sh
