@@ -55,7 +55,7 @@ Plan en siete PR.
 Cierre del bloque 3 (2026-12-20). El criterio de 0,5 % no se cumple en 22 de 27 combinaciones. El dueño aceptó por escrito las diferencias que quedan, con este destino:
 
 - Bloque 4 (catálogo y acciones): tira de categorías de la portada, que hoy no se dibuja por catálogo vacío; aviso del formulario de contacto deshabilitado.
-- Bloque 5 (medios): la marca se dibuja como texto mientras no haya archivo de logotipo.
+- Bloque 6 (medios): la marca se dibuja como texto mientras no haya archivo de logotipo.
 - Bloque 7 (ajuste previo a migrar un comercio): pie distinto del de la referencia; teléfono repetido en el pie; un mismo número en dos ubicaciones se ve dos veces; orden de imagen y texto en una columna, que se resuelve en los datos de cada bloque y no en el render.
 - Aceptadas sin cambio: rellenos particulares de cada sección de la portada y de la última sección de «Quiénes somos»; primer párrafo del documento legal reemplazado por el aviso del comercio; botón de pausa del carrusel (accesibilidad); contacto agrupado por ubicación.
 
@@ -110,7 +110,7 @@ Decisiones del dueño (2026-12-20):
 
 Cierre del bloque 4 (2026-12-23). Los once PR están en `main` y publicados en staging. Lo que el bloque dejó para después está en «Condiciones previas a producción». El relevo para el bloque 5 es `Prompts/relevo-fase0-bloque5.md`.
 
-## Fase 0, bloque 5: revisiones y publicación (en curso; falta el criterio 7)
+## Fase 0, bloque 5: revisiones y publicación (cerrado el 2027-01-01)
 
 Qué quedó: el contenido de cada comercio vive en su propia base de Firestore como revisiones de solo creación; publicar y revertir es mover un puntero, con su registro de auditoría en el mismo lote; la aplicación lee de Firestore detrás del mismo acceso a datos, con una versión fija por petición; los límites de solicitudes y los pedidos de prueba son comunes a las instancias. Guía de operación: `docs/PUBLICACION.md`. Todo en staging; producción no existe.
 
@@ -121,7 +121,7 @@ Qué quedó: el contenido de cada comercio vive en su propia base de Firestore c
 - [x] PR E: la aplicación lee de Firestore (PR 47); activado en staging con `NOVUSITIOS_STORE=firestore`.
 - [x] PR F: límites y tope de contacto compartidos (PR 48).
 - [x] PR G: pedidos de prueba compartidos (PR 49).
-- [ ] PR J: guiones de los criterios 6 y 7, guía de operación y cierre.
+- [x] PR J: guiones de los criterios 6 y 7 y guía de operación (PR 50).
 - Medios y logotipo (PR H) y reglas de aprobación (PR I) pasan al bloque 6, por decisión del dueño del 2026-12-29.
 
 Recursos de staging, aplicados uno por uno con autorización del dueño y comprobados con una segunda corrida sin cambios: una base por comercio de prueba, una de publicación y una de estado, con protección contra borrado; respaldo diario con 30 días de retención; vencimiento automático en límites y pedidos; roles propios de mínimo privilegio y una cuenta de operador que se usa por suplantación, sin claves. A la cuenta de cómputo se le retiró el rol amplio que tenía.
@@ -132,13 +132,15 @@ Criterios de salida:
 |---|---|---|
 | 5. Una revisión no se puede modificar ni borrar con el rol previsto para la consola | Cumplido (2026-12-30) | Crear, permitido; 13 formas de modificar o borrar, denegadas; mover el puntero y tocar el estado, denegado; control positivo con el dueño. La cuenta de prueba se creó y se borró |
 | 6. Publicar o revertir llega a todas las instancias en 30 s o menos | Cumplido (2026-12-30) | 20 repeticiones válidas con 3 instancias: máximo 5 s, mediana 3,9 s, 0 regresiones, 0 respuestas distintas de 200 en 8616 peticiones |
-| 7. Ensayo de restauración de un respaldo | Pendiente | Espera el primer respaldo diario; el guion de comparación ya está |
+| 7. Ensayo de restauración de un respaldo | Cumplido (2027-01-01) | Respaldo diario de un comercio de prueba restaurado en una base nueva en 6 min 17 s; comparación con 0 diferencias; el servicio atendió desde la base restaurada menos de 2 min después del cambio de base (guion de aislamiento sin fallas); se volvió a la base original y la copia se borró. La base es de prueba y muy pequeña: el tiempo no vale para un catálogo real |
 
-Después de cada fusión se corrió en staging el guion de aislamiento, siempre sin fallas; desde la activación, exigiendo que los tres comercios lean de Firestore (64 comprobaciones).
+Después de cada fusión se corrió en staging el guion de aislamiento, siempre sin fallas; desde la activación, exigiendo que los tres comercios lean de Firestore (64 comprobaciones). El 2027-01-01 se repitió con las 3 instancias forzadas y respondiendo las tres, sobre la base restaurada: 64 comprobaciones, 0 con falla.
 
 Decisiones del dueño (2026-12-29): el bloque incluye el núcleo más límites y pedidos compartidos; se retira el permiso amplio de la cuenta de cómputo; el tope de contacto es un cupo común con aviso.
 
 Límites conocidos, que no impiden staging y sí producción, están en «Condiciones previas a producción».
+
+Cierre del bloque 5 (2027-01-01). Los ocho PR están en `main` y publicados en staging, y los criterios 5, 6 y 7 están cumplidos con evidencia guardada fuera del repositorio. El mínimo de instancias quedó sin definir y no quedan recursos temporales. El relevo para el bloque 6 es `Prompts/relevo-fase0-bloque6.md`.
 
 ## Medición del esfuerzo
 
@@ -151,7 +153,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | 2 | 2026-12-19 | 2026-12-19 | sin registrar | 1,3 h de subagentes (17 corridas); la sesión que orquesta no se midió |
 | 3 | 2026-12-19 | 2026-12-20 | sin registrar (decisiones por botón) | 14,7 h de reloj entre el cierre del bloque 2 y la fusión del PR 21, con agentes y esperas de CI incluidas; las horas netas de agentes no se midieron |
 | 4 | 2026-12-20 | 2026-12-23 | sin registrar (decisiones por botón) | sin medir: 11 PR, con una pausa del 20 al 22 de diciembre |
-| 5 | 2026-12-29 | pendiente (falta el criterio 7) | sin registrar (decisiones por botón) | sin medir: 8 PR en dos días, con revisión de código y de seguridad en dos rondas por PR |
+| 5 | 2026-12-29 | 2027-01-01 | sin registrar (decisiones por botón) | sin medir: 8 PR en dos días, con revisión de código y de seguridad en dos rondas por PR |
 | 6 | pendiente | pendiente | — | — |
 
 ## Pendientes con fecha
@@ -165,7 +167,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | La variable `HEALTH_PATH` del repositorio debe seguir en `/health/` (con barra final): sin ella el canary de producción recibe un 308 y revierte el despliegue | — | Permanente |
 | Un bloque continuo de texto con formato de más de 4 000 caracteres se rechaza al guardar. Revisado en el PR G con los textos reales del sitio de referencia: el tramo continuo más largo mide 553 caracteres y la política completa, 2 964; el tope no estorba. Cerrado al fusionar el PR G | Media | Cerrado |
 | La descripción por omisión de la referencia mide 167 caracteres y el esquema admite 160: se recortó al armar la revisión; decidir si se sube el tope o se acorta el texto del comercio | Baja | Bloque 7 |
-| `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 5 |
+| `text-on-surface` de la referencia da 3,69:1 (el plan decía 3,70:1): sigue aceptado como excepción registrada | Baja | Bloque 7 |
 | Una ruta inexistente responde 200 con `noindex` (Next con Cache Components envía el armazón antes de decidir el 404): el estado 404 real lo da el `proxy` del bloque 4. Decidido el 2026-12-19: se resuelve con el `proxy` del bloque 4 | Media | Cerrado (PR 33) |
 | El mapa del sitio y la línea `Sitemap:` de `robots.txt` usan el origen de la petición: fijar el dominio del comercio en el bloque 4, antes de cualquier producción | Alta | Cerrado (PR 33) |
 | La cabecera no marca el enlace activo (`aria-current`) | Baja | Cerrado (bloque 4) |
@@ -173,7 +175,7 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Barrera de errores por bloque cuando los datos lleguen de la base (hoy un bloque que lanza rompe toda la página) | Media | Cerrado (PR 28) |
 | `robots.txt` y `sitemap.xml` no llevan `Cache-Control` propio: cuando haya caché con varios comercios, la clave debe incluir al comercio | Media | Cerrado (PR 32 y 33) |
 | Pago: la página solo muestra su aviso (el buscador y el carrito se cerraron en el PR 34). En producción lo sigue mostrando; fuera de ella hay pedido y pago de prueba (PR 38) | Media | Cerrado (PR 38) |
-| Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 5 |
+| Las imágenes de producto y categoría traen una ruta del propio sitio (`CatalogImage.src`), no una referencia del registro de medios; el catálogo ficticio no tiene imágenes | Media | Bloque 6, con los medios |
 | El adaptador del catálogo real valida cada producto y categoría con un esquema y descarta el registro inválido (hoy un producto sin `images` tumba la vista) | Media | Cerrado (PR 29) |
 | Quitar la importación de los datos de prueba de `lib/sitio/fuente.ts` al reemplazarla por el contexto del comercio | Media | Cerrado (PR 31 y 32) |
 | La tienda lista los productos de las categorías raíz (el puerto de catálogo no tiene un listado completo) y no muestra subcategorías | Media | Cerrado (bloque 4) |
@@ -208,5 +210,5 @@ Una semana-persona equivale a 40 horas, sumando horas de persona (decidir y revi
 | Pedidos: vigencia menor para los no pagados o cupo diario por dirección; política de retención y de acceso a datos personales si el almacén se usa para pedidos reales; al agregar un campo al pedido, desplegar primero su lectura | Antes de pedidos reales | Desarrollo y propietario |
 | Operador: el campo «por» de la auditoría es declarativo; asociar cuenta y alias, o un registro independiente, antes de un segundo operador | Antes de un segundo operador | Desarrollo |
 | Restaurar la base de publicación no tiene procedimiento probado (su nombre es fijo) | Antes de producción | Desarrollo |
+| Aviso por correo cuando se agota el tope de contacto: decidido el 2026-12-29 y sin hacer; hoy solo queda en el registro del servicio y no hay ninguna alerta creada | Bloque 6 | Desarrollo, con autorización del propietario |
 | El emulador de Firestore escribe, mientras corre, un archivo de depuración en la carpeta de trabajo con el entorno del proceso: git lo ignora y se borra al cerrar, pero conviene enviarlo fuera del proyecto | Bloque 6 | Desarrollo |
-| Repetir el guion de aislamiento con las 3 instancias forzadas (se corrió después de medir el criterio 6, no durante) | Con el criterio 7 | Desarrollo |
