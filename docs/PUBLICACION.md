@@ -166,18 +166,25 @@ una **base nueva**; la original no se toca. Restaurar y borrar bases requieren a
    un catálogo y unos medios que sí estén.
 5. Comprobar el servicio (`node scripts/aislamiento/verificar.mts --exige-firestore`) y anotar el segundo tiempo: hasta que
    atiende desde la base restaurada.
-6. En un ensayo, volver con `cambiar-base --base sitio-<id>` y borrar la base restaurada.
+6. En un ensayo, volver con `cambiar-base --base sitio-<id>` y borrar la base restaurada. La copia hereda la protección
+   contra borrado del original: hay que quitársela solo a la copia
+   (`gcloud firestore databases update --database=sitio-<id>--r1 --no-delete-protection --project <proyecto>`) antes de
+   borrarla, con autorización del propietario.
+
+Ensayo del 2027-01-01 en staging, con un comercio de prueba de pocos documentos: la restauración tardó 6 min 17 s y el
+servicio atendió desde la base restaurada menos de 2 min después del cambio de base. Con un catálogo real tardará más.
 
 ### Después de una restauración real
 
-Una base restaurada no hereda la configuración de operación. Hay que rehacer y comprobar:
+Una base restaurada no hereda toda la configuración de operación. Hay que rehacer y comprobar:
 
 - **Vencimiento automático** (TTL), si la base restaurada lo necesita. Hoy solo lo usa `plataforma-estado`.
 - **Permisos:** las condiciones por el prefijo `sitio-` ya cubren `sitio-<id>--r<n>`. Las de `plataforma-publicacion` y
   `plataforma-estado` van por nombre exacto.
-- **Respaldo programado y protección contra borrado** de la base nueva. `scripts/gcp/3-respaldos.sh` solo conoce los
-  nombres originales: para `--r<n>` se programan a mano
-  (`gcloud firestore backups schedules create --database=sitio-<id>--r1 --recurrence=daily --retention=30d`).
+- **Protección contra borrado:** se hereda del original; compruébela.
+- **Respaldo programado** de la base nueva. `scripts/gcp/3-respaldos.sh` solo conoce los nombres originales: para
+  `--r<n>` se programa a mano (`gcloud firestore backups schedules create --database=sitio-<id>--r1
+  --recurrence=daily --retention=30d --project <proyecto>`).
   `scripts/gcp/verificar.sh` la informa como «base restaurada».
 
 `cambiar-base` cubre las bases de comercio. La de `plataforma-publicacion` tiene un nombre fijo en el código: recuperarla
